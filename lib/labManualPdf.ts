@@ -1,0 +1,382 @@
+import jsPDF from "jspdf";
+import type { GeminiLanguage, GeminiPracticalResult } from "@/lib/gemini";
+
+/** A4 pt @ 72 dpi */
+const A4_W = 595.28;
+const A4_H = 841.89;
+
+/** Space outside the black border for page edge + footer number */
+const OUTER = 40;
+const FOOTER_H = 32;
+const INNER_PAD = 16;
+
+/** Body / headings: Times (closest built-in to Times New Roman / Georgia) */
+const FONT_SERIF = "times";
+const FONT_MONO = "courier";
+
+type ContentBox = {
+  borderX: number;
+  borderY: number;
+  borderW: number;
+  borderH: number;
+  innerLeft: number;
+  innerTop: number;
+  innerRight: number;
+  innerBottom: number;
+  innerWidth: number;
+};
+
+function getContentBox(pageW: number, pageH: number): ContentBox {
+  const borderX = OUTER;
+  const borderY = OUTER;
+  const borderW = pageW - 2 * OUTER;
+  const borderH = pageH - 2 * OUTER - FOOTER_H;
+  const innerLeft = borderX + INNER_PAD;
+  const innerTop = borderY + INNER_PAD + 6;
+  const innerRight = borderX + borderW - INNER_PAD;
+  const innerBottom = borderY + borderH - INNER_PAD;
+  return {
+    borderX,
+    borderY,
+    borderW,
+    borderH,
+    innerLeft,
+    innerTop,
+    innerRight,
+    innerBottom,
+    innerWidth: innerRight - innerLeft
+  };
+}
+
+function drawPageBorder(doc: jsPDF, box: ContentBox) {
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(1);
+  doc.rect(box.borderX, box.borderY, box.borderW, box.borderH, "S");
+}
+
+function appendNumberedAlgorithmLines(raw: string): string[] {
+  const lines = raw
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length === 0) return ["—"];
+  const looksNumbered = lines.every((l) => /^\d+[\).\]]\s?/.test(l));
+  if (looksNumbered) return lines;
+  return lines.map((l, i) => `${i + 1}. ${l}`);
+}
+
+function runCommandForPractical(n: number, language: GeminiLanguage): string {
+  const base = `practical${n}`;
+  switch (language) {
+    case "Python":
+      return `python ${base}.py`;
+    case "C":
+      return `gcc ${base}.c -o ${base}.exe; .\\${base}.exe`;
+    case "C++":
+      return `g++ ${base}.cpp -o ${base}.exe; .\\${base}.exe`;
+    case "Java":
+      return `javac ${base}.java; java ${base}`;
+    case "HTML/CSS":
+      return `start ${base}.html`;
+    case "SQL":
+      return `sqlite3 lab.db < ${base}.sql`;
+    default:
+      return `python ${base}.py`;
+  }
+}
+
+function buildTerminalSession(practicalNumber: number, language: GeminiLanguage, output: string): string {
+  const cmd = runCommandForPractical(practicalNumber, language);
+  const ps = "PS C:\\Users\\Student\\Desktop";
+  const body = output.trim() || "(no console output)";
+  return `${ps}> ${cmd}\n${body}\n${ps}> █`;
+}
+
+type LayoutCtx = {
+  doc: jsPDF;
+  box: ContentBox;
+  pageH: number;
+  pageW: number;
+};
+
+function addPageWithBorder(ctx: LayoutCtx): number {
+  ctx.doc.addPage();
+  drawPageBorder(ctx.doc, ctx.box);
+  return ctx.box.innerTop;
+}
+
+/** Draw wrapped Times body; returns next y. Adds pages + border as needed. */
+function drawWrappedSerif(
+  ctx: LayoutCtx,
+  text: string,
+  x: number,
+  y: number,
+  maxW: number,
+  fontSize: number,
+  lineHeight: number,
+  weight: "normal" | "bold" = "normal"
+): number {
+  ctx.doc.setFont(FONT_SERIF, weight);
+  ctx.doc.setFontSize(fontSize);
+  ctx.doc.setTextColor(0, 0, 0);
+  const lines = ctx.doc.splitTextToSize(text, maxW) as string[];
+  for (const line of lines) {
+    if (y + lineHeight > ctx.box.innerBottom) {
+      y = addPageWithBorder(ctx);
+      ctx.doc.setFont(FONT_SERIF, weight);
+      ctx.doc.setFontSize(fontSize);
+      ctx.doc.setTextColor(0, 0, 0);
+    }
+    ctx.doc.text(line, x, y);
+    y += lineHeight;
+  }
+  return y;
+}
+
+function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(12);
+  ctx.doc.setTextColor(0, 0, 0);
+  if (y + 16 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+  ctx.doc.text(label, ctx.box.innerLeft, y);
+  return y + 14;
+}
+
+function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
+  const pad = 10;
+  const monoSize = 9;
+  const lineH = 11;
+  ctx.doc.setFont(FONT_MONO, "normal");
+  ctx.doc.setFontSize(monoSize);
+  const maxInner = ctx.box.innerWidth - pad * 2;
+  const allLines = ctx.doc.splitTextToSize(code.trim() || "—", maxInner) as string[];
+
+  let idx = 0;
+  while (idx < allLines.length) {
+    if (y + pad + lineH > ctx.box.innerBottom) {
+      y = addPageWithBorder(ctx);
+    }
+    const room = ctx.box.innerBottom - y - pad * 2;
+    const maxLines = Math.max(1, Math.floor(room / lineH));
+    const chunk = allLines.slice(idx, idx + maxLines);
+    const boxH = pad * 2 + chunk.length * lineH;
+
+    ctx.doc.setFillColor(245, 245, 245);
+    ctx.doc.setDrawColor(0, 0, 0);
+    ctx.doc.setLineWidth(0.35);
+    ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, "FD");
+
+    ctx.doc.setTextColor(0, 0, 0);
+    ctx.doc.setFont(FONT_MONO, "normal");
+    ctx.doc.setFontSize(monoSize);
+    let ty = y + pad + monoSize * 0.72;
+    for (const ln of chunk) {
+      ctx.doc.text(ln, ctx.box.innerLeft + pad, ty);
+      ty += lineH;
+    }
+    y += boxH + 12;
+    idx += chunk.length;
+    if (idx < allLines.length) {
+      y = addPageWithBorder(ctx);
+    }
+  }
+  return y;
+}
+
+function wrapTerminalVisualLines(doc: jsPDF, session: string, maxW: number, monoSize: number): string[] {
+  doc.setFont(FONT_MONO, "normal");
+  doc.setFontSize(monoSize);
+  const out: string[] = [];
+  for (const row of session.split(/\r?\n/)) {
+    const wrapped = doc.splitTextToSize(row.length ? row : " ", maxW) as string[];
+    out.push(...wrapped);
+  }
+  return out.length > 0 ? out : [""];
+}
+
+function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
+  const padX = 10;
+  const padY = 10;
+  const barH = 18;
+  const monoSize = 8.5;
+  const lineH = 10.5;
+  const topBarColor: [number, number, number] = [45, 45, 48];
+
+  const maxTextW = ctx.box.innerWidth - padX * 2;
+  const lines = wrapTerminalVisualLines(ctx.doc, session, maxTextW, monoSize);
+  let lineIdx = 0;
+
+  while (lineIdx < lines.length) {
+    if (y + barH + padY * 2 + lineH > ctx.box.innerBottom) {
+      y = addPageWithBorder(ctx);
+    }
+
+    const roomForBody = ctx.box.innerBottom - y - barH - padY * 2;
+    const maxBodyLines = Math.max(1, Math.floor(roomForBody / lineH));
+    const take = Math.min(maxBodyLines, lines.length - lineIdx);
+    const chunkLines = lines.slice(lineIdx, lineIdx + take);
+    lineIdx += take;
+
+    const bodyH = Math.max(lineH, chunkLines.length * lineH);
+    const boxH = barH + padY * 2 + bodyH;
+
+    ctx.doc.setFillColor(26, 26, 26);
+    ctx.doc.setDrawColor(0, 0, 0);
+    ctx.doc.setLineWidth(0.35);
+    ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, "FD");
+
+    ctx.doc.setFillColor(topBarColor[0], topBarColor[1], topBarColor[2]);
+    ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, barH, "F");
+
+    const dotY = y + barH / 2 + 1;
+    const dots: [number, number, number][] = [
+      [237, 106, 94],
+      [245, 191, 79],
+      [97, 197, 98]
+    ];
+    let dx = ctx.box.innerLeft + 12;
+    for (const [r, g, b] of dots) {
+      ctx.doc.setFillColor(r, g, b);
+      ctx.doc.circle(dx, dotY, 2.8, "F");
+      dx += 11;
+    }
+    ctx.doc.setFont(FONT_SERIF, "normal");
+    ctx.doc.setFontSize(8);
+    ctx.doc.setTextColor(160, 160, 165);
+    ctx.doc.text("Terminal", ctx.box.innerLeft + 52, y + barH - 5);
+
+    ctx.doc.setFont(FONT_MONO, "normal");
+    ctx.doc.setFontSize(monoSize);
+    let ty = y + barH + padY + monoSize * 0.75;
+    for (const ln of chunkLines) {
+      if (/^\s*PS\s/.test(ln)) ctx.doc.setTextColor(255, 255, 255);
+      else ctx.doc.setTextColor(0, 255, 65);
+      ctx.doc.text(ln, ctx.box.innerLeft + padX, ty, { maxWidth: maxTextW });
+      ty += lineH;
+    }
+
+    y += boxH + 12;
+    if (lineIdx < lines.length) {
+      y = addPageWithBorder(ctx);
+    }
+  }
+
+  return y;
+}
+
+function drawPracticalBody(
+  ctx: LayoutCtx,
+  practicalNumber: number,
+  setLabel: string,
+  language: GeminiLanguage,
+  result: GeminiPracticalResult
+): void {
+  let y = ctx.box.innerTop + 8;
+
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(11);
+  ctx.doc.setTextColor(0, 0, 0);
+  ctx.doc.text(setLabel, ctx.box.innerLeft, y);
+  y += 18;
+
+  const heading = `${practicalNumber}. ${result.aim.trim()}`;
+  y = drawWrappedSerif(ctx, heading, ctx.box.innerLeft, y, ctx.box.innerWidth, 13, 15, "bold");
+  y += 10;
+
+  y = drawSectionLabel(ctx, "Aim", y);
+  y = drawWrappedSerif(ctx, result.aim.trim() || "—", ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
+  y += 10;
+
+  y = drawSectionLabel(ctx, "Theory", y);
+  y = drawWrappedSerif(ctx, result.theory.trim() || "—", ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
+  y += 10;
+
+  y = drawSectionLabel(ctx, "Algorithm", y);
+  const algoLines = appendNumberedAlgorithmLines(result.algorithm);
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(11);
+  ctx.doc.setTextColor(0, 0, 0);
+  for (const line of algoLines) {
+    if (y + 14 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+    ctx.doc.text(line, ctx.box.innerLeft, y);
+    y += 14;
+  }
+  y += 8;
+
+  y = drawSectionLabel(ctx, "Code", y);
+  y = drawCodeBlock(ctx, result.code, y);
+
+  y = drawSectionLabel(ctx, "Output:", y);
+  const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);
+  y = drawTerminalBlock(ctx, terminalText, y);
+
+  y = drawSectionLabel(ctx, "Conclusion", y);
+  drawWrappedSerif(
+    ctx,
+    result.conclusion.trim() || "—",
+    ctx.box.innerLeft,
+    y,
+    ctx.box.innerWidth,
+    11,
+    14,
+    "normal"
+  );
+}
+
+function drawAllPageNumbers(doc: jsPDF) {
+  const n = doc.getNumberOfPages();
+  const w = doc.internal.pageSize.getWidth();
+  const h = doc.internal.pageSize.getHeight();
+  for (let p = 1; p <= n; p++) {
+    doc.setPage(p);
+    doc.setFont(FONT_SERIF, "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text(String(p), w / 2, h - 14, { align: "center" });
+  }
+}
+
+function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
+  const box = getContentBox(pageW, pageH);
+  drawPageBorder(doc, box);
+  return { doc, box, pageW, pageH };
+}
+
+export function buildSinglePracticalPdf(
+  subject: string,
+  practicalNumber: number,
+  result: GeminiPracticalResult,
+  language: GeminiLanguage = "Python"
+): jsPDF {
+  void subject;
+  const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const ctx = startPage(doc, pageW, pageH);
+  const setNum = String(practicalNumber).padStart(2, "0");
+  drawPracticalBody(ctx, practicalNumber, `SET: ${setNum}`, language, result);
+  drawAllPageNumbers(doc);
+  return doc;
+}
+
+export function buildCombinedLabManualPdf(
+  subject: string,
+  language: GeminiLanguage,
+  items: { practicalNumber: number; result: GeminiPracticalResult }[]
+): jsPDF {
+  void subject;
+  const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+
+  items.forEach((item, index) => {
+    if (index > 0) doc.addPage();
+    const ctx = startPage(doc, pageW, pageH);
+    const setNum = String(item.practicalNumber).padStart(2, "0");
+    drawPracticalBody(ctx, item.practicalNumber, `SET: ${setNum}`, language, item.result);
+  });
+
+  drawAllPageNumbers(doc);
+  return doc;
+}
