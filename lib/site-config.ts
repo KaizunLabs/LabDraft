@@ -1,7 +1,11 @@
 export const SITE_NAME = "LabDraft";
 export const SITE_DESCRIPTION =
   "Generate complete lab manuals, practical write-ups, and code studio output instantly with AI.";
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.labdraft.in";
+/** Apex is canonical — www.labdraft.in 307-redirects here, so sitemap/robots/
+ *  og:url must point at the apex or every URL we publish is a redirect hop.
+ *  NOTE: a NEXT_PUBLIC_SITE_URL env var overrides this — make sure it isn't
+ *  still set to the old labdraft.app domain in the deployment. */
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://labdraft.in";
 
 export const SITE_KEYWORDS = [
   "lab manual generator",

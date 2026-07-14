@@ -89,8 +89,8 @@ export default function TermsPage() {
             <h2 className="mb-2 text-base font-semibold text-ld-text">9. Contact</h2>
             <p>
               For questions about these terms, contact us at{" "}
-              <a href="mailto:hello@labdraft.in" className="text-ld-text underline">
-                hello@labdraft.in
+              <a href="mailto:kaizunlabs.ofc@gmail.com" className="text-ld-text underline">
+                kaizunlabs.ofc@gmail.com
               </a>
               .
             </p>

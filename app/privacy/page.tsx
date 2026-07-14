@@ -88,8 +88,8 @@ export default function PrivacyPage() {
             <h2 className="mb-2 text-base font-semibold text-ld-text">7. Contact</h2>
             <p>
               For privacy-related questions, contact us at{" "}
-              <a href="mailto:hello@labdraft.in" className="text-ld-text underline">
-                hello@labdraft.in
+              <a href="mailto:kaizunlabs.ofc@gmail.com" className="text-ld-text underline">
+                kaizunlabs.ofc@gmail.com
               </a>
               .
             </p>
