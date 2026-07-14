@@ -79,6 +79,19 @@
     background: rgb(var(--ld-accent) / 0.18);
   }
 
+  /* Custom cursor: hide the system pointer when enabled (fine pointer,
+     motion not reduced — see CustomCursor.tsx) */
+  html[data-ld-custom-cursor] *,
+  html[data-ld-custom-cursor] *::before,
+  html[data-ld-custom-cursor] *::after {
+    cursor: none !important;
+  }
+  html[data-ld-custom-cursor] input,
+  html[data-ld-custom-cursor] textarea,
+  html[data-ld-custom-cursor] select {
+    cursor: text !important;
+  }
+
   /* Visible keyboard focus everywhere, without rings on mouse clicks */
   :focus-visible {
     outline: 2px solid rgb(var(--ld-accent));
@@ -597,6 +610,16 @@
 
   .page-fade-in {
     animation: page-fade-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .ld-cursor-dot,
+  .ld-cursor-ring {
+    -webkit-font-smoothing: antialiased;
+    will-change: transform;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    image-rendering: crisp-edges;
+    transform: translateZ(0);
   }
 }
 

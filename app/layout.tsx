@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
 import type { ReactNode } from "react";
+import CustomCursor from "@/components/CustomCursor";
 import SessionTracker from "@/components/SessionTracker";
 import SiteFooter from "@/components/SiteFooter";
 import {
@@ -122,6 +123,7 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans">
+        <CustomCursor />
         <SessionTracker />
         <div className="relative z-[1] min-h-dvh">{children}</div>
         <SiteFooter />
