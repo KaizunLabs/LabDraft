@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useBranding } from "@/components/BrandingContext";
 import {
   buildCombinedLabManualDocx,
   buildSinglePracticalDocx,
@@ -30,6 +31,7 @@ type Props = SingleProps | CombinedProps;
 
 export default function DownloadDocxButton(props: Props) {
   const [busy, setBusy] = useState(false);
+  const { branding } = useBranding();
 
   async function handleClick() {
     setBusy(true);
@@ -39,14 +41,15 @@ export default function DownloadDocxButton(props: Props) {
           props.subject,
           props.practicalNumber,
           props.result,
-          props.language ?? "Python"
+          props.language ?? "Python",
+          branding
         );
         await downloadDocx(
           doc,
           `LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.docx`
         );
       } else {
-        const doc = buildCombinedLabManualDocx(props.subject, props.language, props.items);
+        const doc = buildCombinedLabManualDocx(props.subject, props.language, props.items, branding);
         await downloadDocx(
           doc,
           `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.docx`

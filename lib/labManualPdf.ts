@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import type { Branding } from "@/lib/branding";
 
 /** A4 pt @ 72 dpi */
 const A4_W = 595.28;
@@ -13,6 +14,10 @@ const INNER_PAD = 16;
 /** Body / headings: Times (closest built-in to Times New Roman / Georgia) */
 const FONT_SERIF = "times";
 const FONT_MONO = "courier";
+
+/** Header logo sits in the top margin (above the border), right-aligned. */
+const LOGO_MAX_H = 26;
+const LOGO_MAX_W = 130;
 
 type ContentBox = {
   borderX: number;
@@ -357,6 +362,38 @@ function drawPracticalBody(
   }
 }
 
+/**
+ * Stamps the branding logo on every page. jsPDF pages are independent canvases,
+ * so this runs as a post-pass once all pages exist. The `alias` makes jsPDF
+ * embed the image data once and reference it from each page.
+ */
+function drawLogoAllPages(doc: jsPDF, branding?: Branding) {
+  if (!branding?.logoDataUrl || !branding.logoW || !branding.logoH) return;
+
+  const aspect = branding.logoW / branding.logoH;
+  let h = LOGO_MAX_H;
+  let w = h * aspect;
+  if (w > LOGO_MAX_W) {
+    w = LOGO_MAX_W;
+    h = w / aspect;
+  }
+
+  const pageW = doc.internal.pageSize.getWidth();
+  const x = pageW - OUTER - w;
+  const y = Math.max(4, (OUTER - h) / 2);
+
+  const n = doc.getNumberOfPages();
+  for (let p = 1; p <= n; p++) {
+    doc.setPage(p);
+    try {
+      doc.addImage(branding.logoDataUrl, branding.logoFormat, x, y, w, h, "ld-logo", "FAST");
+    } catch {
+      // A corrupt/unsupported image shouldn't sink the whole export.
+      return;
+    }
+  }
+}
+
 function drawAllPageNumbers(doc: jsPDF) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
@@ -449,7 +486,8 @@ export function buildSinglePracticalPdf(
   subject: string,
   practicalNumber: number,
   result: PracticalResult,
-  language: PracticalLanguage = "Python"
+  language: PracticalLanguage = "Python",
+  branding?: Branding
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -457,6 +495,7 @@ export function buildSinglePracticalPdf(
   const ctx = startPage(doc, pageW, pageH);
   const setNum = String(practicalNumber).padStart(2, "0");
   drawPracticalBody(ctx, practicalNumber, `SET: ${setNum}`, language, result, subject);
+  drawLogoAllPages(doc, branding);
   drawAllPageNumbers(doc);
   return doc;
 }
@@ -464,7 +503,8 @@ export function buildSinglePracticalPdf(
 export function buildCombinedLabManualPdf(
   subject: string,
   language: PracticalLanguage,
-  items: { practicalNumber: number; result: PracticalResult }[]
+  items: { practicalNumber: number; result: PracticalResult }[],
+  branding?: Branding
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -492,6 +532,7 @@ export function buildCombinedLabManualPdf(
   doc.setPage(1);
   drawTableOfContents(coverCtx, tocStartY, tocEntries);
 
+  drawLogoAllPages(doc, branding);
   drawAllPageNumbers(doc);
   return doc;
 }

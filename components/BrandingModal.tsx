@@ -1,0 +1,157 @@
+"use client";
+
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useBranding } from "@/components/BrandingContext";
+import { processLogoFile } from "@/lib/branding";
+
+/**
+ * "Branding" settings panel. Applies to the whole document/session rather than
+ * a single practical, so it lives here instead of on the generate forms.
+ */
+export default function BrandingModal() {
+  const { branding, update, sessionOnly, isOpen, close } = useBranding();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    panelRef.current?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, close]);
+
+  if (!isOpen) return null;
+
+  async function onPickLogo(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Let the same file be re-picked after a failure.
+    e.target.value = "";
+    if (!file) return;
+
+    setError(null);
+    setBusy(true);
+    try {
+      const logo = await processLogoFile(file);
+      update({
+        logoDataUrl: logo.dataUrl,
+        logoW: logo.width,
+        logoH: logo.height,
+        logoFormat: logo.format
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not use that image.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function removeLogo() {
+    setError(null);
+    update({ logoDataUrl: null, logoW: 0, logoH: 0 });
+  }
+
+  return (
+    <div className="modal-backdrop-ld animate-labdraft-modal-backdrop" onClick={close}>
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="branding-title"
+        className="modal-panel-ld animate-labdraft-modal-panel max-w-lg outline-none"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="tag-label">— MANUAL SETTINGS</p>
+            <h2 id="branding-title" className="mt-2 text-2xl font-bold tracking-[-0.02em] text-ld-text">
+              Branding
+            </h2>
+            <p className="mt-1 text-sm text-ld-text2">
+              Applied to every page of your PDF and Word exports.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close branding settings"
+            className="shrink-0 rounded-lg border border-ld-border px-2.5 py-1.5 text-sm text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="mt-6">
+          <div className="mb-1 text-sm font-medium text-ld-text2">Institution / college logo</div>
+          <p className="mb-3 text-xs text-ld-text2">
+            PNG or JPEG, up to 2 MB. Printed in the header of every page.
+          </p>
+
+          {branding.logoDataUrl ? (
+            <div className="panel-ld flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={branding.logoDataUrl}
+                alt="Your uploaded logo"
+                className="max-h-16 w-auto max-w-[160px] object-contain"
+              />
+              <div className="flex flex-1 flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={busy}
+                  className="btn-ld-ghost !px-4 !py-2 !text-sm"
+                >
+                  Replace
+                </button>
+                <button
+                  type="button"
+                  onClick={removeLogo}
+                  disabled={busy}
+                  className="btn-ld-ghost !px-4 !py-2 !text-sm"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+              className="w-full rounded-xl border border-dashed border-ld-borderFocus bg-ld-elevated px-4 py-8 text-sm text-ld-text2 transition-colors hover:border-ld-accent hover:text-ld-text"
+            >
+              {busy ? "Processing image..." : "Click to upload a logo"}
+            </button>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg"
+            onChange={onPickLogo}
+            className="sr-only"
+          />
+
+          {error ? (
+            <p className="mt-3 text-sm text-ld-warm" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          {sessionOnly ? (
+            <div className="info-tip-coral mt-4 text-sm leading-relaxed text-ld-text2">
+              <span className="font-semibold text-ld-text">Heads up:</span> your browser wouldn&apos;t
+              save this for next time (storage is full). It still applies to exports in this session.
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

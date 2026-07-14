@@ -1,5 +1,6 @@
 "use client";
 
+import BrandingButton from "@/components/BrandingButton";
 import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
 import GlassSelect from "@/components/GlassSelect";
@@ -47,13 +48,16 @@ export default function PracticalSingleForm({
               Lab Manual Generator
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="shrink-0 text-sm font-medium text-ld-text2 transition-colors duration-200 hover:text-ld-text"
-          >
-            ← Change number of practicals
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <BrandingButton />
+            <button
+              type="button"
+              onClick={onBack}
+              className="text-sm font-medium text-ld-text2 transition-colors duration-200 hover:text-ld-text"
+            >
+              ← Change number of practicals
+            </button>
+          </div>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-ld-text2 md:text-base">
           Single practical — enter your details and generate a complete write-up.

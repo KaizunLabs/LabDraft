@@ -1,5 +1,6 @@
 "use client";
 
+import BrandingButton from "@/components/BrandingButton";
 import GlassSelect from "@/components/GlassSelect";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
@@ -73,6 +74,7 @@ export default function PracticalBulkForm({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <BrandingButton />
           <button
             type="button"
             onClick={onStartOver}

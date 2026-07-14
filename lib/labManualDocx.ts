@@ -1,7 +1,9 @@
 import {
   AlignmentType,
   Document,
+  Header,
   HeadingLevel,
+  ImageRun,
   Packer,
   PageBreak,
   Paragraph,
@@ -9,9 +11,53 @@ import {
   TextRun
 } from "docx";
 import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
 
 const MONO_FONT = "Courier New";
 const BODY_FONT = "Times New Roman";
+
+/** Rendered logo height (px) in the document header. */
+const LOGO_H_PX = 40;
+const LOGO_MAX_W_PX = 180;
+
+/** docx headers repeat on every page automatically, so one Header covers the doc. */
+function brandingHeader(branding?: Branding): Header | undefined {
+  if (!branding?.logoDataUrl || !branding.logoW || !branding.logoH) return undefined;
+
+  const aspect = branding.logoW / branding.logoH;
+  let height = LOGO_H_PX;
+  let width = Math.round(height * aspect);
+  if (width > LOGO_MAX_W_PX) {
+    width = LOGO_MAX_W_PX;
+    height = Math.round(width / aspect);
+  }
+
+  try {
+    return new Header({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [
+            new ImageRun({
+              data: dataUrlToUint8Array(branding.logoDataUrl),
+              transformation: { width, height },
+              type: branding.logoFormat === "JPEG" ? "jpg" : "png"
+            })
+          ]
+        })
+      ]
+    });
+  } catch {
+    // A corrupt image shouldn't sink the export — just skip the header.
+    return undefined;
+  }
+}
+
+/** Builds the per-section options (header/footer) shared by both export shapes. */
+function sectionChrome(branding?: Branding) {
+  const header = brandingHeader(branding);
+  return header ? { headers: { default: header } } : {};
+}
 
 function sectionLabel(text: string): Paragraph {
   return new Paragraph({
@@ -134,17 +180,24 @@ export function buildSinglePracticalDocx(
   subject: string,
   practicalNumber: number,
   result: PracticalResult,
-  language: PracticalLanguage = "Python"
+  language: PracticalLanguage = "Python",
+  branding?: Branding
 ): Document {
   return new Document({
-    sections: [{ children: practicalChildren(subject, practicalNumber, language, result) }]
+    sections: [
+      {
+        ...sectionChrome(branding),
+        children: practicalChildren(subject, practicalNumber, language, result)
+      }
+    ]
   });
 }
 
 export function buildCombinedLabManualDocx(
   subject: string,
   language: PracticalLanguage,
-  items: { practicalNumber: number; result: PracticalResult }[]
+  items: { practicalNumber: number; result: PracticalResult }[],
+  branding?: Branding
 ): Document {
   const children: Paragraph[] = [...coverChildren(subject, language, items.length)];
   items.forEach((item, index) => {
@@ -153,7 +206,7 @@ export function buildCombinedLabManualDocx(
       children.push(new Paragraph({ children: [new PageBreak()] }));
     }
   });
-  return new Document({ sections: [{ children }] });
+  return new Document({ sections: [{ ...sectionChrome(branding), children }] });
 }
 
 export async function downloadDocx(doc: Document, filename: string): Promise<void> {
