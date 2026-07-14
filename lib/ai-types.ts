@@ -10,13 +10,71 @@ export const PRACTICAL_LANGUAGES = [
 
 export type PracticalLanguage = (typeof PRACTICAL_LANGUAGES)[number];
 
+/** Sections the user can choose to generate. "aim" is always included (it is
+ *  the practical's heading/title); the rest are opt-in via the SectionPicker. */
+export const PRACTICAL_SECTIONS = [
+  "aim",
+  "theory",
+  "algorithm",
+  "code",
+  "output",
+  "conclusion"
+] as const;
+export type PracticalSection = (typeof PRACTICAL_SECTIONS)[number];
+
+/** Sections the user can toggle. "aim" is intentionally excluded — it always renders. */
+export const OPTIONAL_SECTIONS: PracticalSection[] = [
+  "theory",
+  "algorithm",
+  "code",
+  "output",
+  "conclusion"
+];
+
+export const SECTION_LABELS: Record<PracticalSection, string> = {
+  aim: "Aim",
+  theory: "Theory",
+  algorithm: "Algorithm",
+  code: "Code",
+  output: "Expected Output",
+  conclusion: "Conclusion"
+};
+
+/** Maps a section key to the corresponding PracticalResult field. The "output"
+ *  section is stored as `expectedOutput`. */
+export const SECTION_TO_FIELD: Record<PracticalSection, keyof PracticalResult> = {
+  aim: "aim",
+  theory: "theory",
+  algorithm: "algorithm",
+  code: "code",
+  output: "expectedOutput",
+  conclusion: "conclusion"
+};
+
+/** Normalizes an arbitrary sections list: always includes "aim", dedupes,
+ *  preserves canonical order, and falls back to all sections when empty. */
+export function normalizeSections(input: unknown): PracticalSection[] {
+  const valid = new Set<PracticalSection>(
+    Array.isArray(input)
+      ? (input.filter(
+          (s): s is PracticalSection => (PRACTICAL_SECTIONS as readonly string[]).includes(s as string)
+        ) as PracticalSection[])
+      : []
+  );
+  valid.add("aim");
+  const ordered = PRACTICAL_SECTIONS.filter((s) => valid.has(s));
+  // If nothing but the forced "aim" survived from an empty/invalid input, generate everything.
+  return ordered.length <= 1 && !Array.isArray(input) ? [...PRACTICAL_SECTIONS] : ordered;
+}
+
+/** Every field optional so unselected sections simply don't appear in the result. */
 export type PracticalResult = {
-  aim: string;
-  theory: string;
-  algorithm: string;
-  code: string;
-  expectedOutput: string;
-  conclusion: string;
+  aim?: string;
+  theory?: string;
+  algorithm?: string;
+  code?: string;
+  expectedOutput?: string;
+  conclusion?: string;
 };
 
 export function getLanguagePromptHint(language: PracticalLanguage): string {

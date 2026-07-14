@@ -1,14 +1,26 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import { OPTIONAL_SECTIONS, type PracticalLanguage, type PracticalResult, type PracticalSection } from "@/lib/ai-types";
+import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
 
 export function useSinglePracticalForm() {
   const [subject, setSubject] = useState("");
   const [practicalNumber, setPracticalNumber] = useState<number>(1);
   const [aim, setAim] = useState("");
   const [language, setLanguage] = useState<PracticalLanguage>("Python");
+  const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
+
+  // Restore last-used section selection after mount (avoids SSR mismatch).
+  useEffect(() => {
+    setSectionsState(loadSectionPrefs());
+  }, []);
+
+  function setSections(next: PracticalSection[]) {
+    setSectionsState(next);
+    saveSectionPrefs(next);
+  }
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +46,13 @@ export function useSinglePracticalForm() {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, practicalNumber, aim, language })
+        body: JSON.stringify({
+          subject,
+          practicalNumber,
+          aim,
+          language,
+          sections: toRequestSections(sections)
+        })
       });
 
       const data = (await res.json()) as { error?: string } & Partial<PracticalResult>;
@@ -65,6 +83,8 @@ export function useSinglePracticalForm() {
     setAim,
     language,
     setLanguage,
+    sections,
+    setSections,
     loading,
     error,
     result,

@@ -5,6 +5,7 @@ import DownloadDocxButton from "@/components/DownloadDocxButton";
 import GlassSelect from "@/components/GlassSelect";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import ResultSections from "@/components/ResultSections";
+import SectionPicker from "@/components/SectionPicker";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
 import type { PracticalLanguage } from "@/lib/ai-types";
 
@@ -27,6 +28,8 @@ export default function PracticalSingleForm({
     setAim,
     language,
     setLanguage,
+    sections,
+    setSections,
     loading,
     error,
     result,
@@ -103,6 +106,8 @@ export default function PracticalSingleForm({
               options={languageSelectOptions}
             />
           </div>
+
+          <SectionPicker idPrefix="single" selected={sections} onChange={setSections} />
 
           <button
             type="button"

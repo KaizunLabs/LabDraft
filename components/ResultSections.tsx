@@ -43,48 +43,60 @@ export default function ResultSections({ result }: Props) {
 
   return (
     <div className="grid gap-4">
-      <Section title="Aim">
-        <p className="whitespace-pre-wrap">{result.aim}</p>
-      </Section>
+      {result.aim ? (
+        <Section title="Aim">
+          <p className="whitespace-pre-wrap">{result.aim}</p>
+        </Section>
+      ) : null}
 
-      <Section title="Theory">
-        <p className="whitespace-pre-wrap">{result.theory}</p>
-      </Section>
+      {result.theory ? (
+        <Section title="Theory">
+          <p className="whitespace-pre-wrap">{result.theory}</p>
+        </Section>
+      ) : null}
 
-      <Section title="Algorithm">
-        <div className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ld-text2">
-          {result.algorithm}
-        </div>
-      </Section>
+      {result.algorithm ? (
+        <Section title="Algorithm">
+          <div className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ld-text2">
+            {result.algorithm}
+          </div>
+        </Section>
+      ) : null}
 
-      <Section
-        title="Code"
-        action={
-          <button
-            type="button"
-            onClick={copyCode}
-            className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text"
-          >
-            {copied ? "Copied!" : "Copy"}
-          </button>
-        }
-      >
-        <pre className="code-block-dark max-h-[420px] overflow-x-auto rounded-xl p-4 font-mono text-[13px] leading-relaxed">
-          <code>
-            <SyntaxishCode code={result.code} />
-          </code>
-        </pre>
-      </Section>
+      {result.code ? (
+        <Section
+          title="Code"
+          action={
+            <button
+              type="button"
+              onClick={copyCode}
+              className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text"
+            >
+              {copied ? "Copied!" : "Copy"}
+            </button>
+          }
+        >
+          <pre className="code-block-dark max-h-[420px] overflow-x-auto rounded-xl p-4 font-mono text-[13px] leading-relaxed">
+            <code>
+              <SyntaxishCode code={result.code} />
+            </code>
+          </pre>
+        </Section>
+      ) : null}
 
-      <Section title="Expected Output">
-        <p className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ld-text2">
-          {result.expectedOutput}
-        </p>
-      </Section>
+      {result.expectedOutput ? (
+        <Section title="Expected Output">
+          <p className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ld-text2">
+            {result.expectedOutput}
+          </p>
+        </Section>
+      ) : null}
 
-      <Section title="Conclusion">
-        <p className="whitespace-pre-wrap">{result.conclusion}</p>
-      </Section>
+      {result.conclusion ? (
+        <Section title="Conclusion">
+          <p className="whitespace-pre-wrap">{result.conclusion}</p>
+        </Section>
+      ) : null}
     </div>
   );
 }

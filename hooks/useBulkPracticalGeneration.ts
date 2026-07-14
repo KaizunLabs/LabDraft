@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import { OPTIONAL_SECTIONS, type PracticalLanguage, type PracticalResult, type PracticalSection } from "@/lib/ai-types";
+import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -80,6 +81,16 @@ function clearDraft() {
 export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   const [bulkSubject, setBulkSubject] = useState("");
   const [bulkLanguage, setBulkLanguage] = useState<PracticalLanguage>("Python");
+  const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
+
+  useEffect(() => {
+    setSectionsState(loadSectionPrefs());
+  }, []);
+
+  const setSections = useCallback((next: PracticalSection[]) => {
+    setSectionsState(next);
+    saveSectionPrefs(next);
+  }, []);
   const [bulkRows, setBulkRows] = useState<BulkRow[]>([
     { id: newId(), practicalNumber: 1, aim: "" }
   ]);
@@ -136,7 +147,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
             subject: bulkSubject.trim(),
             practicalNumber: p.number,
             aim: p.aim,
-            language: bulkLanguage
+            language: bulkLanguage,
+            sections: toRequestSections(sections)
           }),
           signal
         });
@@ -150,7 +162,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         return { practicalNumber: p.number, result: data as PracticalResult };
       }
     },
-    [bulkSubject, bulkLanguage]
+    [bulkSubject, bulkLanguage, sections]
   );
 
   const commitResults = useCallback(
@@ -439,6 +451,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkSubject,
     bulkLanguage,
     setBulkLanguage,
+    sections,
+    setSections,
     bulkRows,
     pasteText,
     setPasteText,

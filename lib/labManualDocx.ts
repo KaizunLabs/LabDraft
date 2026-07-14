@@ -54,7 +54,8 @@ function practicalChildren(
   result: PracticalResult
 ): Paragraph[] {
   const setNum = String(practicalNumber).padStart(2, "0");
-  return [
+  const aimText = (result.aim ?? "").trim();
+  const children: Paragraph[] = [
     new Paragraph({
       spacing: { after: 100 },
       children: [
@@ -67,27 +68,39 @@ function practicalChildren(
       spacing: { after: 160 },
       children: [
         new TextRun({
-          text: `${practicalNumber}. ${result.aim.trim()}`,
+          text: aimText ? `${practicalNumber}. ${aimText}` : `${practicalNumber}.`,
           bold: true,
           size: 28,
           font: BODY_FONT,
           color: "000000"
         })
       ]
-    }),
-    sectionLabel("Aim"),
-    ...bodyParagraphs(result.aim.trim() || "—"),
-    sectionLabel("Theory"),
-    ...bodyParagraphs(result.theory.trim() || "—"),
-    sectionLabel("Algorithm"),
-    ...bodyParagraphs(result.algorithm.trim() || "—"),
-    sectionLabel("Code"),
-    ...monoParagraphs(result.code.trim() || "—", true),
-    sectionLabel(`Output (${language})`),
-    ...monoParagraphs(result.expectedOutput.trim() || "—", true),
-    sectionLabel("Conclusion"),
-    ...bodyParagraphs(result.conclusion.trim() || "—")
+    })
   ];
+
+  if (aimText) {
+    children.push(sectionLabel("Aim"), ...bodyParagraphs(aimText));
+  }
+  if (result.theory?.trim()) {
+    children.push(sectionLabel("Theory"), ...bodyParagraphs(result.theory.trim()));
+  }
+  if (result.algorithm?.trim()) {
+    children.push(sectionLabel("Algorithm"), ...bodyParagraphs(result.algorithm.trim()));
+  }
+  if (result.code?.trim()) {
+    children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true));
+  }
+  if (result.expectedOutput?.trim()) {
+    children.push(
+      sectionLabel(`Output (${language})`),
+      ...monoParagraphs(result.expectedOutput.trim(), true)
+    );
+  }
+  if (result.conclusion?.trim()) {
+    children.push(sectionLabel("Conclusion"), ...bodyParagraphs(result.conclusion.trim()));
+  }
+
+  return children;
 }
 
 function coverChildren(subject: string, language: PracticalLanguage, count: number): Paragraph[] {

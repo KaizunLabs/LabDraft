@@ -1,4 +1,4 @@
-import { PRACTICAL_LANGUAGES } from "./ai-types";
+import { PRACTICAL_LANGUAGES, normalizeSections, type PracticalSection } from "./ai-types";
 
 const MAX_BODY_BYTES = 200 * 1024;
 const MINUTE_WINDOW_MS = 60_000;
@@ -310,6 +310,7 @@ export type GenerateInput = {
   practicalNumber: number;
   aim: string;
   language: string;
+  sections: PracticalSection[];
 };
 
 export function validateGenerateInput(body: unknown): { ok: true; data: GenerateInput } | SecurityDeny {
@@ -347,9 +348,12 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
 
+  // Sections are optional; when absent or malformed we default to all (back-compat).
+  const sections = normalizeSections(raw.sections);
+
   return {
     ok: true,
-    data: { subject, practicalNumber, aim, language }
+    data: { subject, practicalNumber, aim, language, sections }
   };
 }
 

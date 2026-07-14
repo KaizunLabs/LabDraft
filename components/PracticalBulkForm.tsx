@@ -6,6 +6,7 @@ import DownloadDocxButton from "@/components/DownloadDocxButton";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
+import SectionPicker from "@/components/SectionPicker";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
 
@@ -30,6 +31,8 @@ export default function PracticalBulkForm({
     setBulkSubject,
     bulkLanguage,
     setBulkLanguage,
+    sections,
+    setSections,
     bulkRows,
     pasteText,
     setPasteText,
@@ -109,6 +112,11 @@ export default function PracticalBulkForm({
               options={languageSelectOptions}
             />
           </div>
+        </div>
+
+        <div className="mt-4">
+          <SectionPicker idPrefix="bulk" selected={sections} onChange={setSections} />
+          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
         </div>
 
         {bulkMethod === "onebyone" ? (

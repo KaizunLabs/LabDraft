@@ -300,48 +300,61 @@ function drawPracticalBody(
   }
   y += 18;
 
-  const heading = `${practicalNumber}. ${result.aim.trim()}`;
+  const aimText = (result.aim ?? "").trim();
+  const heading = aimText ? `${practicalNumber}. ${aimText}` : `${practicalNumber}.`;
   y = drawWrappedSerif(ctx, heading, ctx.box.innerLeft, y, ctx.box.innerWidth, 13, 15, "bold");
   y += 10;
 
-  y = drawSectionLabel(ctx, "Aim", y);
-  y = drawWrappedSerif(ctx, result.aim.trim() || "—", ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
-  y += 10;
-
-  y = drawSectionLabel(ctx, "Theory", y);
-  y = drawWrappedSerif(ctx, result.theory.trim() || "—", ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
-  y += 10;
-
-  y = drawSectionLabel(ctx, "Algorithm", y);
-  const algoLines = appendNumberedAlgorithmLines(result.algorithm);
-  ctx.doc.setFont(FONT_SERIF, "normal");
-  ctx.doc.setFontSize(11);
-  ctx.doc.setTextColor(0, 0, 0);
-  for (const line of algoLines) {
-    if (y + 14 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
-    ctx.doc.text(line, ctx.box.innerLeft, y);
-    y += 14;
+  if (aimText) {
+    y = drawSectionLabel(ctx, "Aim", y);
+    y = drawWrappedSerif(ctx, aimText, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
+    y += 10;
   }
-  y += 8;
 
-  y = drawSectionLabel(ctx, "Code", y);
-  y = drawCodeBlock(ctx, result.code, y);
+  if (result.theory?.trim()) {
+    y = drawSectionLabel(ctx, "Theory", y);
+    y = drawWrappedSerif(ctx, result.theory.trim(), ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
+    y += 10;
+  }
 
-  y = drawSectionLabel(ctx, "Output:", y);
-  const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);
-  y = drawTerminalBlock(ctx, terminalText, y);
+  if (result.algorithm?.trim()) {
+    y = drawSectionLabel(ctx, "Algorithm", y);
+    const algoLines = appendNumberedAlgorithmLines(result.algorithm);
+    ctx.doc.setFont(FONT_SERIF, "normal");
+    ctx.doc.setFontSize(11);
+    ctx.doc.setTextColor(0, 0, 0);
+    for (const line of algoLines) {
+      if (y + 14 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+      ctx.doc.text(line, ctx.box.innerLeft, y);
+      y += 14;
+    }
+    y += 8;
+  }
 
-  y = drawSectionLabel(ctx, "Conclusion", y);
-  drawWrappedSerif(
-    ctx,
-    result.conclusion.trim() || "—",
-    ctx.box.innerLeft,
-    y,
-    ctx.box.innerWidth,
-    11,
-    14,
-    "normal"
-  );
+  if (result.code?.trim()) {
+    y = drawSectionLabel(ctx, "Code", y);
+    y = drawCodeBlock(ctx, result.code, y);
+  }
+
+  if (result.expectedOutput?.trim()) {
+    y = drawSectionLabel(ctx, "Output:", y);
+    const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);
+    y = drawTerminalBlock(ctx, terminalText, y);
+  }
+
+  if (result.conclusion?.trim()) {
+    y = drawSectionLabel(ctx, "Conclusion", y);
+    drawWrappedSerif(
+      ctx,
+      result.conclusion.trim(),
+      ctx.box.innerLeft,
+      y,
+      ctx.box.innerWidth,
+      11,
+      14,
+      "normal"
+    );
+  }
 }
 
 function drawAllPageNumbers(doc: jsPDF) {
@@ -471,7 +484,7 @@ export function buildCombinedLabManualPdf(
     drawPracticalBody(ctx, item.practicalNumber, `SET: ${setNum}`, language, item.result, subject);
     tocEntries.push({
       practicalNumber: item.practicalNumber,
-      aim: item.result.aim,
+      aim: item.result.aim ?? "",
       page: startPage_
     });
   });
