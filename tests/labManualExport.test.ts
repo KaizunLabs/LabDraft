@@ -71,6 +71,11 @@ describe("export pipeline with branding + partial sections", () => {
 
     const footer = zip.readAsText(names.find((n) => /word\/footer\d*\.xml/.test(n))!);
     expect(footer).toContain("21BCE1234");
+
+    // Header logo should render at a visibly larger size than the old 40px
+    // default (docx uses 9525 EMU/px, so 60px height -> cy="571500").
+    const header = zip.readAsText(names.find((n) => /word\/header\d*\.xml/.test(n))!);
+    expect(header).toContain('cy="571500"');
   });
 
   it("DOCX with a blank roll no prints no roll text", async () => {

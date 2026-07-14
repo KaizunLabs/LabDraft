@@ -20,8 +20,8 @@ const MONO_FONT = "Courier New";
 const BODY_FONT = "Times New Roman";
 
 /** Rendered logo height (px) in the document header. */
-const LOGO_H_PX = 40;
-const LOGO_MAX_W_PX = 180;
+const LOGO_H_PX = 60;
+const LOGO_MAX_W_PX = 260;
 
 /** docx headers repeat on every page automatically, so one Header covers the doc. */
 function brandingHeader(branding?: Branding): Header | undefined {

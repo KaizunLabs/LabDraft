@@ -16,8 +16,8 @@ const FONT_SERIF = "times";
 const FONT_MONO = "courier";
 
 /** Header logo sits in the top margin (above the border), right-aligned. */
-const LOGO_MAX_H = 26;
-const LOGO_MAX_W = 130;
+const LOGO_MAX_H = 34;
+const LOGO_MAX_W = 170;
 
 type ContentBox = {
   borderX: number;
