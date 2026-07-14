@@ -73,7 +73,8 @@ export default function BrandingModal() {
               Branding
             </h2>
             <p className="mt-1 text-sm text-ld-text2">
-              Applied to every page of your PDF and Word exports.
+              Add your institution&apos;s logo and your roll / enrolment no. — both are stamped on
+              every page of your PDF and Word exports.
             </p>
           </div>
           <button

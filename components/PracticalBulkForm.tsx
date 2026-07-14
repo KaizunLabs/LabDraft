@@ -74,7 +74,6 @@ export default function PracticalBulkForm({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <BrandingButton />
           <button
             type="button"
             onClick={onStartOver}
@@ -90,6 +89,16 @@ export default function PracticalBulkForm({
             Change input method
           </button>
         </div>
+      </div>
+
+      <div className="panel-ld flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-sm font-medium text-ld-text">Document branding</div>
+          <p className="mt-0.5 text-xs text-ld-text2">
+            Add your institution logo and roll no. — applied to every exported page.
+          </p>
+        </div>
+        <BrandingButton className="sm:shrink-0" />
       </div>
 
       <section className="card-ld card-ld-static hover:!translate-y-0">

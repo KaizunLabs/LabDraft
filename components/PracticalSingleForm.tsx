@@ -48,16 +48,13 @@ export default function PracticalSingleForm({
               Lab Manual Generator
             </h1>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <BrandingButton />
-            <button
-              type="button"
-              onClick={onBack}
-              className="text-sm font-medium text-ld-text2 transition-colors duration-200 hover:text-ld-text"
-            >
-              ← Change number of practicals
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="shrink-0 text-sm font-medium text-ld-text2 transition-colors duration-200 hover:text-ld-text"
+          >
+            ← Change number of practicals
+          </button>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-ld-text2 md:text-base">
           Single practical — enter your details and generate a complete write-up.
@@ -65,6 +62,16 @@ export default function PracticalSingleForm({
         <p className="mt-1 text-sm text-ld-text2">
           Fill in your details and click <span className="font-semibold text-ld-text">Generate</span>.
         </p>
+
+        <div className="panel-ld mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-sm font-medium text-ld-text">Document branding</div>
+            <p className="mt-0.5 text-xs text-ld-text2">
+              Add your institution logo and roll no. — applied to every exported page.
+            </p>
+          </div>
+          <BrandingButton className="sm:shrink-0" />
+        </div>
 
         <div className="mt-6 grid gap-4">
           <label className="block">
