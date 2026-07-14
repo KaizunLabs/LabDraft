@@ -12,6 +12,23 @@ export type PageBackgroundVariant =
 
 type Props = { variant: PageBackgroundVariant };
 
+/** Crosshair-in-circle registration mark, as used on technical drawings. */
+function RegistrationMark({ className }: { className: string }) {
+  return (
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 26 26"
+      fill="none"
+      className={`absolute ${className}`}
+      aria-hidden
+    >
+      <path d="M13 0v26M0 13h26" stroke="currentColor" strokeWidth="1" />
+      <circle cx="13" cy="13" r="6" stroke="currentColor" strokeWidth="1" fill="none" />
+    </svg>
+  );
+}
+
 /**
  * "Engineering paper" backdrop: three soft theme-aware gradient glows that
  * drift slowly and lean toward the pointer, under a faint drafting grid that
@@ -96,6 +113,16 @@ export default function PageBackground({ variant }: Props) {
       {/* Drafting grid, fading out toward the fold */}
       <div className="bg-engineering-grid absolute inset-x-0 top-0 h-[75vh]" />
       <div className="bg-paper-fade absolute inset-x-0 top-0 h-[75vh]" />
+
+      {/* Registration marks at the corners of the drawing area. Drawn above the
+          fold fade — the fade's solid zone would otherwise swallow the bottom
+          pair entirely. Shorter than the grid so they clear the fold. */}
+      <div className="registration-marks absolute inset-x-0 top-0 h-[62vh]">
+        <RegistrationMark className="left-5 top-24 md:left-10" />
+        <RegistrationMark className="right-5 top-24 md:right-10" />
+        <RegistrationMark className="bottom-6 left-5 md:left-10" />
+        <RegistrationMark className="bottom-6 right-5 md:right-10" />
+      </div>
     </div>
   );
 }

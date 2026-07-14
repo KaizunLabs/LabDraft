@@ -53,7 +53,7 @@ export default function PracticalBulkUploadEditor({
             <button
               type="button"
               onClick={onEditParsedAims}
-              className="text-xs font-semibold text-ld-accent hover:underline"
+              className="text-xs font-semibold text-ld-secondary hover:underline"
             >
               Edit these aims →
             </button>
@@ -61,7 +61,7 @@ export default function PracticalBulkUploadEditor({
           <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto text-sm text-ld-text2">
             {filePreview.map((p) => (
               <li key={p.number} className="border-b border-ld-border pb-2 last:border-0">
-                <span className="font-medium text-ld-accent">#{p.number}</span>{" "}
+                <span className="font-medium text-ld-secondary">#{p.number}</span>{" "}
                 <span className="line-clamp-2 text-ld-text">{p.aim}</span>
               </li>
             ))}

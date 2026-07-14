@@ -24,12 +24,13 @@ const config: Config = {
           text2: "rgb(var(--ld-text2) / <alpha-value>)",
           muted: "rgb(var(--ld-muted) / <alpha-value>)",
           accent: "rgb(var(--ld-accent) / <alpha-value>)",
+          secondary: "rgb(var(--ld-secondary) / <alpha-value>)",
           warm: "rgb(var(--ld-warm) / <alpha-value>)"
         }
       },
       boxShadow: {
         ldSoft: "0 1px 2px rgba(30, 36, 41, 0.05), 0 4px 16px rgba(30, 36, 41, 0.06)",
-        ldGlow: "0 0 0 3px rgba(45, 95, 168, 0.15)",
+        ldGlow: "0 0 0 3px rgba(179, 77, 52, 0.15)",
         ldWarmGlow: "0 0 0 3px rgba(194, 94, 66, 0.15)"
       },
       transitionDuration: {

@@ -15,8 +15,11 @@
   --ld-text: 30 36 41; /* ink */
   --ld-text2: 90 98 107;
   --ld-muted: 154 161 169;
-  --ld-accent: 45 95 168; /* drafting blue */
-  --ld-warm: 194 94 66; /* coral */
+  /* Primary accent: terracotta coral. Deeper than the decorative --ld-warm so
+     small text clears WCAG AA on paper (4.82:1) and white-on-coral hits 5.21:1. */
+  --ld-accent: 179 77 52; /* #b34d34 */
+  --ld-secondary: 74 85 96; /* #4a5560 graphite — eyebrows, links, quiet badges */
+  --ld-warm: 194 94 66; /* #c25e42 — decorative fills/tints only, never text */
 
   --ld-btn-primary-bg: 30 36 41;
   --ld-btn-primary-fg: 255 255 255;
@@ -24,11 +27,11 @@
 
   --ld-inset-bg: 238 238 235; /* pill track, subtle wells */
   --ld-shadow: 30 36 41; /* shadow tint */
-  --ld-glow-a: 45 95 168; /* ambient glow: blue */
-  --ld-glow-b: 194 94 66; /* ambient glow: coral */
-  --ld-glow-c: 120 140 165; /* ambient glow: slate */
-  --ld-glow-alpha: 0.17;
-  --ld-grid-line: 45 95 168;
+  --ld-glow-a: 194 94 66; /* ambient glow: coral */
+  --ld-glow-b: 120 128 136; /* ambient glow: graphite */
+  --ld-glow-c: 176 106 78; /* ambient glow: terracotta */
+  --ld-glow-alpha: 0.22;
+  --ld-grid-line: 74 85 96; /* graphite pencil grid */
   --ld-grid-alpha: 0.06;
 }
 
@@ -42,7 +45,8 @@
   --ld-text: 231 235 239;
   --ld-text2: 154 164 174;
   --ld-muted: 107 117 128;
-  --ld-accent: 111 159 232; /* lighter drafting blue */
+  --ld-accent: 224 138 109; /* #e08a6d — coral lifted for dark (7.18:1) */
+  --ld-secondary: 139 149 161; /* #8b95a1 graphite (6.18:1) */
   --ld-warm: 224 138 109;
 
   --ld-btn-primary-bg: 231 235 239;
@@ -51,11 +55,11 @@
 
   --ld-inset-bg: 12 15 18;
   --ld-shadow: 0 0 0;
-  --ld-glow-a: 76 125 200;
-  --ld-glow-b: 200 110 80;
-  --ld-glow-c: 90 110 140;
-  --ld-glow-alpha: 0.16;
-  --ld-grid-line: 111 159 232;
+  --ld-glow-a: 200 110 80;
+  --ld-glow-b: 110 120 130;
+  --ld-glow-c: 190 120 90;
+  --ld-glow-alpha: 0.2;
+  --ld-grid-line: 139 149 161;
   --ld-grid-alpha: 0.05;
 }
 
@@ -112,7 +116,7 @@
 
   .section-kicker {
     @apply tag-label mb-3 block;
-    color: rgb(var(--ld-accent));
+    color: rgb(var(--ld-secondary));
   }
 
   /* ── Surfaces ── */
@@ -223,13 +227,14 @@
     @apply cursor-not-allowed translate-y-0 opacity-50;
   }
 
+  /* Uses --ld-accent (not --ld-warm) so white label text clears AA at 5.21:1. */
   .btn-ld-coral {
     @apply inline-flex items-center justify-center px-5 py-3 text-sm font-semibold outline-none;
-    background: rgb(var(--ld-warm));
+    background: rgb(var(--ld-accent));
     color: #ffffff;
-    border: 1px solid rgb(var(--ld-warm));
+    border: 1px solid rgb(var(--ld-accent));
     border-radius: 10px;
-    box-shadow: 0 1px 2px rgb(var(--ld-warm) / 0.25);
+    box-shadow: 0 1px 2px rgb(var(--ld-accent) / 0.25);
     transition:
       filter 200ms ease,
       box-shadow 200ms ease,
@@ -238,7 +243,7 @@
   }
   .btn-ld-coral:hover:not(:disabled) {
     filter: brightness(0.94);
-    box-shadow: 0 4px 14px rgb(var(--ld-warm) / 0.3);
+    box-shadow: 0 4px 14px rgb(var(--ld-accent) / 0.3);
     transform: translateY(-1px);
   }
   .btn-ld-coral:disabled {
@@ -268,7 +273,7 @@
 
   /* ── Navigation ── */
   .nav-link-underline {
-    @apply relative text-sm font-medium text-ld-text2 transition-colors duration-200 after:absolute after:bottom-0 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-ld-accent after:transition-transform after:duration-200 after:ease-out hover:text-ld-text hover:after:scale-x-100;
+    @apply relative text-sm font-medium text-ld-text2 transition-colors duration-200 after:absolute after:bottom-0 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-ld-secondary after:transition-transform after:duration-200 after:ease-out hover:text-ld-text hover:after:scale-x-100;
   }
 
   .nav-shell {
@@ -452,7 +457,7 @@
     line-height: 1.65;
     color: #e6eaee;
     background: #14171b;
-    caret-color: #7aa2e8;
+    caret-color: #e08a6d;
     outline: none;
   }
   .ide-editor-textarea::placeholder {
@@ -502,6 +507,13 @@
       24px 24px,
       120px 120px,
       120px 120px;
+  }
+
+  /* Corner registration marks — the crosshair-in-circle you'd find on a
+     technical drawing. Printed into the paper, so they sit with the grid
+     (under the fold fade) rather than parallaxing with the glows. */
+  .registration-marks {
+    color: rgb(var(--ld-text) / 0.14);
   }
 
   .bg-paper-fade {

@@ -115,7 +115,7 @@ function SyntaxishCode({ code }: { code: string }) {
         }
         if (/^\d/.test(part)) {
           return (
-            <span key={i} className="text-[#7aa2e8]">
+            <span key={i} className="text-[#dcb67a]">
               {part}
             </span>
           );
