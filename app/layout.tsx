@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Bricolage_Grotesque, Inter } from "next/font/google";
 import type { ReactNode } from "react";
-import CustomCursor from "@/components/CustomCursor";
 import SessionTracker from "@/components/SessionTracker";
 import SiteFooter from "@/components/SiteFooter";
 import {
@@ -18,6 +17,13 @@ const inter = Inter({
   variable: "--font-inter",
   display: "swap",
   weight: ["400", "500", "600", "700", "800", "900"]
+});
+
+const display = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+  weight: ["600", "700", "800"]
 });
 
 export const viewport: Viewport = {
@@ -52,17 +58,26 @@ export const metadata: Metadata = {
     url: SITE_URL,
     siteName: SITE_NAME,
     title: `${SITE_NAME} — AI Lab Manual Generator`,
-    description: SITE_DESCRIPTION
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: "/3D_logo.png",
+        width: 800,
+        height: 800,
+        alt: "LabDraft Logo"
+      }
+    ]
   },
   twitter: {
     card: "summary_large_image",
     title: `${SITE_NAME} — AI Lab Manual Generator`,
-    description: SITE_DESCRIPTION
+    description: SITE_DESCRIPTION,
+    images: ["/3D_logo.png"]
   },
   appleWebApp: {
     capable: true,
     title: SITE_NAME,
-    statusBarStyle: "black-translucent"
+    statusBarStyle: "default"
   },
   manifest: "/manifest.webmanifest",
   icons: {
@@ -76,12 +91,16 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
     other: [
       {
-        rel: "android-chrome-192x192",
-        url: "/android-chrome-192x192.png"
+        rel: "icon",
+        url: "/android-chrome-192x192.png",
+        sizes: "192x192",
+        type: "image/png"
       },
       {
-        rel: "android-chrome-512x512",
-        url: "/android-chrome-512x512.png"
+        rel: "icon",
+        url: "/android-chrome-512x512.png",
+        sizes: "512x512",
+        type: "image/png"
       }
     ]
   }
@@ -93,12 +112,19 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={`${inter.variable} ${display.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Apply the saved theme before first paint to avoid a flash */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("labdraft_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}var m=location.search.match(/[?&]theme=(dark|light)/);if(m){t=m[1];}document.documentElement.dataset.theme=t;}catch(e){}})();`
+          }}
+        />
+      </head>
       <body className="font-sans">
         <SessionTracker />
         <div className="relative z-[1] min-h-dvh">{children}</div>
         <SiteFooter />
-        <CustomCursor />
       </body>
     </html>
   );

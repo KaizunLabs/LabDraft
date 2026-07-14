@@ -59,7 +59,7 @@ function HomePageInner() {
       <StatsSection />
 
       <RevealOnScroll>
-        <section className="section-glass-ld relative overflow-hidden noise-cta">
+        <section className="section-glass-ld relative overflow-hidden">
           <div className="relative z-[1] mx-auto max-w-4xl px-6 py-20 text-center md:py-28">
             <p className="section-kicker">— READY</p>
             <h2 className="mt-4 font-bold leading-tight tracking-[-0.02em] text-ld-text [text-wrap:balance] text-[clamp(1.75rem,4vw,2.75rem)]">

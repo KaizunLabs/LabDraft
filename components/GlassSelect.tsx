@@ -31,7 +31,7 @@ function Chevron({ open }: { open: boolean }) {
       viewBox="0 0 16 16"
       fill="none"
       aria-hidden
-      className="shrink-0 text-[#8b9099] transition-transform duration-150 ease-out"
+      className="shrink-0 text-ld-muted transition-transform duration-150 ease-out"
       style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)" }}
     >
       <path
@@ -47,7 +47,7 @@ function Chevron({ open }: { open: boolean }) {
 
 function CheckIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden className="shrink-0 text-[#c5c9d0]">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden className="shrink-0 text-ld-accent">
       <path
         d="M2.5 7L5.5 10L11.5 4"
         stroke="currentColor"
@@ -168,12 +168,7 @@ export default function GlassSelect<T extends string>({
             type="button"
             role="option"
             aria-selected={isSel}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm text-[#8b9099] transition-all duration-150 ease-out hover:bg-[rgba(197,201,208,0.08)] hover:text-[#e8eaed]"
-            style={
-              isSel
-                ? { color: "#e8eaed", background: "rgba(197, 201, 208, 0.06)" }
-                : undefined
-            }
+            className="glass-select-option flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-all duration-150 ease-out"
             onClick={() => {
               onChange(opt.value);
               setOpen(false);

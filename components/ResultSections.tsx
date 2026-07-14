@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { GeminiPracticalResult } from "@/lib/gemini";
+import type { PracticalResult } from "@/lib/ai-types";
 
 type Props = {
-  result: GeminiPracticalResult;
+  result: PracticalResult;
 };
 
 function Section({
@@ -17,7 +17,7 @@ function Section({
   action?: ReactNode;
 }) {
   return (
-    <section className="card-ld card-ld-static hover:!translate-y-0 !p-5 shadow-[inset_3px_0_0_0_#c5c9d0]">
+    <section className="card-ld card-ld-static hover:!translate-y-0 !p-5 shadow-[inset_3px_0_0_0_rgb(var(--ld-accent))]">
       <div className="flex items-center justify-between gap-3">
         <h2 className="tag-label text-ld-accent">{title}</h2>
         {action}
@@ -32,9 +32,13 @@ export default function ResultSections({ result }: Props) {
 
   async function copyCode() {
     if (!result.code) return;
-    await navigator.clipboard.writeText(result.code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+    try {
+      await navigator.clipboard.writeText(result.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      // Clipboard copy might fail in insecure contexts or certain browsers
+    }
   }
 
   return (
@@ -59,13 +63,13 @@ export default function ResultSections({ result }: Props) {
           <button
             type="button"
             onClick={copyCode}
-            className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-[#3d4452] hover:text-ld-text"
+            className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text"
           >
             {copied ? "Copied!" : "Copy"}
           </button>
         }
       >
-        <pre className="max-h-[420px] overflow-x-auto rounded-xl border border-ld-border bg-[#0a0a0c] p-4 font-mono text-[13px] leading-relaxed">
+        <pre className="code-block-dark max-h-[420px] overflow-x-auto rounded-xl p-4 font-mono text-[13px] leading-relaxed">
           <code>
             <SyntaxishCode code={result.code} />
           </code>
@@ -92,20 +96,20 @@ function SyntaxishCode({ code }: { code: string }) {
       {parts.map((part, i) => {
         if (/^["'`]/.test(part)) {
           return (
-            <span key={i} className="text-ld-warm/85">
+            <span key={i} className="text-[#e8977d]">
               {part}
             </span>
           );
         }
         if (/^\d/.test(part)) {
           return (
-            <span key={i} className="text-ld-accent">
+            <span key={i} className="text-[#7aa2e8]">
               {part}
             </span>
           );
         }
         return (
-          <span key={i} className="text-[#b4bcc8]">
+          <span key={i} className="text-[#c9d1d9]">
             {part}
           </span>
         );

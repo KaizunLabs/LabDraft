@@ -3,32 +3,34 @@ import type { Config } from "tailwindcss";
 const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
-    "./components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./pages/**/*.{js,ts,jsx,tsx,mdx}"
+    "./components/**/*.{js,ts,jsx,tsx,mdx}"
   ],
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"]
+        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "var(--font-inter)", "system-ui", "sans-serif"]
       },
       colors: {
         ld: {
-          bg: "#0f1013",
-          surface: "#16191f",
-          elevated: "#1e2128",
-          border: "#2a2f3a",
-          borderFocus: "#3d4452",
-          text: "#e8eaed",
-          text2: "#8b9099",
-          muted: "#4a4f5a",
-          accent: "#c5c9d0",
-          warm: "#de8c7b"
+          /* "Engineering paper" theme — RGB triplets defined in globals.css
+             for :root (light) and [data-theme="dark"] */
+          bg: "rgb(var(--ld-bg) / <alpha-value>)",
+          surface: "rgb(var(--ld-surface) / <alpha-value>)",
+          elevated: "rgb(var(--ld-elevated) / <alpha-value>)",
+          border: "rgb(var(--ld-border) / <alpha-value>)",
+          borderFocus: "rgb(var(--ld-border-focus) / <alpha-value>)",
+          text: "rgb(var(--ld-text) / <alpha-value>)",
+          text2: "rgb(var(--ld-text2) / <alpha-value>)",
+          muted: "rgb(var(--ld-muted) / <alpha-value>)",
+          accent: "rgb(var(--ld-accent) / <alpha-value>)",
+          warm: "rgb(var(--ld-warm) / <alpha-value>)"
         }
       },
       boxShadow: {
-        ldSoft: "0 8px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
-        ldGlow: "0 0 0 1px rgba(197, 201, 208, 0.1), 0 0 36px rgba(197, 201, 208, 0.08)",
-        ldWarmGlow: "0 0 0 1px rgba(222, 140, 123, 0.12), 0 0 32px rgba(222, 140, 123, 0.08)"
+        ldSoft: "0 1px 2px rgba(30, 36, 41, 0.05), 0 4px 16px rgba(30, 36, 41, 0.06)",
+        ldGlow: "0 0 0 3px rgba(45, 95, 168, 0.15)",
+        ldWarmGlow: "0 0 0 3px rgba(194, 94, 66, 0.15)"
       },
       transitionDuration: {
         DEFAULT: "200ms"

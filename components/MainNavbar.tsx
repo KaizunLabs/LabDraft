@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 import LabDraftLogo from "@/components/LabDraftLogo";
+import ThemeToggle from "@/components/ThemeToggle";
 import { NAV_FROM_HOME_KEY, useHomeScroll } from "@/components/HomeScrollContext";
 
 type Props = {
@@ -70,9 +71,11 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
           </span>
         </Link>
 
-        <button
-          type="button"
-          className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-ld-border md:hidden"
+        <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-ld-border"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
           onClick={() => setOpen((v) => !v)}
@@ -86,7 +89,8 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
           <span
             className={`absolute h-0.5 w-5 rounded-full bg-ld-text transition-all duration-200 ${open ? "-rotate-45" : "translate-y-1.5"}`}
           />
-        </button>
+          </button>
+        </div>
 
         <div
           className={`nav-mobile-glass absolute left-0 right-0 top-full z-40 flex-col gap-1 px-6 py-4 md:static md:flex md:w-auto md:flex-row md:items-center md:gap-10 md:p-0 ${open ? "flex" : "hidden"}`}
@@ -105,6 +109,9 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
           >
             Code Studio
           </Link>
+          <span className="hidden md:inline-flex">
+            <ThemeToggle />
+          </span>
         </div>
       </div>
     </nav>

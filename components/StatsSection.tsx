@@ -4,9 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import RevealOnScroll from "@/components/RevealOnScroll";
 import {
   easeOutCubic,
-  formatStatNumber,
-  getPracticalsCount,
-  getSessionsCount
+  formatStatNumber
 } from "@/lib/labdraft-stats";
 
 const DURATION_MS = 1500;
@@ -20,20 +18,22 @@ type StatDef = {
 
 const stats: StatDef[] = [
   {
-    key: "practicals",
-    label: "Practicals Generated",
-    getValue: getPracticalsCount
-  },
-  {
-    key: "sessions",
-    label: "Sessions",
-    getValue: getSessionsCount
+    key: "formats",
+    label: "Output Formats",
+    getValue: () => 3,
+    format: () => "3"
   },
   {
     key: "languages",
     label: "Languages Supported",
     getValue: () => 6,
     format: () => "6"
+  },
+  {
+    key: "free",
+    label: "Always Free",
+    getValue: () => 100,
+    format: () => "100%"
   }
 ];
 
@@ -70,7 +70,7 @@ function StatItem({ stat, active }: { stat: StatDef; active: boolean }) {
 
   return (
     <div className="text-center">
-      <div className="text-[clamp(2.5rem,5vw,3.5rem)] font-extrabold tracking-tight text-[#e8eaed]">
+      <div className="font-display text-[clamp(2.5rem,5vw,3.5rem)] font-extrabold tracking-tight text-ld-text">
         {display}
       </div>
       <div className="tag-label mt-3 block text-center">{stat.label}</div>
@@ -104,7 +104,7 @@ export default function StatsSection() {
     <section ref={sectionRef} className="mx-auto max-w-6xl px-6 py-16 md:py-24">
       <RevealOnScroll>
         <p className="section-kicker">— BY THE NUMBERS</p>
-        <div className="mt-4 grid gap-12 border-y border-white/[0.08] py-16 sm:grid-cols-3 sm:gap-6 sm:py-20">
+        <div className="mt-4 grid gap-12 border-y border-ld-border py-16 sm:grid-cols-3 sm:gap-6 sm:py-20">
           {stats.map((stat, i) => (
             <div key={stat.key} style={{ transitionDelay: `${i * 80}ms` }}>
               <StatItem stat={stat} active={active} />

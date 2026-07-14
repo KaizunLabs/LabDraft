@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import html2canvas from "html2canvas";
 import { useMemo, useRef, useState, type RefObject } from "react";
@@ -35,6 +35,7 @@ export default function CodeStudioPage() {
   const [simulateProgramInputs, setSimulateProgramInputs] = useState("");
   const [simulateOutput, setSimulateOutput] = useState("");
   const [simulateOutputReady, setSimulateOutputReady] = useState(false);
+  const [simulateEngine, setSimulateEngine] = useState<"sandbox" | "ai" | null>(null);
 
   const [generatePrompt, setGeneratePrompt] = useState("");
   const [generateResult, setGenerateResult] = useState<GenerateResult | null>(null);
@@ -69,13 +70,15 @@ export default function CodeStudioPage() {
           programInputs: simulateProgramInputs
         })
       });
-      const data = (await res.json()) as { output?: string; error?: string };
+      const data = (await res.json()) as { output?: string; engine?: "sandbox" | "ai"; error?: string };
       if (!res.ok) throw new Error(data.error ?? "Failed to simulate output.");
       setSimulateOutput(data.output ?? "");
+      setSimulateEngine(data.engine ?? "ai");
       setSimulateOutputReady(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to simulate output.");
       setSimulateOutputReady(false);
+      setSimulateEngine(null);
     } finally {
       setIsLoading(false);
     }
@@ -129,7 +132,7 @@ export default function CodeStudioPage() {
     const el = ref.current;
     if (!el) return;
     const canvas = await html2canvas(el, {
-      backgroundColor: "#0a0a0c",
+      backgroundColor: "#14171b",
       scale: 2
     });
     const dataUrl = canvas.toDataURL("image/png");
@@ -214,6 +217,13 @@ export default function CodeStudioPage() {
                   <div ref={simulateTerminalRef} className="ide-terminal-body">
                     {simulateOutput || "$ Output will appear here..."}
                   </div>
+                  {simulateOutputReady && simulateEngine ? (
+                    <div className="ide-panel-note px-3 py-1.5 text-[11px]">
+                      {simulateEngine === "sandbox"
+                        ? "✓ Real execution in a secure sandbox"
+                        : "⚠ AI-predicted output — may differ from real execution"}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
@@ -243,7 +253,7 @@ export default function CodeStudioPage() {
                 >
                   {isLoading ? (
                     <span className="inline-flex items-center gap-2">
-                      <span className="spinner-thin !border-t-[#0f1013]" />
+                      <span className="spinner-thin spinner-on-dark" />
                       Running...
                     </span>
                   ) : (
@@ -282,7 +292,7 @@ export default function CodeStudioPage() {
                 >
                   {isLoading ? (
                     <span className="inline-flex items-center gap-2">
-                      <span className="spinner-thin !border-t-[#0f1013]" />
+                      <span className="spinner-thin spinner-on-dark" />
                       Generating...
                     </span>
                   ) : (
@@ -294,16 +304,16 @@ export default function CodeStudioPage() {
               <div className="space-y-5">
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
                   <div className="vscode-chrome relative z-[2] flex items-center justify-between px-3 py-2">
-                    <span className="text-[11px] font-medium text-ld-muted">Generated Code</span>
+                    <span className="vscode-chrome-label text-[11px] font-medium">Generated Code</span>
                     <button
                       type="button"
                       onClick={() => copyText(generateResult?.code ?? "", "code")}
-                      className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-[#3d4452] hover:text-ld-text"
+                      className="rounded-lg border border-[#3a424b] px-2.5 py-1 text-xs font-medium text-[#aeb6bf] transition-colors hover:border-[#59636e] hover:text-white"
                     >
                       {copiedCode ? "Copied!" : "Copy"}
                     </button>
                   </div>
-                  <pre className="max-h-[220px] overflow-x-auto whitespace-pre-wrap bg-[rgba(12,13,16,0.95)] p-4 font-mono text-[13px] leading-relaxed text-[#e8eaed]">
+                  <pre className="code-block-dark max-h-[220px] overflow-x-auto whitespace-pre-wrap p-4 font-mono text-[13px] leading-relaxed">
                     <code>{generateResult?.code || "// Generated code will appear here..."}</code>
                   </pre>
                 </div>
@@ -313,6 +323,11 @@ export default function CodeStudioPage() {
                   <div ref={generateOutputRef} className="ide-terminal-body min-h-[160px]">
                     {generateResult?.output || "$ Expected output will appear here..."}
                   </div>
+                  {generateOutputReady ? (
+                    <div className="ide-panel-note px-3 py-1.5 text-[11px]">
+                      ⚠ AI-predicted expected output — may differ from real execution
+                    </div>
+                  ) : null}
                 </div>
 
                 {generateOutputReady && !isLoading ? (

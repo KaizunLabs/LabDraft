@@ -151,11 +151,4 @@ export function HomeScrollProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function HomeScrollReset() {
-  useEffect(() => {
-    if (sessionStorage.getItem(NAV_FROM_HOME_KEY)) {
-      sessionStorage.removeItem(NAV_FROM_HOME_KEY);
-    }
-  }, []);
-  return null;
-}
+
