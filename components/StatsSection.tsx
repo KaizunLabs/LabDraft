@@ -9,31 +9,30 @@ import {
 
 const DURATION_MS = 1500;
 
-type StatDef = {
-  key: string;
-  label: string;
-  getValue: () => number;
-  format?: (n: number) => string;
-};
+type StatDef =
+  | { key: string; label: string; kind: "number"; getValue: () => number; format?: (n: number) => string }
+  | { key: string; label: string; kind: "static"; display: string };
 
 const stats: StatDef[] = [
   {
     key: "formats",
     label: "Output Formats",
+    kind: "number",
     getValue: () => 3,
     format: () => "3"
   },
   {
     key: "languages",
     label: "Languages Supported",
+    kind: "number",
     getValue: () => 6,
     format: () => "6"
   },
   {
-    key: "free",
-    label: "Always Free",
-    getValue: () => 100,
-    format: () => "100%"
+    key: "instant",
+    label: "AI-Powered Generation",
+    kind: "static",
+    display: "Instant"
   }
 ];
 
@@ -64,9 +63,12 @@ function useCountUp(target: number, active: boolean, format: (n: number) => stri
 }
 
 function StatItem({ stat, active }: { stat: StatDef; active: boolean }) {
-  const format = stat.format ?? formatStatNumber;
-  const target = stat.getValue();
-  const display = useCountUp(target, active, format);
+  const isNumber = stat.kind === "number";
+  const format = isNumber ? stat.format ?? formatStatNumber : formatStatNumber;
+  const target = isNumber ? stat.getValue() : 0;
+  // Always called (rules-of-hooks) — its output is only used for numeric stats.
+  const counted = useCountUp(target, active && isNumber, format);
+  const display = isNumber ? counted : stat.display;
 
   return (
     <div className="text-center">
