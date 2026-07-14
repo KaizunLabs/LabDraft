@@ -29,6 +29,23 @@ LabDraft helps students generate structured lab manuals for practicals using AI,
 4. Open:
    - `http://localhost:3000`
 
+### Troubleshooting: `TypeError: Cannot read properties of undefined (reading 'call')`
+
+This comes from a mixed `.next` folder, not from the app code. `next build`
+writes a **production** bundle into the same `.next` directory that `next dev`
+uses, and the two webpack runtimes are incompatible — so running `npm run build`
+and then `npm run dev` leaves the dev server serving chunks it can't resolve.
+
+Fix it by clearing the build output:
+
+```bash
+npm run clean     # removes .next
+npm run dev
+```
+
+or in one step: `npm run dev:clean`. If the overlay somehow survives, hard-reload
+the tab (Ctrl+Shift+R) — a previously-open tab can hold stale chunks in memory.
+
 ## Testing
 
 ```bash

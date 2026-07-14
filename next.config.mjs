@@ -62,7 +62,7 @@ const nextConfig = {
     instrumentationHook: true
   },
   async headers() {
-    return [
+    const headers = [
       {
         source: "/:path*",
         headers: globalSecurityHeaders
@@ -74,16 +74,30 @@ const nextConfig = {
           { key: "Pragma", value: "no-cache" },
           { key: "Expires", value: "0" }
         ]
-      },
-      {
-        source: "/_next/static/:path*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
-      },
-      {
-        source: "/:path*\\.(ico|png|jpg|jpeg|gif|webp|svg|woff|woff2)",
-        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
       }
     ];
+
+    // Long-lived immutable caching is only safe in production, where these
+    // filenames are content-hashed. In dev, /_next/static/chunks/webpack.js and
+    // friends keep stable names while their contents change on every rebuild —
+    // caching them for a year makes the browser replay a stale webpack runtime
+    // against a fresh module graph, which throws
+    // "TypeError: Cannot read properties of undefined (reading 'call')".
+    // Next already sends no-store for these in dev; leave it alone.
+    if (!isDev) {
+      headers.push(
+        {
+          source: "/_next/static/:path*",
+          headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+        },
+        {
+          source: "/:path*\\.(ico|png|jpg|jpeg|gif|webp|svg|woff|woff2)",
+          headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+        }
+      );
+    }
+
+    return headers;
   }
 };
 
