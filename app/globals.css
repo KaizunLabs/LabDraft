@@ -731,4 +731,33 @@
   .animate-float-logo {
     animation: float-y 5s ease-in-out infinite;
   }
+
+  @keyframes hero-logo-breathe {
+    0%,
+    100% {
+      opacity: 0.75;
+      transform: scale(0.94);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.06);
+    }
+  }
+  .hero-logo-glow {
+    border-radius: 9999px;
+    filter: blur(46px);
+    background: radial-gradient(
+      circle,
+      rgb(var(--ld-warm) / 0.55) 0%,
+      rgb(var(--ld-accent) / 0.28) 45%,
+      transparent 72%
+    );
+    animation: hero-logo-breathe 6s ease-in-out infinite;
+  }
+  .hero-logo-img {
+    filter: drop-shadow(0 2px 10px rgb(var(--ld-shadow) / 0.35));
+  }
+  [data-theme="dark"] .hero-logo-img {
+    filter: drop-shadow(0 0 22px rgb(var(--ld-warm) / 0.45));
+  }
 }

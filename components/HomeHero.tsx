@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import HeroLogoMark from "@/components/HeroLogoMark";
 import { useHomeScroll } from "@/components/HomeScrollContext";
 
 type Props = {
@@ -13,7 +14,10 @@ export default function HomeHero({ onNavClick }: Props) {
   return (
     <section className="relative flex min-h-[100dvh] flex-col justify-center overflow-hidden px-6 pb-24 pt-8 md:pb-32">
       <div className="relative z-[1] mx-auto w-full max-w-5xl">
-        <div className="flex flex-col items-start gap-8 lg:flex-row lg:items-center lg:gap-12">
+        <div className="flex w-full justify-center lg:hidden">
+          <HeroLogoMark size={104} className="mb-2" />
+        </div>
+        <div className="flex flex-col items-start gap-8 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
           <div className="min-w-0 flex-1">
             <p className="section-kicker">— GET STARTED</p>
             <h1 className="hero-reveal-1 max-w-4xl">
@@ -64,6 +68,12 @@ export default function HomeHero({ onNavClick }: Props) {
                 Try Code Studio
               </Link>
             </div>
+          </div>
+          <div
+            className="hero-reveal-1 hidden shrink-0 lg:flex"
+            style={{ opacity: heroBrandVisible ? 1 : 0, transition: "opacity 300ms" }}
+          >
+            <HeroLogoMark size={260} />
           </div>
         </div>
       </div>
