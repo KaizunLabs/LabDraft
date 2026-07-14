@@ -1,13 +1,16 @@
-export type GeminiLanguage =
-  | "Python"
-  | "C"
-  | "C++"
-  | "Java"
-  | "HTML/CSS"
-  | "SQL"
-  | "Other";
+export const PRACTICAL_LANGUAGES = [
+  "Python",
+  "C",
+  "C++",
+  "Java",
+  "HTML/CSS",
+  "SQL",
+  "Other"
+] as const;
 
-export type GeminiPracticalResult = {
+export type PracticalLanguage = (typeof PRACTICAL_LANGUAGES)[number];
+
+export type PracticalResult = {
   aim: string;
   theory: string;
   algorithm: string;
@@ -16,7 +19,7 @@ export type GeminiPracticalResult = {
   conclusion: string;
 };
 
-export function getLanguagePromptHint(language: GeminiLanguage): string {
+export function getLanguagePromptHint(language: PracticalLanguage): string {
   switch (language) {
     case "Python":
       return "Use Python syntax and idiomatic structure.";
@@ -36,4 +39,3 @@ export function getLanguagePromptHint(language: GeminiLanguage): string {
       return "Generate suitable code for the requested language.";
   }
 }
-

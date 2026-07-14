@@ -1,8 +1,11 @@
+import { PRACTICAL_LANGUAGES } from "./ai-types";
+
 const MAX_BODY_BYTES = 200 * 1024;
 const MINUTE_WINDOW_MS = 60_000;
 const HOUR_WINDOW_MS = 3_600_000;
 const MINUTE_LIMIT = 10;
-const HOUR_LIMIT = 50;
+// High enough that a student can run several 20-practical bulk jobs in one hour.
+const HOUR_LIMIT = 150;
 const MAX_CONCURRENT = 3;
 const DUPLICATE_WINDOW_MS = 3_000;
 export const GROQ_TIMEOUT_MS = 20_000;
@@ -52,8 +55,17 @@ function cleanupStore() {
   }
 }
 
-if (typeof setInterval !== "undefined") {
-  setInterval(cleanupStore, 5 * 60_000);
+declare global {
+  // eslint-disable-next-line no-var
+  var __labdraftCleanupTimer: ReturnType<typeof setInterval> | undefined;
+}
+
+if (typeof setInterval !== "undefined" && !globalThis.__labdraftCleanupTimer) {
+  globalThis.__labdraftCleanupTimer = setInterval(cleanupStore, 5 * 60_000);
+  // Don't keep the process alive just for cache cleanup.
+  if (typeof globalThis.__labdraftCleanupTimer === "object" && "unref" in globalThis.__labdraftCleanupTimer) {
+    globalThis.__labdraftCleanupTimer.unref();
+  }
 }
 
 export function getClientIp(req: Request): string {
@@ -186,6 +198,20 @@ export function isValidUtf8Text(value: string): boolean {
   }
 }
 
+export const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+
+/**
+ * Extracts a JSON object from LLM output that may be wrapped in markdown
+ * fences or surrounded by prose.
+ */
+export function extractJson(text: string): string {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "");
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) return cleaned.slice(firstBrace, lastBrace + 1);
+  return cleaned;
+}
+
 export function getGroqApiKey(): string {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
@@ -238,6 +264,35 @@ export async function callGroqChat(
   }
 }
 
+/**
+ * Calls Groq and parses/validates the response with `parse`. If the model
+ * returns malformed output (parse returns null or throws), retries once —
+ * a single retry materially improves success rates for JSON-mode prompts.
+ */
+export async function callGroqChatParsed<T>(
+  apiKey: string,
+  body: GroqChatBody,
+  parse: (content: string) => T | null
+): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean }> {
+  let timedOut = false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await callGroqChat(apiKey, body);
+    if (!result.ok) {
+      timedOut = result.timedOut;
+      if (timedOut) break;
+      continue;
+    }
+    try {
+      const parsed = parse(result.content);
+      if (parsed !== null) return { ok: true, data: parsed };
+    } catch {
+      // Malformed model output — fall through to retry.
+    }
+    console.error("[LabDraft API] Malformed model output (attempt", attempt + 1, ")");
+  }
+  return { ok: false, timedOut };
+}
+
 export function groqFailureResponse(timedOut: boolean): Response {
   if (timedOut) {
     return jsonError("Request timed out. Please try again.", 504);
@@ -288,7 +343,7 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
   const language = raw.language.trim();
-  if (!language || language.length > 30) {
+  if (!(PRACTICAL_LANGUAGES as readonly string[]).includes(language)) {
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
 
