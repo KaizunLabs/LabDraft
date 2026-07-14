@@ -394,16 +394,25 @@ function drawLogoAllPages(doc: jsPDF, branding?: Branding) {
   }
 }
 
-function drawAllPageNumbers(doc: jsPDF) {
+/** Footer on every page: page number centred, roll no. bottom-left (if set). */
+function drawFooterAllPages(doc: jsPDF, branding?: Branding) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
   const h = doc.internal.pageSize.getHeight();
+  const rollNo = branding?.rollNo.trim() ?? "";
+
   for (let p = 1; p <= n; p++) {
     doc.setPage(p);
     doc.setFont(FONT_SERIF, "normal");
-    doc.setFontSize(10);
     doc.setTextColor(0, 0, 0);
+
+    doc.setFontSize(10);
     doc.text(String(p), w / 2, h - 14, { align: "center" });
+
+    if (rollNo) {
+      doc.setFontSize(9);
+      doc.text(rollNo, OUTER, h - 14);
+    }
   }
 }
 
@@ -496,7 +505,7 @@ export function buildSinglePracticalPdf(
   const setNum = String(practicalNumber).padStart(2, "0");
   drawPracticalBody(ctx, practicalNumber, `SET: ${setNum}`, language, result, subject);
   drawLogoAllPages(doc, branding);
-  drawAllPageNumbers(doc);
+  drawFooterAllPages(doc, branding);
   return doc;
 }
 
@@ -533,6 +542,6 @@ export function buildCombinedLabManualPdf(
   drawTableOfContents(coverCtx, tocStartY, tocEntries);
 
   drawLogoAllPages(doc, branding);
-  drawAllPageNumbers(doc);
+  drawFooterAllPages(doc, branding);
   return doc;
 }

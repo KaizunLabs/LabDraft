@@ -1,13 +1,16 @@
 import {
   AlignmentType,
   Document,
+  Footer,
   Header,
   HeadingLevel,
   ImageRun,
   Packer,
   PageBreak,
+  PageNumber,
   Paragraph,
   ShadingType,
+  TabStopType,
   TextRun
 } from "docx";
 import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
@@ -53,10 +56,41 @@ function brandingHeader(branding?: Branding): Header | undefined {
   }
 }
 
+/** Centre of the default A4 content width (twips), for the page-number tab stop. */
+const FOOTER_CENTER_TWIPS = 4513;
+
+/**
+ * Footer repeated on every page: roll no. bottom-left (omitted entirely when
+ * blank) and the page number centred.
+ */
+function docFooter(branding?: Branding): Footer {
+  const rollNo = branding?.rollNo.trim() ?? "";
+  const children: TextRun[] = [];
+
+  if (rollNo) {
+    children.push(new TextRun({ text: rollNo, size: 18, font: BODY_FONT }));
+  }
+  children.push(
+    new TextRun({ children: ["\t", PageNumber.CURRENT], size: 18, font: BODY_FONT })
+  );
+
+  return new Footer({
+    children: [
+      new Paragraph({
+        tabStops: [{ type: TabStopType.CENTER, position: FOOTER_CENTER_TWIPS }],
+        children
+      })
+    ]
+  });
+}
+
 /** Builds the per-section options (header/footer) shared by both export shapes. */
 function sectionChrome(branding?: Branding) {
   const header = brandingHeader(branding);
-  return header ? { headers: { default: header } } : {};
+  return {
+    ...(header ? { headers: { default: header } } : {}),
+    footers: { default: docFooter(branding) }
+  };
 }
 
 function sectionLabel(text: string): Paragraph {

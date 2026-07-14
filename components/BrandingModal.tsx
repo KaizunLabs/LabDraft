@@ -144,6 +144,21 @@ export default function BrandingModal() {
             </p>
           ) : null}
 
+          <label className="mt-6 block">
+            <div className="mb-1 text-sm font-medium text-ld-text2">Roll no. / Enrolment no.</div>
+            <p className="mb-2 text-xs text-ld-text2">
+              Printed bottom-left of every page, next to the page number. Leave blank to omit.
+            </p>
+            <input
+              value={branding.rollNo}
+              onChange={(e) => update({ rollNo: e.target.value })}
+              className="input-ld"
+              type="text"
+              maxLength={40}
+              placeholder="e.g., 21BCE1234"
+            />
+          </label>
+
           {sessionOnly ? (
             <div className="info-tip-coral mt-4 text-sm leading-relaxed text-ld-text2">
               <span className="font-semibold text-ld-text">Heads up:</span> your browser wouldn&apos;t
