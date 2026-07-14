@@ -37,13 +37,22 @@ export default function SiteFooter() {
           <div>
             <p className="tag-label mb-4 block">Connect</p>
             <nav className="flex flex-col gap-3 text-sm font-medium text-ld-text2">
-              <a href="mailto:hello@labdraft.in" className="transition-colors hover:text-ld-text">
+              <a
+                href="mailto:kaizunlabs.ofc@gmail.com?subject=LabDraft%20—%20Contact"
+                className="transition-colors hover:text-ld-text"
+              >
                 Contact Us
               </a>
-              <a href="mailto:bugs@labdraft.in" className="transition-colors hover:text-ld-text">
+              <a
+                href="mailto:kaizunlabs.ofc@gmail.com?subject=LabDraft%20—%20Bug%20Report"
+                className="transition-colors hover:text-ld-text"
+              >
                 Report a Bug
               </a>
-              <a href="mailto:features@labdraft.in" className="transition-colors hover:text-ld-text">
+              <a
+                href="mailto:kaizunlabs.ofc@gmail.com?subject=LabDraft%20—%20Feature%20Request"
+                className="transition-colors hover:text-ld-text"
+              >
                 Request a Feature
               </a>
             </nav>
@@ -65,8 +74,8 @@ export default function SiteFooter() {
         <div className="my-8 h-px w-full bg-ld-border" />
 
         <div className="flex flex-col gap-3 text-[13px] text-ld-muted sm:flex-row sm:items-center sm:justify-between">
-          <span>© {new Date().getFullYear()} LabDraft. Built for students.</span>
-          <span>Made with ♥ in India</span>
+          <span>© {new Date().getFullYear()} LabDraft. All rights reserved.</span>
+          <span>Made by KaizunLabs</span>
         </div>
       </div>
     </footer>
