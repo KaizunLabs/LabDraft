@@ -289,7 +289,7 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
 function drawPracticalBody(
   ctx: LayoutCtx,
   practicalNumber: number,
-  setLabel: string,
+  practicalLabel: string,
   language: PracticalLanguage,
   result: PracticalResult,
   subject?: string
@@ -299,7 +299,7 @@ function drawPracticalBody(
   ctx.doc.setFont(FONT_SERIF, "bold");
   ctx.doc.setFontSize(11);
   ctx.doc.setTextColor(0, 0, 0);
-  ctx.doc.text(setLabel, ctx.box.innerLeft, y);
+  ctx.doc.text(practicalLabel, ctx.box.innerLeft, y);
   if (subject?.trim()) {
     ctx.doc.text(subject.trim(), ctx.box.innerRight, y, { align: "right" });
   }
@@ -502,8 +502,7 @@ export function buildSinglePracticalPdf(
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const ctx = startPage(doc, pageW, pageH);
-  const setNum = String(practicalNumber).padStart(2, "0");
-  drawPracticalBody(ctx, practicalNumber, `SET: ${setNum}`, language, result, subject);
+  drawPracticalBody(ctx, practicalNumber, `Practical - ${practicalNumber}`, language, result, subject);
   drawLogoAllPages(doc, branding);
   drawFooterAllPages(doc, branding);
   return doc;
@@ -529,8 +528,14 @@ export function buildCombinedLabManualPdf(
     doc.addPage();
     const startPage_ = doc.getNumberOfPages();
     const ctx = startPage(doc, pageW, pageH);
-    const setNum = String(item.practicalNumber).padStart(2, "0");
-    drawPracticalBody(ctx, item.practicalNumber, `SET: ${setNum}`, language, item.result, subject);
+    drawPracticalBody(
+      ctx,
+      item.practicalNumber,
+      `Practical - ${item.practicalNumber}`,
+      language,
+      item.result,
+      subject
+    );
     tocEntries.push({
       practicalNumber: item.practicalNumber,
       aim: item.result.aim ?? "",

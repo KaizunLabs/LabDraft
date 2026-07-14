@@ -133,13 +133,17 @@ function practicalChildren(
   language: PracticalLanguage,
   result: PracticalResult
 ): Paragraph[] {
-  const setNum = String(practicalNumber).padStart(2, "0");
   const aimText = (result.aim ?? "").trim();
   const children: Paragraph[] = [
     new Paragraph({
       spacing: { after: 100 },
       children: [
-        new TextRun({ text: `SET: ${setNum}`, bold: true, size: 22, font: BODY_FONT }),
+        new TextRun({
+          text: `Practical - ${practicalNumber}`,
+          bold: true,
+          size: 22,
+          font: BODY_FONT
+        }),
         new TextRun({ text: `\t${subject.trim()}`, bold: true, size: 22, font: BODY_FONT })
       ]
     }),
