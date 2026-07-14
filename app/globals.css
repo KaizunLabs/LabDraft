@@ -529,13 +529,17 @@
     color: rgb(var(--ld-text) / 0.14);
   }
 
+  /* Softens the grid near the hero's reading area without ever fully erasing
+     it — the whole layer is `fixed`, so anything that fades to 100% opaque
+     here would stay permanently blank for every section below the fold, at
+     every scroll depth. Caps at 0.8 instead of full opacity. */
   .bg-paper-fade {
     background: linear-gradient(
       to bottom,
       rgb(var(--ld-bg) / 0) 0%,
-      rgb(var(--ld-bg) / 0.55) 45%,
-      rgb(var(--ld-bg)) 88%,
-      rgb(var(--ld-bg)) 100%
+      rgb(var(--ld-bg) / 0.5) 40%,
+      rgb(var(--ld-bg) / 0.8) 75%,
+      rgb(var(--ld-bg) / 0.8) 100%
     );
   }
 

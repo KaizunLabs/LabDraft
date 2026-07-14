@@ -110,8 +110,11 @@ export default function PageBackground({ variant }: Props) {
         />
       </div>
 
-      {/* Drafting grid, fading out toward the fold */}
-      <div className="bg-engineering-grid absolute inset-x-0 top-0 h-[75vh]" />
+      {/* Drafting grid spans the whole fixed layer — screen-space, not
+          page-space, so every scroll depth sees it, not just the hero. The
+          fade above it only softens near the reading area; it never fully
+          erases the grid (see .bg-paper-fade). */}
+      <div className="bg-engineering-grid absolute inset-0" />
       <div className="bg-paper-fade absolute inset-x-0 top-0 h-[75vh]" />
 
       {/* Registration marks at the corners of the drawing area. Drawn above the
