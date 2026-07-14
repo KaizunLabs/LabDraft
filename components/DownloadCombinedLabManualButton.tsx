@@ -1,17 +1,14 @@
 "use client";
 
 import { buildCombinedLabManualPdf } from "@/lib/labManualPdf";
-import type { GeminiLanguage, GeminiPracticalResult } from "@/lib/gemini";
+import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
   subject: string;
-  language: GeminiLanguage;
-  items: { practicalNumber: number; result: GeminiPracticalResult }[];
+  language: PracticalLanguage;
+  items: { practicalNumber: number; result: PracticalResult }[];
 };
-
-function sanitizeFilePart(input: string) {
-  return input.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "");
-}
 
 export default function DownloadCombinedLabManualButton({ subject, language, items }: Props) {
   const filename = `LabDraft_${sanitizeFilePart(subject)}_Complete_Manual.pdf`;

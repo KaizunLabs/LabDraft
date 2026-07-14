@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import type { GeminiLanguage, GeminiPracticalResult } from "@/lib/gemini";
+import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
 
 /** A4 pt @ 72 dpi */
 const A4_W = 595.28;
@@ -66,7 +66,7 @@ function appendNumberedAlgorithmLines(raw: string): string[] {
   return lines.map((l, i) => `${i + 1}. ${l}`);
 }
 
-function runCommandForPractical(n: number, language: GeminiLanguage): string {
+function runCommandForPractical(n: number, language: PracticalLanguage): string {
   const base = `practical${n}`;
   switch (language) {
     case "Python":
@@ -86,7 +86,7 @@ function runCommandForPractical(n: number, language: GeminiLanguage): string {
   }
 }
 
-function buildTerminalSession(practicalNumber: number, language: GeminiLanguage, output: string): string {
+function buildTerminalSession(practicalNumber: number, language: PracticalLanguage, output: string): string {
   const cmd = runCommandForPractical(practicalNumber, language);
   const ps = "PS C:\\Users\\Student\\Desktop";
   const body = output.trim() || "(no console output)";
@@ -143,6 +143,22 @@ function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
   return y + 14;
 }
 
+function wrapCodeLines(doc: jsPDF, code: string, maxW: number, monoSize: number): string[] {
+  doc.setFont(FONT_MONO, "normal");
+  doc.setFontSize(monoSize);
+  const out: string[] = [];
+  const rows = code.split(/\r?\n/);
+  for (const row of rows) {
+    if (row.trim() === "") {
+      out.push("");
+    } else {
+      const wrapped = doc.splitTextToSize(row, maxW) as string[];
+      out.push(...wrapped);
+    }
+  }
+  return out.length > 0 ? out : ["—"];
+}
+
 function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
   const pad = 10;
   const monoSize = 9;
@@ -150,7 +166,7 @@ function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
   ctx.doc.setFont(FONT_MONO, "normal");
   ctx.doc.setFontSize(monoSize);
   const maxInner = ctx.box.innerWidth - pad * 2;
-  const allLines = ctx.doc.splitTextToSize(code.trim() || "—", maxInner) as string[];
+  const allLines = wrapCodeLines(ctx.doc, code, maxInner, monoSize);
 
   let idx = 0;
   while (idx < allLines.length) {
@@ -162,10 +178,10 @@ function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
     const chunk = allLines.slice(idx, idx + maxLines);
     const boxH = pad * 2 + chunk.length * lineH;
 
-    ctx.doc.setFillColor(245, 245, 245);
-    ctx.doc.setDrawColor(0, 0, 0);
-    ctx.doc.setLineWidth(0.35);
-    ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, "FD");
+    ctx.doc.setFillColor(248, 249, 250);
+    ctx.doc.setDrawColor(218, 220, 224);
+    ctx.doc.setLineWidth(0.5);
+    ctx.doc.roundedRect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, 4, 4, "FD");
 
     ctx.doc.setTextColor(0, 0, 0);
     ctx.doc.setFont(FONT_MONO, "normal");
@@ -222,9 +238,9 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
     const boxH = barH + padY * 2 + bodyH;
 
     ctx.doc.setFillColor(26, 26, 26);
-    ctx.doc.setDrawColor(0, 0, 0);
-    ctx.doc.setLineWidth(0.35);
-    ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, "FD");
+    ctx.doc.setDrawColor(45, 45, 48);
+    ctx.doc.setLineWidth(0.5);
+    ctx.doc.roundedRect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, 4, 4, "FD");
 
     ctx.doc.setFillColor(topBarColor[0], topBarColor[1], topBarColor[2]);
     ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, barH, "F");
@@ -269,8 +285,9 @@ function drawPracticalBody(
   ctx: LayoutCtx,
   practicalNumber: number,
   setLabel: string,
-  language: GeminiLanguage,
-  result: GeminiPracticalResult
+  language: PracticalLanguage,
+  result: PracticalResult,
+  subject?: string
 ): void {
   let y = ctx.box.innerTop + 8;
 
@@ -278,6 +295,9 @@ function drawPracticalBody(
   ctx.doc.setFontSize(11);
   ctx.doc.setTextColor(0, 0, 0);
   ctx.doc.text(setLabel, ctx.box.innerLeft, y);
+  if (subject?.trim()) {
+    ctx.doc.text(subject.trim(), ctx.box.innerRight, y, { align: "right" });
+  }
   y += 18;
 
   const heading = `${practicalNumber}. ${result.aim.trim()}`;
@@ -343,39 +363,121 @@ function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
   return { doc, box, pageW, pageH };
 }
 
+/** Cover page: title, subject, language, count. TOC entries are filled in later
+ *  (after body layout) via drawTableOfContents, since page numbers aren't known yet. */
+function drawCoverPage(
+  ctx: LayoutCtx,
+  subject: string,
+  language: PracticalLanguage,
+  count: number
+): number {
+  const centerX = ctx.pageW / 2;
+  let y = ctx.box.innerTop + 90;
+
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(30);
+  ctx.doc.setTextColor(0, 0, 0);
+  ctx.doc.text("LAB MANUAL", centerX, y, { align: "center" });
+  y += 44;
+
+  ctx.doc.setFontSize(18);
+  const subjectLines = ctx.doc.splitTextToSize(subject.trim() || "—", ctx.box.innerWidth - 40) as string[];
+  for (const line of subjectLines) {
+    ctx.doc.text(line, centerX, y, { align: "center" });
+    y += 24;
+  }
+  y += 6;
+
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(12);
+  ctx.doc.text(`Language: ${language}   •   ${count} Practical${count !== 1 ? "s" : ""}`, centerX, y, {
+    align: "center"
+  });
+  y += 18;
+
+  ctx.doc.setDrawColor(0, 0, 0);
+  ctx.doc.setLineWidth(0.75);
+  ctx.doc.line(ctx.box.innerLeft + 60, y, ctx.box.innerRight - 60, y);
+  y += 30;
+
+  return y; // where the TOC may start
+}
+
+function drawTableOfContents(
+  ctx: LayoutCtx,
+  startY: number,
+  entries: { practicalNumber: number; aim: string; page: number }[]
+): void {
+  let y = startY;
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(13);
+  ctx.doc.setTextColor(0, 0, 0);
+  ctx.doc.text("Index", ctx.box.innerLeft, y);
+  y += 20;
+
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(10.5);
+  const pageColX = ctx.box.innerRight;
+  const aimMaxW = ctx.box.innerWidth - 70;
+
+  for (const entry of entries) {
+    if (y + 16 > ctx.box.innerBottom) break; // >20 entries won't happen (bulk cap), but be safe
+    const aimOneLine = entry.aim.replace(/\s+/g, " ").trim();
+    let label = `${entry.practicalNumber}. ${aimOneLine}`;
+    const lines = ctx.doc.splitTextToSize(label, aimMaxW) as string[];
+    if (lines.length > 1) label = lines[0].replace(/\s+\S*$/, "") + "…";
+    ctx.doc.text(label, ctx.box.innerLeft, y);
+    ctx.doc.text(String(entry.page), pageColX, y, { align: "right" });
+    y += 16;
+  }
+}
+
 export function buildSinglePracticalPdf(
   subject: string,
   practicalNumber: number,
-  result: GeminiPracticalResult,
-  language: GeminiLanguage = "Python"
+  result: PracticalResult,
+  language: PracticalLanguage = "Python"
 ): jsPDF {
-  void subject;
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const ctx = startPage(doc, pageW, pageH);
   const setNum = String(practicalNumber).padStart(2, "0");
-  drawPracticalBody(ctx, practicalNumber, `SET: ${setNum}`, language, result);
+  drawPracticalBody(ctx, practicalNumber, `SET: ${setNum}`, language, result, subject);
   drawAllPageNumbers(doc);
   return doc;
 }
 
 export function buildCombinedLabManualPdf(
   subject: string,
-  language: GeminiLanguage,
-  items: { practicalNumber: number; result: GeminiPracticalResult }[]
+  language: PracticalLanguage,
+  items: { practicalNumber: number; result: PracticalResult }[]
 ): jsPDF {
-  void subject;
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
 
-  items.forEach((item, index) => {
-    if (index > 0) doc.addPage();
+  // Page 1: cover. Bodies are rendered first so the TOC can reference real page numbers.
+  const coverCtx = startPage(doc, pageW, pageH);
+  const tocStartY = drawCoverPage(coverCtx, subject, language, items.length);
+
+  const tocEntries: { practicalNumber: number; aim: string; page: number }[] = [];
+
+  items.forEach((item) => {
+    doc.addPage();
+    const startPage_ = doc.getNumberOfPages();
     const ctx = startPage(doc, pageW, pageH);
     const setNum = String(item.practicalNumber).padStart(2, "0");
-    drawPracticalBody(ctx, item.practicalNumber, `SET: ${setNum}`, language, item.result);
+    drawPracticalBody(ctx, item.practicalNumber, `SET: ${setNum}`, language, item.result, subject);
+    tocEntries.push({
+      practicalNumber: item.practicalNumber,
+      aim: item.result.aim,
+      page: startPage_
+    });
   });
+
+  doc.setPage(1);
+  drawTableOfContents(coverCtx, tocStartY, tocEntries);
 
   drawAllPageNumbers(doc);
   return doc;

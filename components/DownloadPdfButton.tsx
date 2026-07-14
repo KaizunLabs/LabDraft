@@ -1,19 +1,16 @@
 "use client";
 
 import { buildSinglePracticalPdf } from "@/lib/labManualPdf";
-import type { GeminiLanguage, GeminiPracticalResult } from "@/lib/gemini";
+import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
   subject: string;
   practicalNumber: number;
-  result: GeminiPracticalResult;
-  language?: GeminiLanguage;
+  result: PracticalResult;
+  language?: PracticalLanguage;
   className?: string;
 };
-
-function sanitizeFilePart(input: string) {
-  return input.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "");
-}
 
 export default function DownloadPdfButton({
   subject,

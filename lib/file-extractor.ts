@@ -1,0 +1,177 @@
+import * as _pdfParse from "pdf-parse";
+const pdfParse = ((_pdfParse as any).default || _pdfParse) as (
+  dataBuffer: Buffer,
+  options?: any
+) => Promise<{ text: string }>;
+import mammoth from "mammoth";
+import ExcelJS from "exceljs";
+import AdmZip from "adm-zip";
+
+/** Extensions accepted by the upload flow (client + server share this list). */
+export const SUPPORTED_UPLOAD_EXTENSIONS = [
+  ".pdf",
+  ".docx",
+  ".doc",
+  ".pptx",
+  ".ppt",
+  ".csv",
+  ".xlsx",
+  ".txt",
+  ".rtf",
+  ".md",
+  ".markdown",
+  ".odt"
+] as const;
+
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function stripXmlTags(xml: string): string {
+  return xml
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function extractXlsxText(buffer: Buffer): Promise<string> {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+  let fullText = "";
+  workbook.eachSheet((worksheet) => {
+    fullText += `--- Sheet: ${worksheet.name} ---\n`;
+    worksheet.eachRow((row) => {
+      const values = (row.values as unknown[])
+        .slice(1) // exceljs row values are 1-indexed
+        .map((v) => {
+          if (v == null) return "";
+          if (typeof v === "object" && "text" in (v as object)) return String((v as { text: unknown }).text);
+          if (typeof v === "object" && "result" in (v as object)) return String((v as { result: unknown }).result ?? "");
+          return String(v);
+        });
+      fullText += values.join(",") + "\n";
+    });
+  });
+  return fullText;
+}
+
+function extractPptxText(buffer: Buffer): string {
+  const zip = new AdmZip(buffer);
+  const slideEntries = zip
+    .getEntries()
+    .filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.entryName))
+    .sort((a, b) => {
+      const na = Number(a.entryName.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+      const nb = Number(b.entryName.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+      return na - nb;
+    });
+  if (slideEntries.length === 0) {
+    throw new Error("No slides found in this PowerPoint file.");
+  }
+  let fullText = "";
+  for (const entry of slideEntries) {
+    const xml = entry.getData().toString("utf-8");
+    // Text in PPTX slides lives in <a:t>...</a:t> runs.
+    const runs = Array.from(xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((m) =>
+      stripXmlTags(m[1])
+    );
+    const slideText = runs.filter((r) => r.length > 0).join(" ");
+    if (slideText) fullText += slideText + "\n";
+  }
+  return fullText;
+}
+
+export async function extractTextFromFile(buffer: Buffer, filename: string): Promise<string> {
+  const ext = filename.split(".").pop()?.toLowerCase();
+
+  switch (ext) {
+    case "txt":
+    case "md":
+    case "markdown":
+    case "csv":
+      return buffer.toString("utf-8");
+
+    case "xlsx":
+      return extractXlsxText(buffer);
+
+    case "docx": {
+      const result = await mammoth.extractRawText({ buffer });
+      return result.value;
+    }
+
+    case "pdf": {
+      const data = await pdfParse(buffer);
+      return data.text;
+    }
+
+    case "pptx": {
+      try {
+        return extractPptxText(buffer);
+      } catch (err) {
+        throw new Error("Failed to parse PPTX file: " + (err as Error).message);
+      }
+    }
+
+    case "odt": {
+      try {
+        const zip = new AdmZip(buffer);
+        const contentXml = zip.readAsText("content.xml");
+        return stripXmlTags(contentXml);
+      } catch (err) {
+        throw new Error("Failed to parse ODT file: " + (err as Error).message);
+      }
+    }
+
+    case "rtf":
+      return parseRtfText(buffer.toString("ascii"));
+
+    case "doc":
+    case "ppt":
+      // Legacy binary formats: best-effort printable-string extraction.
+      return extractBinaryStrings(buffer);
+
+    default:
+      throw new Error(`Unsupported file type: .${ext}`);
+  }
+}
+
+function parseRtfText(rtf: string): string {
+  let text = rtf;
+  // Drop binary/metadata groups (fonts, colors, stylesheets, embedded data)
+  // without eating regular text groups.
+  text = text.replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|pict|\*)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, " ");
+  // Convert common escapes to characters.
+  text = text.replace(/\\par[d]?\b/g, "\n").replace(/\\tab\b/g, "\t");
+  // Remove remaining control words and braces, keep the text.
+  text = text.replace(/\\[a-z]+-?\d* ?/gi, " ");
+  text = text.replace(/[{}]/g, " ");
+  return text.replace(/[^\S\n]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function extractBinaryStrings(buffer: Buffer): string {
+  let out = "";
+  let currentString = "";
+  for (let i = 0; i < buffer.length; i++) {
+    const charCode = buffer[i];
+    if (charCode >= 32 && charCode <= 126) {
+      currentString += String.fromCharCode(charCode);
+    } else if (charCode === 10 || charCode === 13) {
+      if (currentString.trim().length > 4) {
+        out += currentString.trim() + "\n";
+      }
+      currentString = "";
+    } else {
+      if (currentString.trim().length > 4) {
+        out += currentString.trim() + " ";
+      }
+      currentString = "";
+    }
+  }
+  if (currentString.trim().length > 4) {
+    out += currentString.trim();
+  }
+  return out;
+}
