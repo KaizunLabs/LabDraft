@@ -125,6 +125,7 @@ export default function CustomCursor() {
     document.documentElement.addEventListener("mouseleave", hide);
     document.documentElement.addEventListener("mouseenter", show);
     window.addEventListener("blur", hide);
+    window.addEventListener("focus", show);
 
     rafRef.current = requestAnimationFrame(loop);
 
@@ -137,6 +138,7 @@ export default function CustomCursor() {
       document.documentElement.removeEventListener("mouseleave", hide);
       document.documentElement.removeEventListener("mouseenter", show);
       window.removeEventListener("blur", hide);
+      window.removeEventListener("focus", show);
     };
   }, [enabled]);
 

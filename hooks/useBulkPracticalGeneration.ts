@@ -17,6 +17,7 @@ export type BulkProgressState = {
 
 export type BulkItem = { number: number; aim: string };
 export type BulkResultItem = { practicalNumber: number; result: PracticalResult };
+export type FailedBulkItem = { number: number; aim: string; error: string };
 
 const DRAFT_KEY = "labdraft_bulk_results_draft";
 /** Base pause between requests; the server allows 10/min so ~4s keeps us safely under. */
@@ -105,7 +106,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   const [bulkProgress, setBulkProgress] = useState<BulkProgressState>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkResults, setBulkResults] = useState<BulkResultItem[] | null>(null);
-  const [failedItems, setFailedItems] = useState<BulkItem[]>([]);
+  const [failedItems, setFailedItems] = useState<FailedBulkItem[]>([]);
   const [restoredDraft, setRestoredDraft] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -191,13 +192,18 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       setRestoredDraft(false);
 
       const results: BulkResultItem[] = [...existing];
-      const failed: BulkItem[] = [];
+      const failed: FailedBulkItem[] = [];
       let cancelled = false;
 
       for (let i = 0; i < list.length; i++) {
         if (controller.signal.aborted) {
           cancelled = true;
-          failed.push(...list.slice(i));
+          failed.push(
+            ...list.slice(i).map((item) => ({
+              ...item,
+              error: "Cancelled before generation"
+            }))
+          );
           break;
         }
         setBulkProgress({ current: i + 1, total: list.length, phase: "generating" });
@@ -208,10 +214,16 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         } catch (e) {
           if (e instanceof DOMException && e.name === "AbortError") {
             cancelled = true;
-            failed.push(...list.slice(i));
+            failed.push(
+              ...list.slice(i).map((item) => ({
+                ...item,
+                error: "Cancelled before generation"
+              }))
+            );
             break;
           }
-          failed.push(list[i]);
+          const errorMsg = e instanceof Error ? e.message : "Unknown error";
+          failed.push({ ...list[i], error: errorMsg });
         }
         if (i < list.length - 1 && !controller.signal.aborted) {
           setBulkProgress({ current: i + 2, total: list.length, phase: "pausing" });
@@ -228,10 +240,13 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
             : "Cancelled."
         );
       } else if (failed.length > 0) {
+        const errorSummary = failed
+          .slice(0, 3)
+          .map((f) => `Practical #${f.number}: ${f.error}`)
+          .join(" • ");
+        const moreCount = failed.length > 3 ? ` (+ ${failed.length - 3} more)` : "";
         setBulkError(
-          `${failed.length} practical${failed.length !== 1 ? "s" : ""} failed (${failed
-            .map((f) => `#${f.number}`)
-            .join(", ")}). ${results.length > 0 ? "The rest were generated — you can retry the failed ones below." : "Please retry."}`
+          `${failed.length} practical${failed.length !== 1 ? "s" : ""} failed${moreCount}.\n${errorSummary}${moreCount}. ${results.length > 0 ? "You can retry the failed ones below." : "Please retry."}`
         );
       }
 

@@ -27,7 +27,7 @@
 
   --ld-inset-bg: 238 238 235; /* pill track, subtle wells */
   --ld-shadow: 30 36 41; /* shadow tint */
-  --ld-glow-a: 194 94 66; /* ambient glow: coral */
+  --ld-glow-a: 220 220 220; /* ambient glow: light grey */
   --ld-glow-b: 120 128 136; /* ambient glow: graphite */
   --ld-glow-c: 176 106 78; /* ambient glow: terracotta */
   --ld-glow-alpha: 0.22;
@@ -55,7 +55,7 @@
 
   --ld-inset-bg: 12 15 18;
   --ld-shadow: 0 0 0;
-  --ld-glow-a: 200 110 80;
+  --ld-glow-a: 100 100 110; /* light grey in dark mode */
   --ld-glow-b: 110 120 130;
   --ld-glow-c: 190 120 90;
   --ld-glow-alpha: 0.2;

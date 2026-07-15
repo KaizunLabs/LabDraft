@@ -133,7 +133,7 @@ function drawWrappedSerif(
       ctx.doc.setFontSize(fontSize);
       ctx.doc.setTextColor(0, 0, 0);
     }
-    ctx.doc.text(line, x, y);
+    ctx.doc.text(line, x, y, { maxWidth: maxW });
     y += lineHeight;
   }
   return y;
@@ -157,8 +157,15 @@ function wrapCodeLines(doc: jsPDF, code: string, maxW: number, monoSize: number)
     if (row.trim() === "") {
       out.push("");
     } else {
-      const wrapped = doc.splitTextToSize(row, maxW) as string[];
-      out.push(...wrapped);
+      const charWidth = doc.getStringUnitWidth("M") * monoSize / 1000 * doc.internal.scaleFactor;
+      const maxChars = Math.max(1, Math.floor(maxW / charWidth));
+      if (row.length <= maxChars) {
+        out.push(row);
+      } else {
+        for (let i = 0; i < row.length; i += maxChars) {
+          out.push(row.slice(i, i + maxChars));
+        }
+      }
     }
   }
   return out.length > 0 ? out : ["—"];
@@ -209,9 +216,18 @@ function wrapTerminalVisualLines(doc: jsPDF, session: string, maxW: number, mono
   doc.setFont(FONT_MONO, "normal");
   doc.setFontSize(monoSize);
   const out: string[] = [];
+  const charWidth = doc.getStringUnitWidth("M") * monoSize / 1000 * doc.internal.scaleFactor;
+  const maxChars = Math.max(1, Math.floor(maxW / charWidth));
+
   for (const row of session.split(/\r?\n/)) {
-    const wrapped = doc.splitTextToSize(row.length ? row : " ", maxW) as string[];
-    out.push(...wrapped);
+    const text = row.length ? row : " ";
+    if (text.length <= maxChars) {
+      out.push(text);
+    } else {
+      for (let i = 0; i < text.length; i += maxChars) {
+        out.push(text.slice(i, i + maxChars));
+      }
+    }
   }
   return out.length > 0 ? out : [""];
 }
