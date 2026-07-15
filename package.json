@@ -13,6 +13,7 @@
     "dev:clean": "npm run clean && next dev"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "adm-zip": "^0.5.18",
     "docx": "^9.7.1",
     "exceljs": "^4.4.0",

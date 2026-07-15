@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
 import type { ReactNode } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import CustomCursor from "@/components/CustomCursor";
 import SessionTracker from "@/components/SessionTracker";
 import SiteFooter from "@/components/SiteFooter";
@@ -127,6 +128,7 @@ export default function RootLayout({
         <SessionTracker />
         <div className="relative z-[1] min-h-dvh">{children}</div>
         <SiteFooter />
+        <Analytics />
       </body>
     </html>
   );
