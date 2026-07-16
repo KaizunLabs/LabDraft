@@ -45,19 +45,19 @@ export default function ResultSections({ result }: Props) {
     <div className="grid gap-4">
       {result.aim ? (
         <Section title="Aim">
-          <p className="whitespace-pre-wrap">{result.aim}</p>
+          <p className="whitespace-pre-wrap break-words">{result.aim}</p>
         </Section>
       ) : null}
 
       {result.theory ? (
         <Section title="Theory">
-          <p className="whitespace-pre-wrap">{result.theory}</p>
+          <p className="whitespace-pre-wrap break-words">{result.theory}</p>
         </Section>
       ) : null}
 
       {result.algorithm ? (
         <Section title="Algorithm">
-          <div className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ld-text2">
+          <div className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ld-text2">
             {result.algorithm}
           </div>
         </Section>
@@ -86,7 +86,7 @@ export default function ResultSections({ result }: Props) {
 
       {result.expectedOutput ? (
         <Section title="Expected Output">
-          <p className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ld-text2">
+          <p className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ld-text2">
             {result.expectedOutput}
           </p>
         </Section>
@@ -94,7 +94,7 @@ export default function ResultSections({ result }: Props) {
 
       {result.conclusion ? (
         <Section title="Conclusion">
-          <p className="whitespace-pre-wrap">{result.conclusion}</p>
+          <p className="whitespace-pre-wrap break-words">{result.conclusion}</p>
         </Section>
       ) : null}
     </div>

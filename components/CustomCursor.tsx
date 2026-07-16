@@ -15,6 +15,16 @@ function isInteractiveHover(el: Element | null): boolean {
   );
 }
 
+/** Text-entry fields show the native I-beam (see globals.css), so the custom
+ *  dot/ring fade out over them instead of covering the beam. */
+const TEXT_FIELD_SELECTOR =
+  'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="color"])';
+
+function isTextFieldHover(el: Element | null): boolean {
+  if (!el || !(el instanceof Element)) return false;
+  return Boolean(el.closest(TEXT_FIELD_SELECTOR));
+}
+
 function applyGpuLayer(el: HTMLElement | SVGElement) {
   el.style.willChange = "transform";
   el.style.backfaceVisibility = "hidden";
@@ -28,6 +38,7 @@ export default function CustomCursor() {
   const outerPos = useRef({ x: 0, y: 0 });
   const rafRef = useRef<number | null>(null);
   const visibleRef = useRef(true);
+  const overTextFieldRef = useRef(false);
   const interactiveRef = useRef(false);
   const clickRef = useRef(false);
   const snappedRef = useRef(false);
@@ -84,7 +95,7 @@ export default function CustomCursor() {
       outerPos.current.x += (targetPos.current.x - outerPos.current.x) * LERP;
       outerPos.current.y += (targetPos.current.y - outerPos.current.y) * LERP;
 
-      const vis = visibleRef.current ? "1" : "0";
+      const vis = visibleRef.current && !overTextFieldRef.current ? "1" : "0";
       inner.style.opacity = vis;
       outer.style.opacity = vis;
 
@@ -102,6 +113,7 @@ export default function CustomCursor() {
 
       const hit = document.elementFromPoint(e.clientX, e.clientY);
       interactiveRef.current = isInteractiveHover(hit);
+      overTextFieldRef.current = isTextFieldHover(hit);
     };
 
     const onDown = () => {

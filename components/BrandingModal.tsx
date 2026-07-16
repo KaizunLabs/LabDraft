@@ -160,6 +160,64 @@ export default function BrandingModal() {
             />
           </label>
 
+          <label className="mt-6 block">
+            <div className="mb-1 text-sm font-medium text-ld-text2">Institution / university name</div>
+            <p className="mb-2 text-xs text-ld-text2">
+              Shown on the certificate page. Leave blank for a fill-in line.
+            </p>
+            <input
+              value={branding.institution}
+              onChange={(e) => update({ institution: e.target.value })}
+              className="input-ld"
+              type="text"
+              maxLength={80}
+              placeholder="e.g., Parul University"
+            />
+          </label>
+
+          <div className="mt-6">
+            <div className="mb-1 text-sm font-medium text-ld-text2">Front matter (PDF)</div>
+            <p className="mb-3 text-xs text-ld-text2">
+              Extra pages added before your practicals in PDF exports.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <label
+                htmlFor="branding-include-certificate"
+                className={`inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                  branding.includeCertificate
+                    ? "border-ld-accent bg-ld-accent/10 text-ld-text"
+                    : "border-ld-border bg-ld-surface text-ld-text2 hover:border-ld-borderFocus"
+                }`}
+              >
+                <input
+                  id="branding-include-certificate"
+                  type="checkbox"
+                  checked={branding.includeCertificate}
+                  onChange={(e) => update({ includeCertificate: e.target.checked })}
+                  className="h-4 w-4 accent-ld-accent"
+                />
+                Certificate page
+              </label>
+              <label
+                htmlFor="branding-include-index"
+                className={`inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                  branding.includeIndex
+                    ? "border-ld-accent bg-ld-accent/10 text-ld-text"
+                    : "border-ld-border bg-ld-surface text-ld-text2 hover:border-ld-borderFocus"
+                }`}
+              >
+                <input
+                  id="branding-include-index"
+                  type="checkbox"
+                  checked={branding.includeIndex}
+                  onChange={(e) => update({ includeIndex: e.target.checked })}
+                  className="h-4 w-4 accent-ld-accent"
+                />
+                Index page
+              </label>
+            </div>
+          </div>
+
           {sessionOnly ? (
             <div className="info-tip-coral mt-4 text-sm leading-relaxed text-ld-text2">
               <span className="font-semibold text-ld-text">Heads up:</span> your browser wouldn&apos;t

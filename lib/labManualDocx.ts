@@ -68,7 +68,9 @@ function docFooter(branding?: Branding): Footer {
   const children: TextRun[] = [];
 
   if (rollNo) {
-    children.push(new TextRun({ text: rollNo, size: 18, font: BODY_FONT }));
+    children.push(
+      new TextRun({ text: `Roll/Enrollment no. - ${rollNo}`, size: 18, font: BODY_FONT })
+    );
   }
   children.push(
     new TextRun({ children: ["\t", PageNumber.CURRENT], size: 18, font: BODY_FONT })

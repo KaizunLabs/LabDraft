@@ -86,9 +86,12 @@
   html[data-ld-custom-cursor] *::after {
     cursor: none !important;
   }
-  html[data-ld-custom-cursor] input,
+  /* Text-entry fields keep the native I-beam (the dot/ring fade out over
+     them — see CustomCursor.tsx). Checkbox/radio/etc. stay on the custom
+     cursor like every other control. */
+  html[data-ld-custom-cursor] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="color"]),
   html[data-ld-custom-cursor] textarea,
-  html[data-ld-custom-cursor] select {
+  html[data-ld-custom-cursor] [contenteditable="true"] {
     cursor: text !important;
   }
 
@@ -489,6 +492,7 @@
     min-height: 280px;
     overflow: auto;
     white-space: pre-wrap;
+    overflow-wrap: break-word;
     padding: 1rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 13px;
@@ -754,10 +758,16 @@
     );
     animation: hero-logo-breathe 6s ease-in-out infinite;
   }
+  /* The mark's halo is drawn entirely in CSS (radial glow behind + these
+     shape-hugging drop-shadows) so it falls off smoothly — the old
+     logo_hero_glow.png baked an opaque halo behind a binary alpha mask,
+     which left a hard seam where it met the glow. */
   .hero-logo-img {
-    filter: drop-shadow(0 2px 10px rgb(var(--ld-shadow) / 0.35));
+    filter: drop-shadow(0 2px 8px rgb(var(--ld-shadow) / 0.25))
+      drop-shadow(0 0 18px rgb(var(--ld-warm) / 0.45));
   }
   [data-theme="dark"] .hero-logo-img {
-    filter: drop-shadow(0 0 22px rgb(var(--ld-warm) / 0.45));
+    filter: drop-shadow(0 0 12px rgb(255 255 255 / 0.25))
+      drop-shadow(0 0 22px rgb(var(--ld-warm) / 0.45));
   }
 }

@@ -5,6 +5,11 @@ export type Branding = {
   logoH: number;
   logoFormat: "PNG" | "JPEG";
   rollNo: string;
+  /** Institution/university name shown on the certificate page. */
+  institution: string;
+  /** Front-matter toggles (PDF export only for now). */
+  includeCertificate: boolean;
+  includeIndex: boolean;
 };
 
 export const EMPTY_BRANDING: Branding = {
@@ -12,7 +17,10 @@ export const EMPTY_BRANDING: Branding = {
   logoW: 0,
   logoH: 0,
   logoFormat: "PNG",
-  rollNo: ""
+  rollNo: "",
+  institution: "",
+  includeCertificate: false,
+  includeIndex: false
 };
 
 const KEY = "labdraft_branding";
@@ -33,7 +41,10 @@ export function loadBranding(): Branding {
       logoW: typeof parsed.logoW === "number" ? parsed.logoW : 0,
       logoH: typeof parsed.logoH === "number" ? parsed.logoH : 0,
       logoFormat: parsed.logoFormat === "JPEG" ? "JPEG" : "PNG",
-      rollNo: typeof parsed.rollNo === "string" ? parsed.rollNo : ""
+      rollNo: typeof parsed.rollNo === "string" ? parsed.rollNo : "",
+      institution: typeof parsed.institution === "string" ? parsed.institution : "",
+      includeCertificate: parsed.includeCertificate === true,
+      includeIndex: parsed.includeIndex === true
     };
   } catch {
     return { ...EMPTY_BRANDING };

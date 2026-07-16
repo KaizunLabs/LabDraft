@@ -17,7 +17,7 @@ export default function HeroLogoMark({ className = "", size = 280 }: Props) {
     >
       <div className="hero-logo-glow absolute inset-0" />
       <Image
-        src="/logo_hero_glow.png"
+        src="/logo_transparent.png"
         alt=""
         width={size}
         height={size}

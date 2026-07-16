@@ -15,6 +15,12 @@ const INNER_PAD = 16;
 const FONT_SERIF = "times";
 const FONT_MONO = "courier";
 
+/** App accent (terracotta coral, --ld-accent) — used sparingly on the
+ *  certificate/index front matter so it matches the site theme. */
+const ACCENT: [number, number, number] = [179, 77, 52];
+const TABLE_BORDER: [number, number, number] = [218, 220, 224];
+const TABLE_ZEBRA: [number, number, number] = [248, 249, 250];
+
 /** Header logo sits in the top margin (above the border), right-aligned. */
 const LOGO_MAX_H = 34;
 const LOGO_MAX_W = 170;
@@ -95,7 +101,9 @@ function buildTerminalSession(practicalNumber: number, language: PracticalLangua
   const cmd = runCommandForPractical(practicalNumber, language);
   const ps = "PS C:\\Users\\Student\\Desktop";
   const body = output.trim() || "(no console output)";
-  return `${ps}> ${cmd}\n${body}\n${ps}> █`;
+  // "_" as the idle cursor: "█" is outside WinAnsi and prints as garbage in
+  // jsPDF's built-in Courier.
+  return `${ps}> ${cmd}\n${body}\n${ps}> _`;
 }
 
 type LayoutCtx = {
@@ -148,23 +156,28 @@ function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
   return y + 14;
 }
 
+/** Width of one Courier glyph in doc units (pt). getStringUnitWidth returns
+ *  em units (width / font size), so scale by font size / scaleFactor — an
+ *  extra /1000 here once made the threshold ~86k chars and disabled wrapping
+ *  entirely, letting lines run past the page border. */
+function monoCharWidth(doc: jsPDF, monoSize: number): number {
+  return (doc.getStringUnitWidth("M") * monoSize) / doc.internal.scaleFactor;
+}
+
 function wrapCodeLines(doc: jsPDF, code: string, maxW: number, monoSize: number): string[] {
   doc.setFont(FONT_MONO, "normal");
   doc.setFontSize(monoSize);
   const out: string[] = [];
+  const maxChars = Math.max(1, Math.floor(maxW / monoCharWidth(doc, monoSize)));
   const rows = code.split(/\r?\n/);
   for (const row of rows) {
     if (row.trim() === "") {
       out.push("");
+    } else if (row.length <= maxChars) {
+      out.push(row);
     } else {
-      const charWidth = doc.getStringUnitWidth("M") * monoSize / 1000 * doc.internal.scaleFactor;
-      const maxChars = Math.max(1, Math.floor(maxW / charWidth));
-      if (row.length <= maxChars) {
-        out.push(row);
-      } else {
-        for (let i = 0; i < row.length; i += maxChars) {
-          out.push(row.slice(i, i + maxChars));
-        }
+      for (let i = 0; i < row.length; i += maxChars) {
+        out.push(row.slice(i, i + maxChars));
       }
     }
   }
@@ -216,8 +229,7 @@ function wrapTerminalVisualLines(doc: jsPDF, session: string, maxW: number, mono
   doc.setFont(FONT_MONO, "normal");
   doc.setFontSize(monoSize);
   const out: string[] = [];
-  const charWidth = doc.getStringUnitWidth("M") * monoSize / 1000 * doc.internal.scaleFactor;
-  const maxChars = Math.max(1, Math.floor(maxW / charWidth));
+  const maxChars = Math.max(1, Math.floor(maxW / monoCharWidth(doc, monoSize)));
 
   for (const row of session.split(/\r?\n/)) {
     const text = row.length ? row : " ";
@@ -289,7 +301,9 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
     for (const ln of chunkLines) {
       if (/^\s*PS\s/.test(ln)) ctx.doc.setTextColor(255, 255, 255);
       else ctx.doc.setTextColor(0, 255, 65);
-      ctx.doc.text(ln, ctx.box.innerLeft + padX, ty, { maxWidth: maxTextW });
+      // No maxWidth here: lines are pre-wrapped above. Passing maxWidth made
+      // jsPDF re-wrap over-long lines in place, overprinting the next line.
+      ctx.doc.text(ln, ctx.box.innerLeft + padX, ty);
       ty += lineH;
     }
 
@@ -341,13 +355,8 @@ function drawPracticalBody(
   if (result.algorithm?.trim()) {
     y = drawSectionLabel(ctx, "Algorithm", y);
     const algoLines = appendNumberedAlgorithmLines(result.algorithm);
-    ctx.doc.setFont(FONT_SERIF, "normal");
-    ctx.doc.setFontSize(11);
-    ctx.doc.setTextColor(0, 0, 0);
     for (const line of algoLines) {
-      if (y + 14 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
-      ctx.doc.text(line, ctx.box.innerLeft, y);
-      y += 14;
+      y = drawWrappedSerif(ctx, line, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     }
     y += 8;
   }
@@ -383,7 +392,7 @@ function drawPracticalBody(
  * so this runs as a post-pass once all pages exist. The `alias` makes jsPDF
  * embed the image data once and reference it from each page.
  */
-function drawLogoAllPages(doc: jsPDF, branding?: Branding) {
+function drawLogoAllPages(doc: jsPDF, branding?: Branding, skipPage?: number | null) {
   if (!branding?.logoDataUrl || !branding.logoW || !branding.logoH) return;
 
   const aspect = branding.logoW / branding.logoH;
@@ -400,6 +409,7 @@ function drawLogoAllPages(doc: jsPDF, branding?: Branding) {
 
   const n = doc.getNumberOfPages();
   for (let p = 1; p <= n; p++) {
+    if (p === skipPage) continue; // certificate page has its own centred logo
     doc.setPage(p);
     try {
       doc.addImage(branding.logoDataUrl, branding.logoFormat, x, y, w, h, "ld-logo", "FAST");
@@ -427,7 +437,7 @@ function drawFooterAllPages(doc: jsPDF, branding?: Branding) {
 
     if (rollNo) {
       doc.setFontSize(9);
-      doc.text(rollNo, OUTER, h - 14);
+      doc.text(`Roll/Enrollment no. - ${rollNo}`, OUTER, h - 14);
     }
   }
 }
@@ -507,6 +517,175 @@ function drawTableOfContents(
   }
 }
 
+/** Centred fill-in line: draws a rule and returns its baseline y. */
+function drawBlankLine(ctx: LayoutCtx, centerX: number, y: number, halfWidth: number) {
+  ctx.doc.setDrawColor(0, 0, 0);
+  ctx.doc.setLineWidth(0.75);
+  ctx.doc.line(centerX - halfWidth, y, centerX + halfWidth, y);
+}
+
+/**
+ * Certificate front-matter page (drawn on the current page, which must already
+ * have its border): institution + logo header, CERTIFICATE title, statement
+ * block with fill-in blanks, and signature lines along the bottom.
+ */
+function drawCertificatePage(ctx: LayoutCtx, branding: Branding | undefined, subject: string): void {
+  const centerX = ctx.pageW / 2;
+  let y = ctx.box.innerTop + 42;
+
+  // Prominent centred logo (the per-page top-right stamp skips this page).
+  if (branding?.logoDataUrl && branding.logoW && branding.logoH) {
+    const aspect = branding.logoW / branding.logoH;
+    let h = 64;
+    let w = h * aspect;
+    if (w > 220) {
+      w = 220;
+      h = w / aspect;
+    }
+    try {
+      ctx.doc.addImage(branding.logoDataUrl, branding.logoFormat, centerX - w / 2, y, w, h, "ld-logo", "FAST");
+      y += h + 30;
+    } catch {
+      // A corrupt image shouldn't sink the export — continue without it.
+      y += 10;
+    }
+  }
+
+  ctx.doc.setTextColor(0, 0, 0);
+  const institution = branding?.institution.trim() ?? "";
+  if (institution) {
+    ctx.doc.setFont(FONT_SERIF, "bold");
+    ctx.doc.setFontSize(20);
+    const lines = ctx.doc.splitTextToSize(institution, ctx.box.innerWidth - 60) as string[];
+    for (const line of lines) {
+      ctx.doc.text(line, centerX, y, { align: "center" });
+      y += 26;
+    }
+  } else {
+    drawBlankLine(ctx, centerX, y, 150);
+    y += 26;
+  }
+
+  y += 26;
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(26);
+  ctx.doc.text("CERTIFICATE", centerX, y, { align: "center" });
+  y += 12;
+  ctx.doc.setDrawColor(ACCENT[0], ACCENT[1], ACCENT[2]);
+  ctx.doc.setLineWidth(1.4);
+  ctx.doc.line(centerX - 78, y, centerX + 78, y);
+  y += 46;
+
+  const rollNo = branding?.rollNo.trim() ?? "";
+  const statement =
+    `This is to certify that Mr./Ms. ______________________________________ ` +
+    `Enrollment No. ${rollNo || "____________________"} of ________________________ Department ` +
+    `has satisfactorily completed the practical work in ` +
+    `${subject.trim() || "________________________________"} as prescribed by the institution ` +
+    `during the academic year 20____ - 20____.`;
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(12);
+  const stLines = ctx.doc.splitTextToSize(statement, ctx.box.innerWidth - 30) as string[];
+  for (const line of stLines) {
+    ctx.doc.text(line, ctx.box.innerLeft + 15, y);
+    y += 26;
+  }
+
+  // Signature lines pinned near the bottom of the border box.
+  const signY = ctx.box.innerBottom - 64;
+  const labels = ["Date of Submission", "Staff In Charge", "Head of Department"];
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(10);
+  labels.forEach((label, i) => {
+    const cx = ctx.box.innerLeft + (ctx.box.innerWidth * (2 * i + 1)) / 6;
+    drawBlankLine(ctx, cx, signY, 62);
+    ctx.doc.text(label, cx, signY + 16, { align: "center" });
+  });
+}
+
+type IndexEntry = { practicalNumber: number; aim: string; page: number };
+
+/**
+ * Dedicated index page (drawn onto an already-reserved bordered page):
+ * Sr. No. / Practical Title / Page No. with a coral header row and zebra rows.
+ */
+function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
+  const centerX = ctx.pageW / 2;
+  let y = ctx.box.innerTop + 26;
+
+  ctx.doc.setTextColor(0, 0, 0);
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(18);
+  ctx.doc.text("INDEX", centerX, y, { align: "center" });
+  y += 10;
+  ctx.doc.setDrawColor(ACCENT[0], ACCENT[1], ACCENT[2]);
+  ctx.doc.setLineWidth(1.4);
+  ctx.doc.line(centerX - 40, y, centerX + 40, y);
+  y += 24;
+
+  const srW = 50;
+  const pageColW = 60;
+  const titleW = ctx.box.innerWidth - srW - pageColW;
+  const tableX = ctx.box.innerLeft;
+  const tableTop = y;
+
+  // Header row
+  const headH = 26;
+  ctx.doc.setFillColor(ACCENT[0], ACCENT[1], ACCENT[2]);
+  ctx.doc.rect(tableX, y, ctx.box.innerWidth, headH, "F");
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(11);
+  ctx.doc.setTextColor(255, 255, 255);
+  const headBase = y + headH / 2 + 4;
+  ctx.doc.text("Sr. No.", tableX + srW / 2, headBase, { align: "center" });
+  ctx.doc.text("Practical Title / Aim", tableX + srW + 10, headBase);
+  ctx.doc.text("Page No.", tableX + srW + titleW + pageColW / 2, headBase, { align: "center" });
+  y += headH;
+
+  // Long manuals get single-line titles so the table stays on one page.
+  const maxTitleLines = entries.length > 14 ? 1 : 2;
+  const rowBounds: number[] = [y];
+
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(10.5);
+  entries.forEach((entry, i) => {
+    const title = entry.aim.replace(/\s+/g, " ").trim() || "—";
+    let lines = ctx.doc.splitTextToSize(title, titleW - 20) as string[];
+    if (lines.length > maxTitleLines) {
+      lines = lines.slice(0, maxTitleLines);
+      lines[maxTitleLines - 1] = lines[maxTitleLines - 1].replace(/\s+\S*$/, "") + " …";
+    }
+    const rowH = 10 + lines.length * 13;
+    if (y + rowH > ctx.box.innerBottom) return; // capped by bulk limit; stay on the page
+
+    if (i % 2 === 1) {
+      ctx.doc.setFillColor(TABLE_ZEBRA[0], TABLE_ZEBRA[1], TABLE_ZEBRA[2]);
+      ctx.doc.rect(tableX, y, ctx.box.innerWidth, rowH, "F");
+    }
+    ctx.doc.setTextColor(0, 0, 0);
+    const firstBase = y + 17;
+    ctx.doc.text(String(entry.practicalNumber), tableX + srW / 2, firstBase, { align: "center" });
+    lines.forEach((line, li) => {
+      ctx.doc.text(line, tableX + srW + 10, firstBase + li * 13);
+    });
+    ctx.doc.text(String(entry.page), tableX + srW + titleW + pageColW / 2, firstBase, {
+      align: "center"
+    });
+    y += rowH;
+    rowBounds.push(y);
+  });
+
+  // Grid: row separators, column separators, outer frame.
+  ctx.doc.setDrawColor(TABLE_BORDER[0], TABLE_BORDER[1], TABLE_BORDER[2]);
+  ctx.doc.setLineWidth(0.5);
+  for (const rowY of rowBounds) {
+    ctx.doc.line(tableX, rowY, tableX + ctx.box.innerWidth, rowY);
+  }
+  ctx.doc.line(tableX + srW, tableTop + headH, tableX + srW, y);
+  ctx.doc.line(tableX + srW + titleW, tableTop + headH, tableX + srW + titleW, y);
+  ctx.doc.rect(tableX, tableTop, ctx.box.innerWidth, y - tableTop, "S");
+}
+
 export function buildSinglePracticalPdf(
   subject: string,
   practicalNumber: number,
@@ -517,9 +696,32 @@ export function buildSinglePracticalPdf(
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
+
+  let certPage: number | null = null;
+  let indexPage: number | null = null;
+
+  if (branding?.includeCertificate) {
+    const certCtx = startPage(doc, pageW, pageH);
+    drawCertificatePage(certCtx, branding, subject);
+    certPage = doc.getNumberOfPages();
+    doc.addPage();
+  }
+  if (branding?.includeIndex) {
+    startPage(doc, pageW, pageH); // border only; table back-filled after layout
+    indexPage = doc.getNumberOfPages();
+    doc.addPage();
+  }
+
   const ctx = startPage(doc, pageW, pageH);
+  const bodyStartPage = doc.getNumberOfPages();
   drawPracticalBody(ctx, practicalNumber, `Practical - ${practicalNumber}`, language, result, subject);
-  drawLogoAllPages(doc, branding);
+
+  if (indexPage !== null) {
+    doc.setPage(indexPage);
+    drawIndexPage(ctx, [{ practicalNumber, aim: result.aim ?? "", page: bodyStartPage }]);
+  }
+
+  drawLogoAllPages(doc, branding, certPage);
   drawFooterAllPages(doc, branding);
   return doc;
 }
@@ -534,11 +736,27 @@ export function buildCombinedLabManualPdf(
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
 
-  // Page 1: cover. Bodies are rendered first so the TOC can reference real page numbers.
+  // Page 1: cover. Bodies are rendered first so the TOC/index can reference
+  // real page numbers; reserved front-matter pages are back-filled afterwards.
   const coverCtx = startPage(doc, pageW, pageH);
   const tocStartY = drawCoverPage(coverCtx, subject, language, items.length);
 
-  const tocEntries: { practicalNumber: number; aim: string; page: number }[] = [];
+  let certPage: number | null = null;
+  let indexPage: number | null = null;
+
+  if (branding?.includeCertificate) {
+    doc.addPage();
+    const certCtx = startPage(doc, pageW, pageH);
+    drawCertificatePage(certCtx, branding, subject);
+    certPage = doc.getNumberOfPages();
+  }
+  if (branding?.includeIndex) {
+    doc.addPage();
+    startPage(doc, pageW, pageH); // border only; table back-filled after layout
+    indexPage = doc.getNumberOfPages();
+  }
+
+  const tocEntries: IndexEntry[] = [];
 
   items.forEach((item) => {
     doc.addPage();
@@ -559,10 +777,16 @@ export function buildCombinedLabManualPdf(
     });
   });
 
-  doc.setPage(1);
-  drawTableOfContents(coverCtx, tocStartY, tocEntries);
+  if (indexPage !== null) {
+    // The dedicated index page replaces the cover's inline TOC.
+    doc.setPage(indexPage);
+    drawIndexPage(coverCtx, tocEntries);
+  } else {
+    doc.setPage(1);
+    drawTableOfContents(coverCtx, tocStartY, tocEntries);
+  }
 
-  drawLogoAllPages(doc, branding);
+  drawLogoAllPages(doc, branding, certPage);
   drawFooterAllPages(doc, branding);
   return doc;
 }

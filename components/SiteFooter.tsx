@@ -55,6 +55,12 @@ export default function SiteFooter() {
               >
                 Request a Feature
               </a>
+              <a
+                href="mailto:kaizunlabs.ofc@gmail.com"
+                className="break-all transition-colors hover:text-ld-text"
+              >
+                kaizunlabs.ofc@gmail.com
+              </a>
             </nav>
           </div>
 

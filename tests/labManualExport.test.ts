@@ -15,7 +15,10 @@ const branding: Branding = {
   logoW: 1,
   logoH: 1,
   logoFormat: "PNG",
-  rollNo: "21BCE1234"
+  rollNo: "21BCE1234",
+  institution: "",
+  includeCertificate: false,
+  includeIndex: false
 };
 
 // Only aim + code selected — theory/algorithm/output/conclusion omitted.
@@ -76,6 +79,44 @@ describe("export pipeline with branding + partial sections", () => {
     // default (docx uses 9525 EMU/px, so 60px height -> cy="571500").
     const header = zip.readAsText(names.find((n) => /word\/header\d*\.xml/.test(n))!);
     expect(header).toContain('cy="571500"');
+  });
+
+  it("PDF adds certificate + index front matter when toggled on", () => {
+    const doc = buildCombinedLabManualPdf(
+      "Data Structures",
+      "Python",
+      [
+        { practicalNumber: 1, result: partial },
+        { practicalNumber: 2, result: { aim: "Queues.", theory: "Theory text." } }
+      ],
+      { ...branding, institution: "Parul University", includeCertificate: true, includeIndex: true }
+    );
+    // cover + certificate + index + one page per practical
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(5);
+    const raw = doc.output();
+    expect(raw).toContain("CERTIFICATE");
+    expect(raw).toContain("INDEX");
+    expect(raw).toContain("Parul University");
+    expect(raw).toContain("Head of Department");
+  });
+
+  it("PDF front matter stays off by default (page count unchanged)", () => {
+    const withDefaults = buildSinglePracticalPdf("Data Structures", 1, partial, "Python", branding);
+    expect(withDefaults.getNumberOfPages()).toBe(1);
+    const raw = withDefaults.output();
+    expect(raw).not.toContain("CERTIFICATE");
+  });
+
+  it("single-practical PDF supports certificate + index too", () => {
+    const doc = buildSinglePracticalPdf("Data Structures", 3, partial, "Python", {
+      ...branding,
+      includeCertificate: true,
+      includeIndex: true
+    });
+    expect(doc.getNumberOfPages()).toBe(3); // certificate, index, body
+    const raw = doc.output();
+    expect(raw).toContain("CERTIFICATE");
+    expect(raw).toContain("INDEX");
   });
 
   it("DOCX with a blank roll no prints no roll text", async () => {
