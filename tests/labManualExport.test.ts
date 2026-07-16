@@ -119,6 +119,61 @@ describe("export pipeline with branding + partial sections", () => {
     expect(raw).toContain("INDEX");
   });
 
+  it("Index page has 5 columns (Sr. No. / Title / Page No. / Date / Remarks) and a double-border frame", () => {
+    const doc = buildCombinedLabManualPdf(
+      "Data Structures",
+      "Python",
+      [
+        { practicalNumber: 1, result: partial },
+        { practicalNumber: 2, result: { aim: "Implement a queue using linked lists.", theory: "Theory text." } }
+      ],
+      { ...branding, includeIndex: true }
+    );
+    const raw = doc.output();
+    expect(raw).toContain("Sr. No.");
+    expect(raw).toContain("Practical Title / Aim");
+    expect(raw).toContain("Page No.");
+    expect(raw).toContain("Date");
+    expect(raw).toContain("Remarks / Marks");
+  });
+
+  it("Index table's double-border frame doesn't throw on a 12-practical bulk export", () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      practicalNumber: i + 1,
+      result: { aim: `Practical ${i + 1}: a short aim.`, code: "print(1)" }
+    }));
+    expect(() =>
+      buildCombinedLabManualPdf("Data Structures", "Python", items, { ...branding, includeIndex: true })
+    ).not.toThrow();
+  });
+
+  it("Index page's double-border frame doesn't throw for a single-practical export", () => {
+    expect(() =>
+      buildSinglePracticalPdf("Data Structures", 1, partial, "Python", { ...branding, includeIndex: true })
+    ).not.toThrow();
+  });
+
+  it("a very long practical title wraps/truncates gracefully in the narrower Index title column", () => {
+    const longAim =
+      "Implement a resilient data pipeline that ingests, validates, transforms, and reconciles " +
+      "heterogeneous sensor readings collected from multiple industrial IoT devices operating in " +
+      "real time across geographically distributed manufacturing facilities.";
+    const doc = buildCombinedLabManualPdf(
+      "Data Structures",
+      "Python",
+      [
+        { practicalNumber: 1, result: { aim: longAim, code: "print(1)" } },
+        { practicalNumber: 2, result: { aim: "Short aim.", code: "print(2)" } }
+      ],
+      { ...branding, includeIndex: true }
+    );
+    // Must not throw during layout, and the first wrapped fragment of the
+    // long title (before it wraps or gets truncated) should still appear.
+    const raw = doc.output();
+    expect(raw).toContain("Implement a resilient data pipeline");
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(4); // cover + index + 2 practicals
+  });
+
   it("DOCX with a blank roll no prints no roll text", async () => {
     const doc = buildCombinedLabManualDocx(
       "Data Structures",

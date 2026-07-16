@@ -59,10 +59,29 @@ function getContentBox(pageW: number, pageH: number): ContentBox {
   };
 }
 
-function drawPageBorder(doc: jsPDF, box: ContentBox) {
+/** "Picture frame" border: an outer rect, then an inset rect `gap` in from
+ *  it. Reserved for the document's most visually prominent borders — the
+ *  page border and the Index table frame. Internal rule lines (table row/
+ *  column separators) stay single-line. */
+function drawDoubleBorder(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  outerWidth = 1.2,
+  innerWidth = 0.6,
+  gap = 2
+) {
   doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(1);
-  doc.rect(box.borderX, box.borderY, box.borderW, box.borderH, "S");
+  doc.setLineWidth(outerWidth);
+  doc.rect(x, y, w, h, "S");
+  doc.setLineWidth(innerWidth);
+  doc.rect(x + gap, y + gap, w - 2 * gap, h - 2 * gap, "S");
+}
+
+function drawPageBorder(doc: jsPDF, box: ContentBox) {
+  drawDoubleBorder(doc, box.borderX, box.borderY, box.borderW, box.borderH);
 }
 
 function appendNumberedAlgorithmLines(raw: string): string[] {
@@ -605,9 +624,20 @@ function drawCertificatePage(ctx: LayoutCtx, branding: Branding | undefined, sub
 
 type IndexEntry = { practicalNumber: number; aim: string; page: number };
 
+/** Column widths as fractions of the table width. Date and Remarks/Marks are
+ *  left blank for handwritten fill-in — no data is ever drawn into them. */
+const INDEX_COL_FRACTIONS = {
+  sr: 0.08,
+  title: 0.4,
+  page: 0.1,
+  date: 0.18,
+  remarks: 0.24
+} as const;
+
 /**
  * Dedicated index page (drawn onto an already-reserved bordered page):
- * Sr. No. / Practical Title / Page No. with a coral header row and zebra rows.
+ * Sr. No. / Practical Title / Page No. / Date / Remarks / Marks, with a
+ * white header row (coral text + underline) and zebra body rows.
  */
 function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
   const centerX = ctx.pageW / 2;
@@ -623,31 +653,46 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
   ctx.doc.line(centerX - 40, y, centerX + 40, y);
   y += 24;
 
-  const srW = 50;
-  const pageColW = 60;
-  const titleW = ctx.box.innerWidth - srW - pageColW;
-  const tableX = ctx.box.innerLeft;
+  const srW = ctx.box.innerWidth * INDEX_COL_FRACTIONS.sr;
+  const titleW = ctx.box.innerWidth * INDEX_COL_FRACTIONS.title;
+  const pageColW = ctx.box.innerWidth * INDEX_COL_FRACTIONS.page;
+  const dateW = ctx.box.innerWidth * INDEX_COL_FRACTIONS.date;
+  const remarksW = ctx.box.innerWidth * INDEX_COL_FRACTIONS.remarks;
+  const srX = ctx.box.innerLeft;
+  const titleX = srX + srW;
+  const pageX = titleX + titleW;
+  const dateX = pageX + pageColW;
+  const remarksX = dateX + dateW;
+  const tableX = srX;
   const tableTop = y;
 
-  // Header row
+  // Header row: white fill (was solid coral) with a thin coral underline so
+  // the header keeps visual weight without the fill carrying it.
   const headH = 26;
-  ctx.doc.setFillColor(ACCENT[0], ACCENT[1], ACCENT[2]);
+  ctx.doc.setFillColor(255, 255, 255);
   ctx.doc.rect(tableX, y, ctx.box.innerWidth, headH, "F");
   ctx.doc.setFont(FONT_SERIF, "bold");
-  ctx.doc.setFontSize(11);
-  ctx.doc.setTextColor(255, 255, 255);
-  const headBase = y + headH / 2 + 4;
-  ctx.doc.text("Sr. No.", tableX + srW / 2, headBase, { align: "center" });
-  ctx.doc.text("Practical Title / Aim", tableX + srW + 10, headBase);
-  ctx.doc.text("Page No.", tableX + srW + titleW + pageColW / 2, headBase, { align: "center" });
+  ctx.doc.setFontSize(10);
+  ctx.doc.setTextColor(ACCENT[0], ACCENT[1], ACCENT[2]);
+  const headBase = y + headH / 2 + 3.5;
+  ctx.doc.text("Sr. No.", srX + srW / 2, headBase, { align: "center" });
+  ctx.doc.text("Practical Title / Aim", titleX + 10, headBase);
+  ctx.doc.text("Page No.", pageX + pageColW / 2, headBase, { align: "center" });
+  ctx.doc.text("Date", dateX + dateW / 2, headBase, { align: "center" });
+  ctx.doc.text("Remarks / Marks", remarksX + remarksW / 2, headBase, { align: "center" });
   y += headH;
+  const headerBottomY = y;
 
-  // Long manuals get single-line titles so the table stays on one page.
-  const maxTitleLines = entries.length > 14 ? 1 : 2;
+  // The title column is much narrower now that Date/Remarks reserve space
+  // for handwritten fill-in, so long aims wrap more — give short manuals
+  // (fewer rows competing for page height) extra lines before truncating.
+  const maxTitleLines = entries.length > 14 ? 1 : entries.length > 8 ? 2 : 3;
+  const bodyFontSize = 9.5;
+  const lineH = 12;
   const rowBounds: number[] = [y];
 
   ctx.doc.setFont(FONT_SERIF, "normal");
-  ctx.doc.setFontSize(10.5);
+  ctx.doc.setFontSize(bodyFontSize);
   entries.forEach((entry, i) => {
     const title = entry.aim.replace(/\s+/g, " ").trim() || "—";
     let lines = ctx.doc.splitTextToSize(title, titleW - 20) as string[];
@@ -655,7 +700,7 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
       lines = lines.slice(0, maxTitleLines);
       lines[maxTitleLines - 1] = lines[maxTitleLines - 1].replace(/\s+\S*$/, "") + " …";
     }
-    const rowH = 10 + lines.length * 13;
+    const rowH = 10 + lines.length * lineH;
     if (y + rowH > ctx.box.innerBottom) return; // capped by bulk limit; stay on the page
 
     if (i % 2 === 1) {
@@ -663,14 +708,14 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
       ctx.doc.rect(tableX, y, ctx.box.innerWidth, rowH, "F");
     }
     ctx.doc.setTextColor(0, 0, 0);
-    const firstBase = y + 17;
-    ctx.doc.text(String(entry.practicalNumber), tableX + srW / 2, firstBase, { align: "center" });
+    ctx.doc.setFontSize(bodyFontSize);
+    const firstBase = y + 15;
+    ctx.doc.text(String(entry.practicalNumber), srX + srW / 2, firstBase, { align: "center" });
     lines.forEach((line, li) => {
-      ctx.doc.text(line, tableX + srW + 10, firstBase + li * 13);
+      ctx.doc.text(line, titleX + 10, firstBase + li * lineH);
     });
-    ctx.doc.text(String(entry.page), tableX + srW + titleW + pageColW / 2, firstBase, {
-      align: "center"
-    });
+    ctx.doc.text(String(entry.page), pageX + pageColW / 2, firstBase, { align: "center" });
+    // Date and Remarks / Marks are intentionally left blank for handwriting.
     y += rowH;
     rowBounds.push(y);
   });
@@ -681,9 +726,17 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
   for (const rowY of rowBounds) {
     ctx.doc.line(tableX, rowY, tableX + ctx.box.innerWidth, rowY);
   }
-  ctx.doc.line(tableX + srW, tableTop + headH, tableX + srW, y);
-  ctx.doc.line(tableX + srW + titleW, tableTop + headH, tableX + srW + titleW, y);
-  ctx.doc.rect(tableX, tableTop, ctx.box.innerWidth, y - tableTop, "S");
+  for (const colX of [titleX, pageX, dateX, remarksX]) {
+    ctx.doc.line(colX, tableTop + headH, colX, y);
+  }
+
+  // Painted after the grey grid so it wins at the header/body boundary,
+  // which sits at the same y as the grey row separator drawn above.
+  ctx.doc.setDrawColor(ACCENT[0], ACCENT[1], ACCENT[2]);
+  ctx.doc.setLineWidth(1);
+  ctx.doc.line(tableX, headerBottomY, tableX + ctx.box.innerWidth, headerBottomY);
+
+  drawDoubleBorder(ctx.doc, tableX, tableTop, ctx.box.innerWidth, y - tableTop);
 }
 
 export function buildSinglePracticalPdf(
