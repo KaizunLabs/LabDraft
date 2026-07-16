@@ -55,7 +55,11 @@ const nextConfig = {
   poweredByHeader: false,
   compress: true,
   experimental: {
-    instrumentationHook: true
+    instrumentationHook: true,
+    // pdf-parse v2 is ESM-only via pdfjs-dist; webpack's RSC bundling breaks
+    // its module init ("Object.defineProperty called on non-object"). Load it
+    // from node_modules at runtime instead of bundling it.
+    serverComponentsExternalPackages: ["pdf-parse"]
   },
   async headers() {
     const headers = [

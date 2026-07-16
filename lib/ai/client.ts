@@ -15,7 +15,7 @@ export const AI_MODEL = process.env.AI_MODEL || "deepseek-ai/deepseek-v4-flash";
 /** Per-request ceiling. DeepSeek on NVIDIA is much slower than Groq's LPUs
  *  were; routes export maxDuration = 60, so this must stay under that with
  *  headroom for response handling. */
-export const AI_TIMEOUT_MS = 45_000;
+export const AI_TIMEOUT_MS = 55_000;
 
 let client: OpenAI | null = null;
 
