@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import AdmZip from "adm-zip";
+import jsPDF from "jspdf";
 import { extractTextFromFile } from "@/lib/file-extractor";
 
 describe("extractTextFromFile", () => {
@@ -23,6 +24,20 @@ describe("extractTextFromFile", () => {
     expect(text).toContain("Practical 2: search a list");
     expect(text).not.toContain("\\fs24");
     expect(text).not.toContain("Times New Roman");
+  });
+
+  it("extracts text from a real PDF (pdf-parse v2 API)", async () => {
+    // A real jsPDF-built document, not a mock — exercises the actual
+    // pdf-parse@2 PDFParse class shape used in production.
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    doc.text("Practical 1: implement a binary search tree.", 40, 60);
+    doc.addPage();
+    doc.text("Practical 2: implement a hash map with chaining.", 40, 60);
+    const buffer = Buffer.from(doc.output("arraybuffer"));
+
+    const text = await extractTextFromFile(buffer, "aims.pdf");
+    expect(text).toContain("Practical 1: implement a binary search tree.");
+    expect(text).toContain("Practical 2: implement a hash map with chaining.");
   });
 
   it("extracts slide text from PPTX in slide order", async () => {

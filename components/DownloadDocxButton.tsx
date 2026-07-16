@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
 import {
   buildCombinedLabManualDocx,
@@ -31,10 +31,18 @@ type Props = SingleProps | CombinedProps;
 
 export default function DownloadDocxButton(props: Props) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { branding } = useBranding();
 
+  // See DownloadPdfButton.tsx: `busy` state alone doesn't close the
+  // re-entrancy window between a click and React's next commit; a ref does.
+  const inFlightRef = useRef(false);
+
   async function handleClick() {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusy(true);
+    setError(null);
     try {
       if (props.variant === "single") {
         const doc = buildSinglePracticalDocx(
@@ -55,23 +63,29 @@ export default function DownloadDocxButton(props: Props) {
           `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.docx`
         );
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not generate the DOCX. Please try again.");
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={busy}
-      className={`btn-ld-ghost w-full sm:w-auto ${props.className ?? ""}`.trim()}
-    >
-      {busy
-        ? "Preparing DOCX..."
-        : props.variant === "single"
-          ? "Download as Word (DOCX)"
-          : "Download Complete Manual as Word (DOCX)"}
-    </button>
+    <Fragment>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={busy}
+        className={`btn-ld-ghost w-full sm:w-auto ${props.className ?? ""}`.trim()}
+      >
+        {busy
+          ? "Preparing DOCX..."
+          : props.variant === "single"
+            ? "Download as Word (DOCX)"
+            : "Download Complete Manual as Word (DOCX)"}
+      </button>
+      {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
+    </Fragment>
   );
 }

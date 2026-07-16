@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
 import { buildSinglePracticalPdf } from "@/lib/labManualPdf";
 import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
@@ -13,6 +14,19 @@ type Props = {
   className?: string;
 };
 
+/** Lets one event-loop tick pass (and a paint with it) before the synchronous
+ *  jsPDF build blocks the main thread — otherwise the "Generating..." label
+ *  never gets a chance to render and stacked clicks queue up overlapping
+ *  builds+downloads once the block finally clears.
+ *  Deliberately setTimeout, not requestAnimationFrame: rAF is fully paused
+ *  for the lifetime of a hidden/backgrounded document (spec behavior), so a
+ *  user switching tabs right after clicking would leave the button stuck on
+ *  "Generating..." forever. setTimeout is only throttled in that case, never
+ *  suspended indefinitely. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 export default function DownloadPdfButton({
   subject,
   practicalNumber,
@@ -20,19 +34,47 @@ export default function DownloadPdfButton({
   language = "Python",
   className = ""
 }: Props) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { branding } = useBranding();
   const filename = `LabDraft_${sanitizeFilePart(subject)}_Practical_${practicalNumber}.pdf`;
 
+  // Guards re-entrancy synchronously. `busy` (state) only blocks the button
+  // visually/via `disabled` — it doesn't take effect until React commits the
+  // next render, so two clicks arriving before that commit (e.g. a double
+  // click, or a script firing clicks faster than a frame) would both read
+  // the same stale `busy=false` and both proceed. A ref mutates immediately,
+  // closing that window regardless of render timing.
+  const inFlightRef = useRef(false);
+
+  async function handleClick() {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await yieldToEventLoop();
+      const doc = buildSinglePracticalPdf(subject, practicalNumber, result, language, branding);
+      doc.save(filename);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");
+    } finally {
+      inFlightRef.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
-    <button
-      type="button"
-      onClick={() => {
-        const doc = buildSinglePracticalPdf(subject, practicalNumber, result, language, branding);
-        doc.save(filename);
-      }}
-      className={`btn-ld-primary w-full sm:w-auto ${className}`.trim()}
-    >
-      Download as PDF
-    </button>
+    <Fragment>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={busy}
+        className={`btn-ld-primary w-full sm:w-auto ${className}`.trim()}
+      >
+        {busy ? "Generating PDF..." : "Download as PDF"}
+      </button>
+      {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
+    </Fragment>
   );
 }

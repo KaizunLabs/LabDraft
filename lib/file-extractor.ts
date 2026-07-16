@@ -1,8 +1,4 @@
-import * as _pdfParse from "pdf-parse";
-const pdfParse = ((_pdfParse as any).default || _pdfParse) as (
-  dataBuffer: Buffer,
-  options?: any
-) => Promise<{ text: string }>;
+import { PDFParse } from "pdf-parse";
 import mammoth from "mammoth";
 import ExcelJS from "exceljs";
 import AdmZip from "adm-zip";
@@ -139,8 +135,13 @@ export async function extractTextFromFile(buffer: Buffer, filename: string): Pro
     }
 
     case "pdf": {
-      const data = await pdfParse(buffer);
-      return data.text;
+      const parser = new PDFParse({ data: new Uint8Array(buffer) });
+      try {
+        const result = await parser.getText();
+        return result.text;
+      } finally {
+        await parser.destroy();
+      }
     }
 
     case "pptx": {
