@@ -7,26 +7,22 @@ function buildContentSecurityPolicy() {
     "form-action": ["'self'"],
     "frame-ancestors": ["'none'"],
     "object-src": ["'none'"],
+    // Only origins that are actually loaded belong here. Google ads/GTM/GA
+    // entries were removed (nothing loads them — analytics is Vercel's);
+    // re-add specific origins only when those integrations are built.
     "script-src": [
       "'self'",
       "'unsafe-inline'",
       ...(isDev ? ["'unsafe-eval'"] : []),
-      "https://va.vercel-scripts.com",
-      "https://www.googletagmanager.com",
-      "https://www.google-analytics.com",
-      "https://pagead2.googlesyndication.com",
-      "https://www.googletagservices.com"
+      "https://va.vercel-scripts.com"
     ],
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
-    "img-src": ["'self'", "data:", "blob:", "https:"],
-    "connect-src": [
-      "'self'",
-      "https://vitals.vercel-insights.com",
-      "https://www.google-analytics.com",
-      "https://region1.google-analytics.com"
-    ],
-    "frame-src": ["https://googleads.g.doubleclick.net", "https://tpc.googlesyndication.com"],
+    // data:/blob: cover the logo-upload preview and client-side PDF/DOCX
+    // generation; nothing loads images from external hosts.
+    "img-src": ["'self'", "data:", "blob:"],
+    "connect-src": ["'self'", "https://vitals.vercel-insights.com"],
+    "frame-src": ["'none'"],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"]
   };

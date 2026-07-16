@@ -5,12 +5,14 @@ import {
 } from "@/lib/file-extractor";
 import {
   callGroqChatParsed,
+  checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
   getGroqApiKey,
   GROQ_MODEL,
   groqFailureResponse,
+  isDuplicateRequest,
   jsonError,
   releaseConcurrent,
   safeErrorResponse,
@@ -18,6 +20,7 @@ import {
   apiJson,
   MAX_BULK_PRACTICALS
 } from "@/lib/api-security";
+import { sha1Hex } from "@/lib/rate-limit-store";
 import { wrapUserInput } from "@/lib/utils";
 
 export const maxDuration = 60;
@@ -40,10 +43,15 @@ function parsePracticalsPayload(content: string): ParsedPracticalsPayload | null
 export async function POST(req: Request) {
   const ip = getClientIp(req);
 
-  const rate = checkRateLimit(ip);
+  const rate = await checkRateLimit(ip);
   if (!rate.ok) return jsonError(rate.error, rate.status);
 
-  const concurrent = tryAcquireConcurrent(ip);
+  const budget = await checkDailyBudget();
+  if (!budget.ok) {
+    return jsonError("Service is at capacity for today. Please try again tomorrow.", 503);
+  }
+
+  const concurrent = await tryAcquireConcurrent(ip);
   if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
 
   try {
@@ -71,6 +79,12 @@ export async function POST(req: Request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+
+    // Same double-submit suppression as the JSON routes — the "body" here is
+    // the uploaded file, so hash its bytes (plus name for cheap distinction).
+    if (await isDuplicateRequest(ip, `${filename}:${sha1Hex(buffer)}`)) {
+      return jsonError("Too many requests. Please wait and try again.", 429);
+    }
 
     // Extract text from the uploaded file
     let text = "";
@@ -167,6 +181,6 @@ Rules:
   } catch (err) {
     return safeErrorResponse(err);
   } finally {
-    releaseConcurrent(ip);
+    await releaseConcurrent(ip);
   }
 }

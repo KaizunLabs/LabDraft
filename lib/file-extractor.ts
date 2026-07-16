@@ -25,6 +25,37 @@ export const SUPPORTED_UPLOAD_EXTENSIONS = [
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
+/** Zip-bomb guard: a 10 MB upload may not inflate past this, in total. */
+const MAX_DECOMPRESSED_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Rejects zip archives whose *declared* uncompressed sizes exceed the cap —
+ * checked before any entry is inflated, so a tiny bomb never expands.
+ * Callers that inflate individual entries must still verify actual sizes
+ * (headers can lie), which checkedEntryData below does.
+ */
+function assertZipWithinBounds(zip: AdmZip): void {
+  let declaredTotal = 0;
+  for (const entry of zip.getEntries()) {
+    declaredTotal += entry.header.size;
+    if (entry.header.size > MAX_DECOMPRESSED_BYTES || declaredTotal > MAX_DECOMPRESSED_BYTES) {
+      throw new Error("This archive expands too large to process safely.");
+    }
+  }
+}
+
+/** Inflates one entry and verifies the actual size matches the cap too. */
+function checkedEntryData(entry: import("adm-zip").IZipEntry): Buffer {
+  if (entry.header.size > MAX_DECOMPRESSED_BYTES) {
+    throw new Error("This archive expands too large to process safely.");
+  }
+  const data = entry.getData();
+  if (data.length > MAX_DECOMPRESSED_BYTES) {
+    throw new Error("This archive expands too large to process safely.");
+  }
+  return data;
+}
+
 function stripXmlTags(xml: string): string {
   return xml
     .replace(/<[^>]+>/g, " ")
@@ -38,6 +69,10 @@ function stripXmlTags(xml: string): string {
 }
 
 async function extractXlsxText(buffer: Buffer): Promise<string> {
+  // XLSX is a zip too — pre-scan declared sizes before ExcelJS inflates
+  // everything internally (it offers no decompression cap of its own).
+  assertZipWithinBounds(new AdmZip(buffer));
+
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   let fullText = "";
@@ -60,6 +95,7 @@ async function extractXlsxText(buffer: Buffer): Promise<string> {
 
 function extractPptxText(buffer: Buffer): string {
   const zip = new AdmZip(buffer);
+  assertZipWithinBounds(zip);
   const slideEntries = zip
     .getEntries()
     .filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.entryName))
@@ -73,7 +109,7 @@ function extractPptxText(buffer: Buffer): string {
   }
   let fullText = "";
   for (const entry of slideEntries) {
-    const xml = entry.getData().toString("utf-8");
+    const xml = checkedEntryData(entry).toString("utf-8");
     // Text in PPTX slides lives in <a:t>...</a:t> runs.
     const runs = Array.from(xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((m) =>
       stripXmlTags(m[1])
@@ -118,7 +154,10 @@ export async function extractTextFromFile(buffer: Buffer, filename: string): Pro
     case "odt": {
       try {
         const zip = new AdmZip(buffer);
-        const contentXml = zip.readAsText("content.xml");
+        assertZipWithinBounds(zip);
+        const entry = zip.getEntry("content.xml");
+        if (!entry) throw new Error("No content.xml found.");
+        const contentXml = checkedEntryData(entry).toString("utf-8");
         return stripXmlTags(contentXml);
       } catch (err) {
         throw new Error("Failed to parse ODT file: " + (err as Error).message);
@@ -138,11 +177,53 @@ export async function extractTextFromFile(buffer: Buffer, filename: string): Pro
   }
 }
 
+/** Metadata/binary groups whose entire contents should be dropped. */
+const RTF_SKIP_GROUPS = new Set(["fonttbl", "colortbl", "stylesheet", "info", "pict"]);
+
+/**
+ * Removes {\fonttbl...}, {\pict...}, {\*...} etc. groups with a single
+ * brace-depth walk. (The previous nested-group regex was ReDoS-shaped:
+ * crafted inputs with many unclosed groups made it backtrack explosively.)
+ */
+function stripRtfSkipGroups(rtf: string): string {
+  let out = "";
+  let i = 0;
+  while (i < rtf.length) {
+    if (rtf[i] === "{") {
+      // Group opener: check the control word right after "{\" (or "{\*").
+      const head = /^\{\\(\*|[a-z]+)/i.exec(rtf.slice(i, i + 16));
+      if (head && (head[1] === "*" || RTF_SKIP_GROUPS.has(head[1].toLowerCase()))) {
+        let depth = 0;
+        while (i < rtf.length) {
+          const ch = rtf[i];
+          if (ch === "\\") {
+            i += 2; // escaped character — never a group delimiter
+            continue;
+          }
+          if (ch === "{") depth++;
+          else if (ch === "}") {
+            depth--;
+            if (depth === 0) {
+              i++;
+              break;
+            }
+          }
+          i++;
+        }
+        out += " ";
+        continue;
+      }
+    }
+    out += rtf[i];
+    i++;
+  }
+  return out;
+}
+
 function parseRtfText(rtf: string): string {
-  let text = rtf;
   // Drop binary/metadata groups (fonts, colors, stylesheets, embedded data)
   // without eating regular text groups.
-  text = text.replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|pict|\*)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, " ");
+  let text = stripRtfSkipGroups(rtf);
   // Convert common escapes to characters.
   text = text.replace(/\\par[d]?\b/g, "\n").replace(/\\tab\b/g, "\t");
   // Remove remaining control words and braces, keep the text.

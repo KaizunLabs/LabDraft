@@ -1,4 +1,13 @@
 import { PRACTICAL_LANGUAGES, normalizeSections, type PracticalSection } from "./ai-types";
+import {
+  kvCheckRateLimit,
+  kvIsDuplicate,
+  kvReleaseConcurrent,
+  kvTryAcquireConcurrent,
+  sha1Hex
+} from "./rate-limit-store";
+
+export { checkDailyBudget } from "./rate-limit-store";
 
 const MAX_BODY_BYTES = 200 * 1024;
 const MINUTE_WINDOW_MS = 60_000;
@@ -69,14 +78,24 @@ if (typeof setInterval !== "undefined" && !globalThis.__labdraftCleanupTimer) {
 }
 
 export function getClientIp(req: Request): string {
+  // On Vercel x-real-ip is set by the platform and can't be spoofed by the
+  // client, unlike x-forwarded-for entries appended by intermediaries.
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
     if (first) return first;
   }
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  return "unknown";
+  // No IP headers at all (unusual deployment): bucket by a header fingerprint
+  // instead of one shared "unknown" key, so all such clients don't collectively
+  // exhaust a single 10 req/min budget.
+  const fingerprint = [
+    req.headers.get("user-agent") ?? "",
+    req.headers.get("accept-language") ?? "",
+    req.headers.get("accept-encoding") ?? ""
+  ].join("|");
+  return `fp:${sha1Hex(fingerprint).slice(0, 16)}`;
 }
 
 export type SecurityDeny = {
@@ -100,17 +119,24 @@ export function apiJson(data: unknown, status = 200): Response {
   return withApiCacheHeaders(Response.json(data, { status }));
 }
 
-export function checkRateLimit(ip: string): { ok: true } | SecurityDeny {
+const RATE_LIMIT_DENY: SecurityDeny = {
+  ok: false,
+  status: 429,
+  error: "Too many requests. Please wait and try again."
+};
+
+/** KV-backed when a store is configured (limits hold across serverless
+ *  instances); otherwise the in-memory per-instance fallback below. */
+export async function checkRateLimit(ip: string): Promise<{ ok: true } | SecurityDeny> {
+  const kv = await kvCheckRateLimit(ip, MINUTE_LIMIT, HOUR_LIMIT);
+  if (kv) return kv.limited ? RATE_LIMIT_DENY : { ok: true };
+
   const now = Date.now();
   const record = getRecord(ip);
   pruneRecord(ip, record, now);
 
   if (record.minute.length >= MINUTE_LIMIT || record.hour.length >= HOUR_LIMIT) {
-    return {
-      ok: false,
-      status: 429,
-      error: "Too many requests. Please wait and try again."
-    };
+    return RATE_LIMIT_DENY;
   }
 
   record.minute.push(now);
@@ -118,20 +144,27 @@ export function checkRateLimit(ip: string): { ok: true } | SecurityDeny {
   return { ok: true };
 }
 
-export function tryAcquireConcurrent(ip: string): { ok: true } | SecurityDeny {
+export async function tryAcquireConcurrent(ip: string): Promise<{ ok: true } | SecurityDeny> {
+  const deny: SecurityDeny = {
+    ok: false,
+    status: 429,
+    error: "Too many active requests. Please wait."
+  };
+
+  const kv = await kvTryAcquireConcurrent(ip, MAX_CONCURRENT);
+  if (kv) return kv.acquired ? { ok: true } : deny;
+
   const record = getRecord(ip);
   if (record.concurrent >= MAX_CONCURRENT) {
-    return {
-      ok: false,
-      status: 429,
-      error: "Too many active requests. Please wait."
-    };
+    return deny;
   }
   record.concurrent += 1;
   return { ok: true };
 }
 
-export function releaseConcurrent(ip: string) {
+export async function releaseConcurrent(ip: string): Promise<void> {
+  await kvReleaseConcurrent(ip);
+
   const record = ipStore.get(ip);
   if (!record) return;
   record.concurrent = Math.max(0, record.concurrent - 1);
@@ -141,17 +174,17 @@ export function releaseConcurrent(ip: string) {
 }
 
 function hashPayload(text: string): string {
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash * 31 + text.charCodeAt(i)) | 0;
-  }
-  return `${text.length}:${hash}`;
+  return sha1Hex(text);
 }
 
-export function isDuplicateRequest(ip: string, bodyText: string): boolean {
+export async function isDuplicateRequest(ip: string, bodyText: string): Promise<boolean> {
+  const hash = hashPayload(bodyText);
+
+  const kv = await kvIsDuplicate(ip, hash, DUPLICATE_WINDOW_MS);
+  if (kv !== null) return kv;
+
   const now = Date.now();
   const record = getRecord(ip);
-  const hash = hashPayload(bodyText);
   const lastSeen = record.payloads.get(hash);
   if (lastSeen !== undefined && now - lastSeen < DUPLICATE_WINDOW_MS) {
     return true;

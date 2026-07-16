@@ -51,4 +51,48 @@ describe("extractTextFromFile", () => {
     const text = await extractTextFromFile(buffer, "old.doc");
     expect(text).toContain("Practical 1: implement a linked list");
   });
+
+  it("rejects zip archives that inflate past the decompression cap", async () => {
+    // 25 MB of zeros compresses to a few KB — a classic small-bomb shape.
+    const zip = new AdmZip();
+    zip.addFile("ppt/slides/slide1.xml", Buffer.alloc(25 * 1024 * 1024, 0x20));
+    await expect(extractTextFromFile(zip.toBuffer(), "bomb.pptx")).rejects.toThrow(
+      /expands too large/
+    );
+  });
+
+  it("rejects xlsx archives that inflate past the decompression cap", async () => {
+    const zip = new AdmZip();
+    zip.addFile("xl/worksheets/sheet1.xml", Buffer.alloc(25 * 1024 * 1024, 0x20));
+    await expect(extractTextFromFile(zip.toBuffer(), "bomb.xlsx")).rejects.toThrow(
+      /expands too large/
+    );
+  });
+
+  it("rejects odt archives that inflate past the decompression cap", async () => {
+    const zip = new AdmZip();
+    zip.addFile("content.xml", Buffer.alloc(25 * 1024 * 1024, 0x20));
+    await expect(extractTextFromFile(zip.toBuffer(), "bomb.odt")).rejects.toThrow(
+      /expands too large/
+    );
+  });
+
+  it("handles pathological RTF group nesting in linear time", async () => {
+    // The old nested-group regex backtracked explosively on unclosed groups.
+    const hostile = "{\\rtf1" + "{\\pict".repeat(20_000) + " x".repeat(20_000);
+    const started = Date.now();
+    const text = await extractTextFromFile(Buffer.from(hostile, "ascii"), "hostile.rtf");
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(typeof text).toBe("string");
+  });
+
+  it("still drops nested skip-groups but keeps surrounding RTF text", async () => {
+    const rtf =
+      "{\\rtf1\\ansi{\\stylesheet{\\s1 Heading{\\s2 Nested;};}}before\\par{\\pict binaryjunk}after}";
+    const text = await extractTextFromFile(Buffer.from(rtf, "ascii"), "nested.rtf");
+    expect(text).toContain("before");
+    expect(text).toContain("after");
+    expect(text).not.toContain("Nested");
+    expect(text).not.toContain("binaryjunk");
+  });
 });

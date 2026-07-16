@@ -3,6 +3,7 @@ import { getLanguagePromptHint, SECTION_TO_FIELD } from "@/lib/ai-types";
 import { wrapUserInput } from "@/lib/utils";
 import {
   callGroqChatParsed,
+  checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
@@ -54,20 +55,25 @@ function makeParser(fields: (keyof PracticalResult)[]) {
 export async function POST(req: Request) {
   const ip = getClientIp(req);
 
-  const rate = checkRateLimit(ip);
+  const rate = await checkRateLimit(ip);
   if (!rate.ok) return jsonError(rate.error, rate.status);
 
   const bodyResult = await readJsonBody(req);
   if (!bodyResult.ok) return jsonError(bodyResult.error, bodyResult.status);
 
-  if (isDuplicateRequest(ip, bodyResult.text)) {
+  if (await isDuplicateRequest(ip, bodyResult.text)) {
     return jsonError("Too many requests. Please wait and try again.", 429);
   }
 
   const validated = validateGenerateInput(bodyResult.data);
   if (!validated.ok) return jsonError(validated.error, validated.status);
 
-  const concurrent = tryAcquireConcurrent(ip);
+  const budget = await checkDailyBudget();
+  if (!budget.ok) {
+    return jsonError("Service is at capacity for today. Please try again tomorrow.", 503);
+  }
+
+  const concurrent = await tryAcquireConcurrent(ip);
   if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
 
   try {
@@ -169,6 +175,6 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
   } catch (err) {
     return safeErrorResponse(err);
   } finally {
-    releaseConcurrent(ip);
+    await releaseConcurrent(ip);
   }
 }
