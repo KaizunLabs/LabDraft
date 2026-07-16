@@ -171,7 +171,7 @@ export default function BrandingModal() {
               className="input-ld"
               type="text"
               maxLength={80}
-              placeholder="e.g., Parul University"
+              placeholder="e.g., Kaizun University"
             />
           </label>
 
