@@ -1,6 +1,7 @@
 "use client";
 
 import BrandingButton from "@/components/BrandingButton";
+import CharCounter from "@/components/CharCounter";
 import GlassSelect from "@/components/GlassSelect";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
@@ -104,12 +105,16 @@ export default function PracticalBulkForm({
       <section className="card-ld card-ld-static hover:!translate-y-0">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block sm:col-span-2">
-            <div className="mb-1 text-sm font-medium text-ld-text2">Subject name</div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-sm font-medium text-ld-text2">Subject name</span>
+              <CharCounter value={bulkSubject} max={100} />
+            </div>
             <input
               value={bulkSubject}
               onChange={(e) => setBulkSubject(e.target.value)}
               className="input-ld"
               type="text"
+              maxLength={100}
               placeholder="e.g., Data Structures"
             />
           </label>

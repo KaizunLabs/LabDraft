@@ -1,5 +1,6 @@
 "use client";
 
+import CharCounter from "@/components/CharCounter";
 import type { BulkRow } from "@/hooks/useBulkPracticalGeneration";
 
 export default function PracticalBulkOneByOneEditor({
@@ -28,12 +29,16 @@ export default function PracticalBulkOneByOneEditor({
             />
           </label>
           <label className="block min-w-0 flex-1">
-            <div className="mb-1 text-xs font-medium text-ld-text2">Aim</div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-xs font-medium text-ld-text2">Aim</span>
+              <CharCounter value={row.aim} max={500} />
+            </div>
             <textarea
               value={row.aim}
               onChange={(e) => onUpdateRow(row.id, { aim: e.target.value })}
               rows={2}
               className="input-ld min-h-[72px] resize-y py-2 text-sm"
+              maxLength={500}
               placeholder="Aim for this practical..."
             />
           </label>

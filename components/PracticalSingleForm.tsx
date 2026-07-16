@@ -1,6 +1,7 @@
 "use client";
 
 import BrandingButton from "@/components/BrandingButton";
+import CharCounter from "@/components/CharCounter";
 import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
 import GlassSelect from "@/components/GlassSelect";
@@ -75,12 +76,16 @@ export default function PracticalSingleForm({
 
         <div className="mt-6 grid gap-4">
           <label className="block">
-            <div className="mb-1 text-sm font-medium text-ld-text2">Subject name</div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-sm font-medium text-ld-text2">Subject name</span>
+              <CharCounter value={subject} max={100} />
+            </div>
             <input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               className="input-ld"
               type="text"
+              maxLength={100}
               placeholder="e.g., Data Structures"
             />
           </label>
@@ -98,11 +103,15 @@ export default function PracticalSingleForm({
           </label>
 
           <label className="block">
-            <div className="mb-1 text-sm font-medium text-ld-text2">Aim of the practical</div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-sm font-medium text-ld-text2">Aim of the practical</span>
+              <CharCounter value={aim} max={500} />
+            </div>
             <textarea
               value={aim}
               onChange={(e) => setAim(e.target.value)}
               className="input-ld min-h-[110px] resize-y"
+              maxLength={500}
               placeholder="Describe what you want to achieve in this practical..."
             />
           </label>

@@ -172,7 +172,9 @@ export async function readJsonBody(
   }
 
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) {
+  // Measure bytes, not UTF-16 code units — CJK/emoji payloads are up to 4x
+  // larger on the wire than text.length suggests.
+  if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) {
     return { ok: false, status: 413, error: "Invalid input provided." };
   }
 
