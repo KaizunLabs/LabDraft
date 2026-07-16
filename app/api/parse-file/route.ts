@@ -4,14 +4,11 @@ import {
   SUPPORTED_UPLOAD_EXTENSIONS
 } from "@/lib/file-extractor";
 import {
-  callGroqChatParsed,
+  aiFailureResponse,
   checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
-  getGroqApiKey,
-  GROQ_MODEL,
-  groqFailureResponse,
   isDuplicateRequest,
   jsonError,
   releaseConcurrent,
@@ -20,6 +17,7 @@ import {
   apiJson,
   MAX_BULK_PRACTICALS
 } from "@/lib/api-security";
+import { generateParsed } from "@/lib/ai/client";
 import { sha1Hex } from "@/lib/rate-limit-store";
 import { wrapUserInput } from "@/lib/utils";
 
@@ -104,8 +102,6 @@ export async function POST(req: Request) {
       truncated = true;
     }
 
-    const apiKey = getGroqApiKey();
-
     const prompt = `
 You parse lab practical descriptions from text extracted from files (PDF, DOCX, DOC, PPTX, PPT, CSV, XLSX, RTF, Markdown, ODT, etc.).
 
@@ -136,22 +132,17 @@ Rules:
   - Use "low" if the text is messy, contains layout noise, has no numbering, uses Roman numerals mixed with decimals, has OCR defects, or requires arbitrary guessing to identify aims.
 `.trim();
 
-    const groqResult = await callGroqChatParsed(
-      apiKey,
-      {
-        model: GROQ_MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.3,
-        max_tokens: 4096
-      },
+    const aiResult = await generateParsed(
+      prompt,
+      { temperature: 0.3, maxTokens: 4096 },
       parsePracticalsPayload
     );
 
-    if (!groqResult.ok) {
-      return groqFailureResponse(groqResult.timedOut);
+    if (!aiResult.ok) {
+      return aiFailureResponse(aiResult.timedOut);
     }
 
-    const parsed = groqResult.data;
+    const parsed = aiResult.data;
     const practicals = (parsed.practicals ?? []).filter(
       (p) =>
         typeof p?.number === "number" &&

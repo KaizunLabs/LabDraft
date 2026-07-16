@@ -19,7 +19,7 @@ export default function PrivacyPage() {
             <p>
               LabDraft collects minimal data to provide its services. When you use the Lab Manual
               Generator or Code Studio, the text you enter (subject, aim, code) is sent to a
-              third-party AI API (Groq) for processing. We do not store your generated content
+              third-party AI API (NVIDIA) for processing. We do not store your generated content
               on our servers after the response is delivered.
             </p>
             <p className="mt-2">
@@ -40,15 +40,15 @@ export default function PrivacyPage() {
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">3. Third-Party Services</h2>
             <p>
-              We use the Groq API to process AI generation requests. Your input text is sent to
-              Groq&apos;s servers for processing. Please review{" "}
+              We use NVIDIA&apos;s API platform to process AI generation requests. Your input text
+              is sent to NVIDIA&apos;s servers for processing. Please review{" "}
               <a
-                href="https://groq.com/privacy-policy/"
+                href="https://www.nvidia.com/en-us/about-nvidia/privacy-policy/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-ld-text underline"
               >
-                Groq&apos;s Privacy Policy
+                NVIDIA&apos;s Privacy Policy
               </a>{" "}
               for details on how they handle data.
             </p>

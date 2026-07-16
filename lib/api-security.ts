@@ -17,7 +17,6 @@ const MINUTE_LIMIT = 10;
 const HOUR_LIMIT = 150;
 const MAX_CONCURRENT = 3;
 const DUPLICATE_WINDOW_MS = 3_000;
-export const GROQ_TIMEOUT_MS = 20_000;
 
 type IpRecord = {
   minute: number[];
@@ -233,8 +232,6 @@ export function isValidUtf8Text(value: string): boolean {
   }
 }
 
-export const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
-
 /**
  * Extracts a JSON object from LLM output that may be wrapped in markdown
  * fences or surrounded by prose.
@@ -247,88 +244,7 @@ export function extractJson(text: string): string {
   return cleaned;
 }
 
-export function getGroqApiKey(): string {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error("Missing GROQ_API_KEY environment variable");
-  }
-  return apiKey;
-}
-
-type GroqChatBody = {
-  model: string;
-  messages: { role: string; content: string }[];
-  temperature?: number;
-  max_tokens?: number;
-};
-
-export async function callGroqChat(
-  apiKey: string,
-  body: GroqChatBody
-): Promise<{ ok: true; content: string } | { ok: false; timedOut: boolean }> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
-
-  try {
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
-
-    if (!groqRes.ok) {
-      const errorBody = await groqRes.text();
-      console.error("[LabDraft API] Groq error:", groqRes.status, errorBody);
-      return { ok: false, timedOut: false };
-    }
-
-    const groqJson = (await groqRes.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    return { ok: true, content: groqJson.choices?.[0]?.message?.content ?? "" };
-  } catch (err) {
-    const timedOut = err instanceof Error && err.name === "AbortError";
-    console.error("[LabDraft API] Groq request failed:", err);
-    return { ok: false, timedOut };
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-/**
- * Calls Groq and parses/validates the response with `parse`. If the model
- * returns malformed output (parse returns null or throws), retries once —
- * a single retry materially improves success rates for JSON-mode prompts.
- */
-export async function callGroqChatParsed<T>(
-  apiKey: string,
-  body: GroqChatBody,
-  parse: (content: string) => T | null
-): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean }> {
-  let timedOut = false;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await callGroqChat(apiKey, body);
-    if (!result.ok) {
-      timedOut = result.timedOut;
-      if (timedOut) break;
-      continue;
-    }
-    try {
-      const parsed = parse(result.content);
-      if (parsed !== null) return { ok: true, data: parsed };
-    } catch {
-      // Malformed model output — fall through to retry.
-    }
-    console.error("[LabDraft API] Malformed model output (attempt", attempt + 1, ")");
-  }
-  return { ok: false, timedOut };
-}
-
-export function groqFailureResponse(timedOut: boolean): Response {
+export function aiFailureResponse(timedOut: boolean): Response {
   if (timedOut) {
     return jsonError("Request timed out. Please try again.", 504);
   }

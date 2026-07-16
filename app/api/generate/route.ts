@@ -1,15 +1,13 @@
 import type { PracticalLanguage, PracticalResult, PracticalSection } from "@/lib/ai-types";
 import { getLanguagePromptHint, SECTION_TO_FIELD } from "@/lib/ai-types";
 import { wrapUserInput } from "@/lib/utils";
+import { generateParsed } from "@/lib/ai/client";
 import {
-  callGroqChatParsed,
+  aiFailureResponse,
   checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
-  getGroqApiKey,
-  GROQ_MODEL,
-  groqFailureResponse,
   isDuplicateRequest,
   jsonError,
   readJsonBody,
@@ -78,7 +76,6 @@ export async function POST(req: Request) {
 
   try {
     const { subject, practicalNumber, aim, language, sections } = validated.data;
-    const apiKey = getGroqApiKey();
     const languageHint = getLanguagePromptHint(language as PracticalLanguage);
 
     const has = (s: PracticalSection) => sections.includes(s);
@@ -156,22 +153,17 @@ ${requirements.map((r) => `- ${r}`).join("\n")}
 ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 `.trim();
 
-    const groqResult = await callGroqChatParsed(
-      apiKey,
-      {
-        model: GROQ_MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.7,
-        max_tokens: 4096
-      },
+    const aiResult = await generateParsed(
+      prompt,
+      { temperature: 0.7, maxTokens: 4096 },
       makeParser(fields)
     );
 
-    if (!groqResult.ok) {
-      return groqFailureResponse(groqResult.timedOut);
+    if (!aiResult.ok) {
+      return aiFailureResponse(aiResult.timedOut);
     }
 
-    return apiJson(groqResult.data, 200);
+    return apiJson(aiResult.data, 200);
   } catch (err) {
     return safeErrorResponse(err);
   } finally {

@@ -20,8 +20,8 @@ LabDraft helps students generate structured lab manuals for practicals using AI,
    ```bash
    cp .env.example .env.local
    ```
-   Then set `GROQ_API_KEY` in `.env.local` (get one at https://console.groq.com/keys).
-   Optional: `GROQ_MODEL` to override the model, `PISTON_URL` to self-host code execution.
+   Then set `NVIDIA_API_KEY` in `.env.local` (get one at https://build.nvidia.com).
+   Optional: `AI_MODEL` to override the model, `PISTON_URL` to self-host code execution.
 3. Run the dev server:
    ```bash
    npm run dev

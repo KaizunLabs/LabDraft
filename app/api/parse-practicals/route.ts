@@ -1,12 +1,10 @@
+import { generateParsed } from "@/lib/ai/client";
 import {
-  callGroqChatParsed,
+  aiFailureResponse,
   checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
-  getGroqApiKey,
-  GROQ_MODEL,
-  groqFailureResponse,
   isDuplicateRequest,
   jsonError,
   MAX_BULK_PRACTICALS,
@@ -58,9 +56,7 @@ export async function POST(req: Request) {
   if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
 
   try {
-    const { text } = validated;
-    const apiKey = getGroqApiKey();
-
+    const { text } = validated;
     const prompt = `
 You parse lab practical descriptions from free-form text.
 
@@ -89,22 +85,17 @@ Rules:
   - Use "low" if the text is messy, has mixed formats, missing numbers, bullet points instead of numbers, Roman numerals mixed with decimals, OCR defects, or if aims are ambiguous or hard to distinguish.
 `.trim();
 
-    const groqResult = await callGroqChatParsed(
-      apiKey,
-      {
-        model: GROQ_MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.3,
-        max_tokens: 4096
-      },
+    const aiResult = await generateParsed(
+      prompt,
+      { temperature: 0.3, maxTokens: 4096 },
       parsePracticalsPayload
     );
 
-    if (!groqResult.ok) {
-      return groqFailureResponse(groqResult.timedOut);
+    if (!aiResult.ok) {
+      return aiFailureResponse(aiResult.timedOut);
     }
 
-    const parsed = groqResult.data;
+    const parsed = aiResult.data;
     const practicals = (parsed.practicals ?? []).filter(
       (p) =>
         typeof p?.number === "number" &&

@@ -1,13 +1,10 @@
+import { generateCompletion, generateParsed } from "@/lib/ai/client";
 import {
-  callGroqChat,
-  callGroqChatParsed,
+  aiFailureResponse,
   checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
-  getGroqApiKey,
-  GROQ_MODEL,
-  groqFailureResponse,
   isDuplicateRequest,
   jsonError,
   readJsonBody,
@@ -88,7 +85,6 @@ export async function POST(req: Request) {
 
   try {
     const { mode, language, code, prompt, programInputs } = validated.data;
-    const apiKey = getGroqApiKey();
     const guidance = getLanguageGuidance(language as StudioLanguage);
     const inputLines = parseProgramInputLines(programInputs);
 
@@ -131,19 +127,17 @@ Task:
 - If there is no output, return an empty string.
 `.trim();
 
-      const groqResult = await callGroqChat(apiKey, {
-        model: GROQ_MODEL,
-        messages: [{ role: "user", content: promptText }],
-        // Output prediction should be as deterministic as possible.
+      // Output prediction should be as deterministic as possible.
+      const aiResult = await generateCompletion(promptText, {
         temperature: 0.2,
-        max_tokens: 4096
+        maxTokens: 4096
       });
 
-      if (!groqResult.ok) {
-        return groqFailureResponse(groqResult.timedOut);
+      if (!aiResult.ok) {
+        return aiFailureResponse(aiResult.timedOut);
       }
 
-      const output = groqResult.content.trim();
+      const output = aiResult.content.trim();
       return apiJson({ output, engine: "ai" }, 200);
     }
 
@@ -168,22 +162,17 @@ Rules:
 - No markdown, no backticks, no extra keys.
 `.trim();
 
-    const groqResult = await callGroqChatParsed(
-      apiKey,
-      {
-        model: GROQ_MODEL,
-        messages: [{ role: "user", content: promptText }],
-        temperature: 0.7,
-        max_tokens: 4096
-      },
+    const aiResult = await generateParsed(
+      promptText,
+      { temperature: 0.7, maxTokens: 4096 },
       parseGenerateResponse
     );
 
-    if (!groqResult.ok) {
-      return groqFailureResponse(groqResult.timedOut);
+    if (!aiResult.ok) {
+      return aiFailureResponse(aiResult.timedOut);
     }
 
-    return apiJson(groqResult.data, 200);
+    return apiJson(aiResult.data, 200);
   } catch (err) {
     return safeErrorResponse(err);
   } finally {
