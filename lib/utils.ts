@@ -16,3 +16,21 @@ export function wrapUserInput(label: string, value: string): string {
   const escaped = value.replace(/<(\/?)\s*user_/gi, "&lt;$1user_");
   return `<user_${label}>${escaped}</user_${label}>`;
 }
+
+/**
+ * Combines a caller-supplied AbortSignal with a timeout, so a fetch can be
+ * cancelled either by the caller (e.g. a Cancel button) or by a hung
+ * response, whichever happens first. Implemented by hand rather than with
+ * `AbortSignal.any` so it doesn't depend on that method's availability.
+ */
+export function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  const controller = new AbortController();
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+  } else {
+    signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(new DOMException("Timeout", "AbortError")), ms);
+  controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  return controller.signal;
+}

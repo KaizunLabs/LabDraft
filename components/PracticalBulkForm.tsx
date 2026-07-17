@@ -2,6 +2,7 @@
 
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
+import ExecutionPathField from "@/components/ExecutionPathField";
 import GlassSelect from "@/components/GlassSelect";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
@@ -11,6 +12,7 @@ import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import SectionPicker from "@/components/SectionPicker";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
+import { isCustomLanguageSelected } from "@/lib/language";
 
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
 const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
@@ -33,9 +35,19 @@ export default function PracticalBulkForm({
     setBulkSubject,
     bulkLanguage,
     setBulkLanguage,
+    bulkCustomLanguage,
+    setBulkCustomLanguage,
+    effectiveBulkLanguage,
     sections,
     setSections,
+    showExecutionPath,
+    setShowExecutionPath,
+    executionPath,
+    setExecutionPath,
+    fieldErrors,
+    submitAttempted,
     bulkRows,
+    bulkPracticalsList,
     pasteText,
     setPasteText,
     filePreview,
@@ -61,6 +73,11 @@ export default function PracticalBulkForm({
     editParsedAimsInOneByOne();
     onSwitchToOneByOne();
   }
+
+  // Resolved to undefined whenever the toggle is off or the field is blank,
+  // so DownloadCombinedLabManualButton only needs to check "is this present".
+  const activeExecutionPath = showExecutionPath && executionPath.trim() ? executionPath.trim() : undefined;
+  const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
     <div className="space-y-6 animate-labdraft-fade-up">
@@ -112,11 +129,18 @@ export default function PracticalBulkForm({
             <input
               value={bulkSubject}
               onChange={(e) => setBulkSubject(e.target.value)}
-              className="input-ld"
+              className={`input-ld${showFieldError("subject") ? " input-ld-invalid" : ""}`}
               type="text"
               maxLength={100}
               placeholder="e.g., Data Structures"
+              aria-invalid={showFieldError("subject")}
+              aria-describedby={showFieldError("subject") ? "bulk-subject-error" : undefined}
             />
+            {showFieldError("subject") ? (
+              <p id="bulk-subject-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.subject}
+              </p>
+            ) : null}
           </label>
           <div className="block sm:col-span-2">
             <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
@@ -127,12 +151,52 @@ export default function PracticalBulkForm({
               onChange={(v) => setBulkLanguage(v as PracticalLanguage)}
               options={languageSelectOptions}
             />
+            {showFieldError("language") ? (
+              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
+            ) : null}
           </div>
+
+          {isCustomLanguageSelected(bulkLanguage) ? (
+            <label className="block sm:col-span-2">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-sm font-medium text-ld-text2">Programming Language</span>
+                <CharCounter value={bulkCustomLanguage} max={50} />
+              </div>
+              <input
+                value={bulkCustomLanguage}
+                onChange={(e) => setBulkCustomLanguage(e.target.value)}
+                className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
+                type="text"
+                maxLength={50}
+                placeholder="e.g., Rust, Kotlin, Go..."
+                aria-invalid={showFieldError("customLanguage")}
+                aria-describedby={showFieldError("customLanguage") ? "bulk-customlanguage-error" : undefined}
+              />
+              {showFieldError("customLanguage") ? (
+                <p id="bulk-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                  {fieldErrors.customLanguage}
+                </p>
+              ) : null}
+            </label>
+          ) : null}
         </div>
 
         <div className="mt-4">
           <SectionPicker idPrefix="bulk" selected={sections} onChange={setSections} />
           <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
+        </div>
+
+        <div className="mt-4">
+          <ExecutionPathField
+            idPrefix="bulk-exec-path"
+            enabled={showExecutionPath}
+            onToggle={setShowExecutionPath}
+            value={executionPath}
+            onChange={setExecutionPath}
+          />
+          {showExecutionPath ? (
+            <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
+          ) : null}
         </div>
 
         {bulkMethod === "onebyone" ? (
@@ -141,6 +205,7 @@ export default function PracticalBulkForm({
             onAddRow={addBulkRow}
             onRemoveRow={removeBulkRow}
             onUpdateRow={updateBulkRow}
+            highlightEmptyAims={submitAttempted && bulkPracticalsList.length === 0}
           />
         ) : null}
 
@@ -193,7 +258,11 @@ export default function PracticalBulkForm({
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <button
             type="button"
-            disabled={bulkGenerating || !bulkSubject.trim()}
+            // Only disabled while generation is genuinely in progress — not
+            // while the form is invalid, so clicking with an empty subject
+            // still reveals the field highlight and message instead of
+            // silently doing nothing.
+            disabled={bulkGenerating}
             onClick={handleGenerateAll}
             className={`btn-ld-primary w-full sm:w-auto${bulkGenerating ? " animate-btn-pulse" : ""}`}
           >
@@ -228,8 +297,20 @@ export default function PracticalBulkForm({
       </section>
 
       {bulkResults && bulkResults.length > 0 ? (
-        <section className="card-ld hover:!translate-y-0">
-          <h2 className="text-lg font-semibold text-ld-text">
+        <section className="card-ld hover:!translate-y-0 animate-labdraft-fade-up">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-ld-text">
+            {failedItems.length === 0 ? (
+              <svg width="20" height="20" viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0 text-ld-accent">
+                <circle cx="8" cy="8" r="7" fill="rgb(var(--ld-accent) / 0.14)" />
+                <path
+                  d="M4.5 8.2L6.8 10.5L11.5 5.5"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : null}
             {failedItems.length > 0 ? "Partial lab manual ready" : "Your lab manual is ready"}
           </h2>
           <p className="mt-1 text-sm text-ld-text2">
@@ -239,13 +320,14 @@ export default function PracticalBulkForm({
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadCombinedLabManualButton
               subject={bulkSubject}
-              language={bulkLanguage}
+              language={effectiveBulkLanguage}
               items={bulkResults}
+              executionPath={activeExecutionPath}
             />
             <DownloadDocxButton
               variant="combined"
               subject={bulkSubject}
-              language={bulkLanguage}
+              language={effectiveBulkLanguage}
               items={bulkResults}
             />
           </div>

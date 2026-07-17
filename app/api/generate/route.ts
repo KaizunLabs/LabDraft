@@ -1,10 +1,13 @@
-import type { PracticalLanguage, PracticalResult, PracticalSection } from "@/lib/ai-types";
+import type { PracticalResult, PracticalSection } from "@/lib/ai-types";
 import { getLanguagePromptHint, SECTION_TO_FIELD } from "@/lib/ai-types";
 import { wrapUserInput } from "@/lib/utils";
+import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { generateParsed } from "@/lib/ai/client";
+import { createDeadline } from "@/lib/deadline";
+import { startTimer } from "@/lib/timing";
 import {
+  acquireSpendAndConcurrency,
   aiFailureResponse,
-  checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
@@ -13,7 +16,6 @@ import {
   readJsonBody,
   releaseConcurrent,
   safeErrorResponse,
-  tryAcquireConcurrent,
   validateGenerateInput,
   apiJson
 } from "@/lib/api-security";
@@ -25,6 +27,11 @@ const FIELD_SCHEMA_HINT: Record<keyof PracticalResult, string> = {
   aim: 'string',
   theory: 'string (200-300 words)',
   algorithm: 'string (step-by-step; use numbered steps like "1. ...\\n2. ...")',
+  // Deliberately does NOT tell the model to "use real \n line breaks": doing
+  // so made it emit literal newlines inside the JSON string, which is invalid
+  // JSON — measured at a 100% parse-failure rate vs 0% with this wording.
+  // Collapsed single-line output is repaired deterministically instead, by
+  // normalizeCodeBlock below.
   code: 'string (properly formatted code only; no markdown fences)',
   expectedOutput: 'string',
   conclusion: 'string'
@@ -35,48 +42,79 @@ function buildResponseSchema(fields: (keyof PracticalResult)[]): string {
   return `{\n${lines}\n}`;
 }
 
+/** Normalization only improves presentation, so it must never be able to
+ *  reject an otherwise-valid response: generateParsed treats a throw from the
+ *  parser as malformed output and burns a retry, so a bug in here would show
+ *  up as a spurious 502 rather than as slightly-worse formatting. */
+function safeNormalizeCode(value: string, language: string): string {
+  try {
+    return normalizeCodeBlock(value, language);
+  } catch (err) {
+    console.error("[LabDraft API] code normalization failed; using raw output:", err);
+    return value;
+  }
+}
+
 /** Builds a parser that only requires the fields for the requested sections;
- *  any extra keys the model returns are dropped. */
-function makeParser(fields: (keyof PracticalResult)[]) {
+ *  any extra keys the model returns are dropped. The `code` field is
+ *  normalized here — the single boundary every consumer (screen, PDF, DOCX)
+ *  reads through — so none of them has to cope with malformed source. */
+function makeParser(fields: (keyof PracticalResult)[], language: string) {
   return function parsePracticalResult(content: string): PracticalResult | null {
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
     const result: PracticalResult = {};
     for (const field of fields) {
       if (typeof parsed[field] !== "string") return null;
-      (result[field] as string) = parsed[field] as string;
+      const value = parsed[field] as string;
+      (result[field] as string) = field === "code" ? safeNormalizeCode(value, language) : value;
     }
     return result;
   };
 }
 
 export async function POST(req: Request) {
+  const timer = startTimer();
+  // Anchored before any preflight work, so the AI phase's budget check
+  // below actually reflects the time preflight spent, not a fresh 55s.
+  const deadline = createDeadline();
   const ip = getClientIp(req);
 
-  const rate = await checkRateLimit(ip);
-  if (!rate.ok) return jsonError(rate.error, rate.status);
+  const [rate, bodyResult] = await Promise.all([checkRateLimit(ip), readJsonBody(req)]);
+  timer.mark("preflight_io");
+  if (!rate.ok) {
+    timer.done("generate:denied");
+    return jsonError(rate.error, rate.status);
+  }
+  if (!bodyResult.ok) {
+    timer.done("generate:denied");
+    return jsonError(bodyResult.error, bodyResult.status);
+  }
 
-  const bodyResult = await readJsonBody(req);
-  if (!bodyResult.ok) return jsonError(bodyResult.error, bodyResult.status);
-
-  if (await isDuplicateRequest(ip, bodyResult.text)) {
+  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  timer.mark("duplicate_check");
+  if (duplicate) {
+    timer.done("generate:denied");
     return jsonError("Too many requests. Please wait and try again.", 429);
   }
 
   const validated = validateGenerateInput(bodyResult.data);
-  if (!validated.ok) return jsonError(validated.error, validated.status);
-
-  const budget = await checkDailyBudget();
-  if (!budget.ok) {
-    return jsonError("Service is at capacity for today. Please try again tomorrow.", 503);
+  timer.mark("validation");
+  if (!validated.ok) {
+    timer.done("generate:denied");
+    return jsonError(validated.error, validated.status);
   }
 
-  const concurrent = await tryAcquireConcurrent(ip);
-  if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
+  const spend = await acquireSpendAndConcurrency(ip);
+  timer.mark("preflight_spend");
+  if (!spend.ok) {
+    timer.done("generate:denied");
+    return jsonError(spend.error, spend.status);
+  }
 
   try {
     const { subject, practicalNumber, aim, language, sections } = validated.data;
-    const languageHint = getLanguagePromptHint(language as PracticalLanguage);
+    const languageHint = getLanguagePromptHint(language);
 
     const has = (s: PracticalSection) => sections.includes(s);
     const fields = sections.map((s) => SECTION_TO_FIELD[s]);
@@ -155,16 +193,21 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 
     const aiResult = await generateParsed(
       prompt,
-      { temperature: 0.7, maxTokens: 4096 },
-      makeParser(fields)
+      { temperature: 0.2, maxTokens: 4096 },
+      makeParser(fields, language),
+      deadline,
+      timer.mark
     );
 
     if (!aiResult.ok) {
+      timer.done("generate:ai_failed");
       return aiFailureResponse(aiResult.timedOut);
     }
 
+    timer.done("generate:ok");
     return apiJson(aiResult.data, 200);
   } catch (err) {
+    timer.done("generate:error");
     return safeErrorResponse(err);
   } finally {
     await releaseConcurrent(ip);

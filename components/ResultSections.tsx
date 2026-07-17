@@ -5,6 +5,9 @@ import type { PracticalResult } from "@/lib/ai-types";
 
 type Props = {
   result: PracticalResult;
+  /** Optional cosmetic execution path, shown immediately above Expected
+   *  Output. Undefined (the toggle-off state) renders nothing here. */
+  executionPath?: string;
 };
 
 function Section({
@@ -27,7 +30,7 @@ function Section({
   );
 }
 
-export default function ResultSections({ result }: Props) {
+export default function ResultSections({ result, executionPath }: Props) {
   const [copied, setCopied] = useState(false);
 
   async function copyCode() {
@@ -86,6 +89,11 @@ export default function ResultSections({ result }: Props) {
 
       {result.expectedOutput ? (
         <Section title="Expected Output">
+          {executionPath ? (
+            <p className="mb-2 whitespace-pre-wrap break-words rounded-lg border border-ld-border bg-ld-elevated px-3 py-2 font-mono text-[12px] text-ld-text2">
+              {executionPath}
+            </p>
+          ) : null}
           <p className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ld-text2">
             {result.expectedOutput}
           </p>

@@ -13,7 +13,7 @@ import {
   TabStopType,
   TextRun
 } from "docx";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult } from "@/lib/ai-types";
 import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
 
 const MONO_FONT = "Courier New";
@@ -132,7 +132,7 @@ function monoParagraphs(text: string, shaded: boolean): Paragraph[] {
 function practicalChildren(
   subject: string,
   practicalNumber: number,
-  language: PracticalLanguage,
+  language: string,
   result: PracticalResult
 ): Paragraph[] {
   const aimText = (result.aim ?? "").trim();
@@ -189,7 +189,7 @@ function practicalChildren(
   return children;
 }
 
-function coverChildren(subject: string, language: PracticalLanguage, count: number): Paragraph[] {
+function coverChildren(subject: string, language: string, count: number): Paragraph[] {
   return [
     new Paragraph({ spacing: { before: 2400 }, children: [] }),
     new Paragraph({
@@ -220,7 +220,7 @@ export function buildSinglePracticalDocx(
   subject: string,
   practicalNumber: number,
   result: PracticalResult,
-  language: PracticalLanguage = "Python",
+  language: string = "Python",
   branding?: Branding
 ): Document {
   return new Document({
@@ -235,7 +235,7 @@ export function buildSinglePracticalDocx(
 
 export function buildCombinedLabManualDocx(
   subject: string,
-  language: PracticalLanguage,
+  language: string,
   items: { practicalNumber: number; result: PracticalResult }[],
   branding?: Branding
 ): Document {

@@ -77,7 +77,10 @@ export type PracticalResult = {
   conclusion?: string;
 };
 
-export function getLanguagePromptHint(language: PracticalLanguage): string {
+/** Accepts any resolved language string, not just the built-in union — a
+ *  custom language (see lib/language.ts) falls through to the default case,
+ *  so new languages never require a change here. */
+export function getLanguagePromptHint(language: string): string {
   switch (language) {
     case "Python":
       return "Use Python syntax and idiomatic structure.";
@@ -94,6 +97,6 @@ export function getLanguagePromptHint(language: PracticalLanguage): string {
     case "Other":
       return "Infer a suitable generic approach and provide clear pseudocode or the closest language style.";
     default:
-      return "Generate suitable code for the requested language.";
+      return `Use ${language} syntax and idiomatic structure, and keep any code compilable/runnable in that language.`;
   }
 }

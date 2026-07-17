@@ -23,9 +23,20 @@ describe("validateGenerateInput", () => {
     }
   });
 
-  it("rejects languages outside the supported set", () => {
-    expect(validateGenerateInput({ ...valid, language: "Brainfuck" }).ok).toBe(false);
-    expect(validateGenerateInput({ ...valid, language: "python" }).ok).toBe(false);
+  it("accepts any resolved custom language name (client resolves 'Other' before sending)", () => {
+    const result = validateGenerateInput({ ...valid, language: "Rust" });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.language).toBe("Rust");
+    expect(validateGenerateInput({ ...valid, language: "Brainfuck" }).ok).toBe(true);
+    expect(validateGenerateInput({ ...valid, language: "python" }).ok).toBe(true);
+  });
+
+  it("rejects empty, overlong, or unsafe language names", () => {
+    expect(validateGenerateInput({ ...valid, language: "" }).ok).toBe(false);
+    expect(validateGenerateInput({ ...valid, language: "   " }).ok).toBe(false);
+    expect(validateGenerateInput({ ...valid, language: "a".repeat(51) }).ok).toBe(false);
+    expect(validateGenerateInput({ ...valid, language: "Rust<script>" }).ok).toBe(false);
+    expect(validateGenerateInput({ ...valid, language: "a".repeat(50) }).ok).toBe(true);
   });
 
   it("rejects out-of-range practical numbers", () => {

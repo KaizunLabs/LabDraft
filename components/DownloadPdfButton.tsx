@@ -2,15 +2,18 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import { buildSinglePracticalPdf } from "@/lib/labManualPdf";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult } from "@/lib/ai-types";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
   subject: string;
   practicalNumber: number;
   result: PracticalResult;
-  language?: PracticalLanguage;
+  /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
+  language?: string;
+  /** Optional cosmetic execution path drawn above the Output block. Absent
+   *  (toggle-off) means nothing is drawn — see labManualPdf.ts. */
+  executionPath?: string;
   className?: string;
 };
 
@@ -32,6 +35,7 @@ export default function DownloadPdfButton({
   practicalNumber,
   result,
   language = "Python",
+  executionPath,
   className = ""
 }: Props) {
   const [busy, setBusy] = useState(false);
@@ -54,7 +58,10 @@ export default function DownloadPdfButton({
     setError(null);
     try {
       await yieldToEventLoop();
-      const doc = buildSinglePracticalPdf(subject, practicalNumber, result, language, branding);
+      // Dynamically imported so jsPDF (only needed once the user actually
+      // downloads) doesn't bloat the initial page bundle.
+      const { buildSinglePracticalPdf } = await import("@/lib/labManualPdf");
+      const doc = buildSinglePracticalPdf(subject, practicalNumber, result, language, branding, executionPath);
       doc.save(filename);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");

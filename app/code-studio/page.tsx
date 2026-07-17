@@ -7,6 +7,7 @@ import MainNavbar from "@/components/MainNavbar";
 import PageBackground from "@/components/PageBackground";
 import VsCodeChrome from "@/components/VsCodeChrome";
 import { IconInput } from "@/components/PracticalIcons";
+import { readApiResponse } from "@/lib/api-client";
 
 type StudioMode = "simulate" | "generate";
 type StudioLanguage = "Python" | "C" | "C++" | "Java" | "Terminal/Bash" | "Linux Commands";
@@ -70,10 +71,13 @@ export default function CodeStudioPage() {
           programInputs: simulateProgramInputs
         })
       });
-      const data = (await res.json()) as { output?: string; engine?: "sandbox" | "ai"; error?: string };
-      if (!res.ok) throw new Error(data.error ?? "Failed to simulate output.");
-      setSimulateOutput(data.output ?? "");
-      setSimulateEngine(data.engine ?? "ai");
+      const result = await readApiResponse<{ output?: string; engine?: "sandbox" | "ai" }>(
+        res,
+        "Failed to simulate output."
+      );
+      if (!result.ok) throw new Error(result.error);
+      setSimulateOutput(result.data.output ?? "");
+      setSimulateEngine(result.data.engine ?? "ai");
       setSimulateOutputReady(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to simulate output.");
@@ -101,11 +105,11 @@ export default function CodeStudioPage() {
           prompt: generatePrompt
         })
       });
-      const data = (await res.json()) as Partial<GenerateResult> & { error?: string };
-      if (!res.ok) throw new Error(data.error ?? "Failed to generate code.");
+      const result = await readApiResponse<Partial<GenerateResult>>(res, "Failed to generate code.");
+      if (!result.ok) throw new Error(result.error);
       setGenerateResult({
-        code: data.code ?? "",
-        output: data.output ?? ""
+        code: result.data.code ?? "",
+        output: result.data.output ?? ""
       });
       setGenerateOutputReady(true);
     } catch (e) {

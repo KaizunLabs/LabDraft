@@ -22,11 +22,11 @@ const stats: StatDef[] = [
     format: () => "3"
   },
   {
-    key: "languages",
-    label: "Languages Supported",
+    key: "technologies",
+    label: "Technologies Supported",
     kind: "number",
-    getValue: () => 6,
-    format: () => "6"
+    getValue: () => 20,
+    format: (n) => `${n}+`
   },
   {
     key: "instant",

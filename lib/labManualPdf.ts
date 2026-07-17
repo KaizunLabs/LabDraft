@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult } from "@/lib/ai-types";
 import type { Branding } from "@/lib/branding";
 
 /** A4 pt @ 72 dpi */
@@ -96,7 +96,7 @@ function appendNumberedAlgorithmLines(raw: string): string[] {
   return lines.map((l, i) => `${i + 1}. ${l}`);
 }
 
-function runCommandForPractical(n: number, language: PracticalLanguage): string {
+function runCommandForPractical(n: number, language: string): string {
   const base = `practical${n}`;
   switch (language) {
     case "Python":
@@ -116,7 +116,7 @@ function runCommandForPractical(n: number, language: PracticalLanguage): string 
   }
 }
 
-function buildTerminalSession(practicalNumber: number, language: PracticalLanguage, output: string): string {
+function buildTerminalSession(practicalNumber: number, language: string, output: string): string {
   const cmd = runCommandForPractical(practicalNumber, language);
   const ps = "PS C:\\Users\\Student\\Desktop";
   const body = output.trim() || "(no console output)";
@@ -125,7 +125,9 @@ function buildTerminalSession(practicalNumber: number, language: PracticalLangua
   return `${ps}> ${cmd}\n${body}\n${ps}> _`;
 }
 
-type LayoutCtx = {
+/** Exported for direct unit testing of the pagination decision logic below —
+ *  not part of the module's public rendering API. */
+export type LayoutCtx = {
   doc: jsPDF;
   box: ContentBox;
   pageH: number;
@@ -175,6 +177,32 @@ function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
   return y + 14;
 }
 
+/** Vertical space a drawSectionLabel call consumes — matches its own "y + 14". */
+const SECTION_HEADING_H = 14;
+
+/**
+ * Keeps a section's heading together with its content. This PDF has no CSS or
+ * HTML layer — jsPDF draws text and shapes directly onto a page canvas, so
+ * `break-inside: avoid` / `page-break-inside: avoid` cannot be applied
+ * literally. This is the equivalent decision made by hand: if the section
+ * (heading + content) doesn't fit in what's left on the current page, but
+ * fits entirely within one full fresh page, break to a new page first so the
+ * whole thing lands together — instead of stranding the heading (or a couple
+ * of lines) alone at the bottom of the current page. When a section is
+ * genuinely taller than one full page, forcing a break can't help either way,
+ * so it's left where it is and the section's own internal pagination (already
+ * required for arbitrarily long code/output) takes over — the same way a
+ * browser's break-inside: avoid degrades to a normal break once content can't
+ * fit on any single page.
+ */
+export function ensureSectionFits(ctx: LayoutCtx, y: number, sectionHeight: number): number {
+  const pageHeight = ctx.box.innerBottom - ctx.box.innerTop;
+  const remaining = ctx.box.innerBottom - y;
+  if (sectionHeight <= remaining) return y;
+  if (sectionHeight <= pageHeight) return addPageWithBorder(ctx);
+  return y;
+}
+
 /** Width of one Courier glyph in doc units (pt). getStringUnitWidth returns
  *  em units (width / font size), so scale by font size / scaleFactor — an
  *  extra /1000 here once made the threshold ~86k chars and disabled wrapping
@@ -183,24 +211,113 @@ function monoCharWidth(doc: jsPDF, monoSize: number): number {
   return (doc.getStringUnitWidth("M") * monoSize) / doc.internal.scaleFactor;
 }
 
+/** Characters a wrapped source line may break after, so a continuation starts
+ *  at a token boundary instead of mid-identifier. */
+const CODE_BREAK_AFTER = new Set([" ", ",", ";", "(", "[", "{", ".", "+", "&", "|"]);
+
+/**
+ * Continuation prefix for a wrapped line, chosen from the line's own comment
+ * marker (if any). A wrapped `//`/`#`/`--` line-comment repeats its marker on
+ * each continuation, so it still visually reads as a comment rather than a
+ * naked, unmarked fragment that looks like broken code. A `/*` or `*` block-
+ * comment line instead gets a plain hanging indent that aligns its text under
+ * the marker, without repeating it — repeating `*` would look like a new
+ * Javadoc bullet rather than a continuation of the same one. Regular code
+ * keeps the existing generic 2-space hang. This only changes how a line is
+ * WRAPPED for display — the underlying `code` string is never modified.
+ */
+/** Exported for direct unit testing — not part of the module's public API. */
+export function continuationPrefixFor(leading: string, row: string): string {
+  const trimmed = row.slice(leading.length);
+  if (trimmed.startsWith("//")) return `${leading}// `;
+  if (trimmed.startsWith("#")) return `${leading}# `;
+  if (trimmed.startsWith("--")) return `${leading}-- `;
+  if (trimmed.startsWith("/*")) return `${leading}   `; // aligns under "/* "
+  if (trimmed.startsWith("*")) return `${leading}  `; // aligns under "* "
+  return `${leading}  `;
+}
+
+/**
+ * Wraps one source line that is too wide for the block. Continuations are
+ * indented to the original line's indentation plus a hanging indent (comment-
+ * marker-aware — see continuationPrefixFor), so a wrapped fragment stays
+ * visually distinct from a real new statement and the code's block structure
+ * survives. Falls back to a hard cut only for an unbreakable run (e.g. a very
+ * long string literal).
+ */
+/** Exported for direct unit testing — not part of the module's public API. */
+export function wrapCodeRow(row: string, maxChars: number): string[] {
+  if (row.length <= maxChars) return [row];
+  const leading = (/^[ \t]*/.exec(row) ?? [""])[0];
+  const cont = continuationPrefixFor(leading, row);
+  const out: string[] = [];
+  let rest = row;
+  let prefix = "";
+
+  while (prefix.length + rest.length > maxChars) {
+    const avail = maxChars - prefix.length;
+    if (avail < 8) break;
+    const window = rest.slice(0, avail);
+    let cut = -1;
+    // Prefer the latest break point in the back half of the window, so lines
+    // stay full without splitting a token.
+    for (let i = window.length - 1; i >= Math.floor(avail / 2); i--) {
+      if (CODE_BREAK_AFTER.has(window[i])) {
+        cut = i + 1;
+        break;
+      }
+    }
+    if (cut <= 0) cut = avail;
+    out.push((prefix + rest.slice(0, cut)).trimEnd());
+    rest = rest.slice(cut).replace(/^[ \t]+/, "");
+    prefix = cont;
+    if (!rest) return out;
+  }
+  out.push(prefix + rest);
+  return out;
+}
+
 function wrapCodeLines(doc: jsPDF, code: string, maxW: number, monoSize: number): string[] {
   doc.setFont(FONT_MONO, "normal");
   doc.setFontSize(monoSize);
   const out: string[] = [];
   const maxChars = Math.max(1, Math.floor(maxW / monoCharWidth(doc, monoSize)));
-  const rows = code.split(/\r?\n/);
-  for (const row of rows) {
+  // Blank lines are preserved as empty rows; indentation rides along inside
+  // each row untouched, since Courier is monospaced and jsPDF emits leading
+  // spaces verbatim.
+  for (const row of code.split(/\r?\n/)) {
     if (row.trim() === "") {
       out.push("");
-    } else if (row.length <= maxChars) {
-      out.push(row);
     } else {
-      for (let i = 0; i < row.length; i += maxChars) {
-        out.push(row.slice(i, i + maxChars));
-      }
+      out.push(...wrapCodeRow(row, maxChars));
     }
   }
   return out.length > 0 ? out : ["—"];
+}
+
+/** Pure measurement mirror of the Algorithm section's draw loop (drawSectionLabel
+ *  + one drawWrappedSerif call per numbered step, same font/size/line-height as
+ *  the loop in drawPracticalBody) — used only to decide, before drawing
+ *  anything, whether the whole section fits in the remaining page space. */
+export function measureAlgorithmHeight(doc: jsPDF, algorithm: string, maxW: number): number {
+  const algoLines = appendNumberedAlgorithmLines(algorithm);
+  doc.setFont(FONT_SERIF, "normal");
+  doc.setFontSize(11);
+  let lines = 0;
+  for (const line of algoLines) {
+    lines += (doc.splitTextToSize(line, maxW) as string[]).length;
+  }
+  return SECTION_HEADING_H + lines * 14 + 8; // 14 = body line height, 8 = trailing spacer — must match the draw loop below
+}
+
+/** Pure measurement mirror of drawCodeBlock's single-page box height. pad/
+ *  monoSize/lineH here must stay in sync with drawCodeBlock's own constants. */
+export function measureCodeBlockHeight(doc: jsPDF, code: string, maxW: number): number {
+  const pad = 10;
+  const monoSize = 9;
+  const lineH = 11;
+  const lines = wrapCodeLines(doc, code, maxW - pad * 2, monoSize);
+  return SECTION_HEADING_H + pad * 2 + lines.length * lineH;
 }
 
 function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
@@ -214,7 +331,10 @@ function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
 
   let idx = 0;
   while (idx < allLines.length) {
-    if (y + pad + lineH > ctx.box.innerBottom) {
+    // The box is pad*2 + lineH tall at minimum, so the check must reserve
+    // both pads — testing only one let a one-line block overrun the page
+    // border by the height of the second pad.
+    if (y + pad * 2 + lineH > ctx.box.innerBottom) {
       y = addPageWithBorder(ctx);
     }
     const room = ctx.box.innerBottom - y - pad * 2;
@@ -261,6 +381,71 @@ function wrapTerminalVisualLines(doc: jsPDF, session: string, maxW: number, mono
     }
   }
   return out.length > 0 ? out : [""];
+}
+
+/** Pure measurement mirror of drawTerminalBlock's single-page box height.
+ *  padX/padY/barH/monoSize/lineH here must stay in sync with drawTerminalBlock's
+ *  own constants. */
+export function measureTerminalBlockHeight(doc: jsPDF, session: string, maxW: number): number {
+  const padX = 10;
+  const padY = 10;
+  const barH = 18;
+  const monoSize = 8.5;
+  const lineH = 10.5;
+  const lines = wrapTerminalVisualLines(doc, session, maxW - padX * 2, monoSize);
+  return SECTION_HEADING_H + barH + padY * 2 + Math.max(lineH, lines.length * lineH);
+}
+
+const EXEC_PATH_FONT_SIZE = 9;
+const EXEC_PATH_LINE_H = 12;
+const EXEC_PATH_PAD_X = 10;
+const EXEC_PATH_PAD_Y = 7;
+/** Space reserved after the chip, before the terminal block that follows it. */
+const EXEC_PATH_GAP_AFTER = 8;
+
+/** Pure measurement mirror of drawExecutionPathLine's box height (+ its
+ *  trailing gap), so the whole Output section — heading, execution-path
+ *  chip, and terminal block together — can be kept-together as one unit. */
+export function measureExecutionPathHeight(doc: jsPDF, path: string, maxW: number): number {
+  doc.setFont(FONT_MONO, "normal");
+  doc.setFontSize(EXEC_PATH_FONT_SIZE);
+  const lines = doc.splitTextToSize(path, maxW - EXEC_PATH_PAD_X * 2) as string[];
+  return EXEC_PATH_PAD_Y * 2 + Math.max(1, lines.length) * EXEC_PATH_LINE_H + EXEC_PATH_GAP_AFTER;
+}
+
+/**
+ * "Show Execution Path" — a small light chip (same visual language as the
+ * Code block: light grey fill, thin border, rounded corners) in monospace,
+ * drawn immediately above the terminal Output block. Purely a display
+ * element: it never reads or modifies `result.code`, and is only drawn when
+ * the caller supplies a non-empty path.
+ */
+function drawExecutionPathLine(ctx: LayoutCtx, path: string, y: number): number {
+  const doc = ctx.doc;
+  const maxW = ctx.box.innerWidth - EXEC_PATH_PAD_X * 2;
+  doc.setFont(FONT_MONO, "normal");
+  doc.setFontSize(EXEC_PATH_FONT_SIZE);
+  const lines = doc.splitTextToSize(path, maxW) as string[];
+  const boxH = EXEC_PATH_PAD_Y * 2 + Math.max(1, lines.length) * EXEC_PATH_LINE_H;
+
+  // Same light-chip palette as drawCodeBlock, so it reads as part of the same
+  // established visual language rather than a new, unrelated style.
+  doc.setFillColor(248, 249, 250);
+  doc.setDrawColor(218, 220, 224);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, 4, 4, "FD");
+
+  // Muted grey rather than body black or terminal green/white — reads as
+  // metadata/context, distinct from both prose and real program output.
+  doc.setTextColor(90, 98, 105);
+  doc.setFont(FONT_MONO, "normal");
+  doc.setFontSize(EXEC_PATH_FONT_SIZE);
+  let ty = y + EXEC_PATH_PAD_Y + EXEC_PATH_FONT_SIZE * 0.72;
+  for (const ln of lines) {
+    doc.text(ln, ctx.box.innerLeft + EXEC_PATH_PAD_X, ty);
+    ty += EXEC_PATH_LINE_H;
+  }
+  return y + boxH + EXEC_PATH_GAP_AFTER;
 }
 
 function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
@@ -339,9 +524,10 @@ function drawPracticalBody(
   ctx: LayoutCtx,
   practicalNumber: number,
   practicalLabel: string,
-  language: PracticalLanguage,
+  language: string,
   result: PracticalResult,
-  subject?: string
+  subject?: string,
+  executionPath?: string
 ): void {
   let y = ctx.box.innerTop + 8;
 
@@ -372,6 +558,10 @@ function drawPracticalBody(
   }
 
   if (result.algorithm?.trim()) {
+    // Keep the heading with its steps: a fresh page is used up front if the
+    // whole section fits on one, instead of starting the heading here and
+    // immediately overflowing into a stranded one-line orphan.
+    y = ensureSectionFits(ctx, y, measureAlgorithmHeight(ctx.doc, result.algorithm, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, "Algorithm", y);
     const algoLines = appendNumberedAlgorithmLines(result.algorithm);
     for (const line of algoLines) {
@@ -381,13 +571,26 @@ function drawPracticalBody(
   }
 
   if (result.code?.trim()) {
+    y = ensureSectionFits(ctx, y, measureCodeBlockHeight(ctx.doc, result.code, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, "Code", y);
     y = drawCodeBlock(ctx, result.code, y);
   }
 
   if (result.expectedOutput?.trim()) {
-    y = drawSectionLabel(ctx, "Output:", y);
     const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);
+    const execPath = executionPath?.trim();
+    // The heading, the optional execution-path chip, and the terminal block
+    // are kept together as one unit — an orphaned path line with its output
+    // pushed to the next page would be exactly the awkward split this exists
+    // to prevent.
+    const sectionHeight =
+      (execPath ? measureExecutionPathHeight(ctx.doc, execPath, ctx.box.innerWidth) : 0) +
+      measureTerminalBlockHeight(ctx.doc, terminalText, ctx.box.innerWidth);
+    y = ensureSectionFits(ctx, y, sectionHeight);
+    y = drawSectionLabel(ctx, "Output:", y);
+    if (execPath) {
+      y = drawExecutionPathLine(ctx, execPath, y);
+    }
     y = drawTerminalBlock(ctx, terminalText, y);
   }
 
@@ -440,7 +643,32 @@ function drawLogoAllPages(doc: jsPDF, branding?: Branding, skipPage?: number | n
 }
 
 /** Footer on every page: page number centred, roll no. bottom-left (if set). */
-function drawFooterAllPages(doc: jsPDF, branding?: Branding) {
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
+/** "Made on: 17 July 2026, 12:45 PM" — the user's local date/time, formatted
+ *  at the moment the PDF is actually built (this whole pipeline runs
+ *  client-side, so `new Date()` here is already local, no timezone handling
+ *  needed). Injectable `date` only so tests can assert an exact string. */
+export function formatMadeOnTimestamp(date: Date = new Date()): string {
+  const day = date.getDate();
+  const month = MONTH_NAMES[date.getMonth()];
+  const year = date.getFullYear();
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const ampm = date.getHours() >= 12 ? "PM" : "AM";
+  const hour12 = date.getHours() % 12 || 12;
+  return `Made on: ${day} ${month} ${year}, ${hour12}:${minutes} ${ampm}`;
+}
+
+/** `madeOn`, when given, is drawn once — bottom-right of the LAST page only.
+ *  Deliberately not repeated on every page: unlike the page number and roll
+ *  no. (which are meaningfully per-page), a build timestamp is one fact
+ *  about the whole document, and printing it on every page of a 20-practical
+ *  manual would be exactly the kind of clutter "subtle... does not distract"
+ *  is asking to avoid. */
+function drawFooterAllPages(doc: jsPDF, branding?: Branding, madeOn?: string) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
   const h = doc.internal.pageSize.getHeight();
@@ -458,10 +686,17 @@ function drawFooterAllPages(doc: jsPDF, branding?: Branding) {
       doc.setFontSize(9);
       doc.text(`Roll/Enrollment no. - ${rollNo}`, OUTER, h - 14);
     }
+
+    if (madeOn && p === n) {
+      doc.setFontSize(8);
+      doc.setTextColor(140, 140, 145); // muted grey — reads as metadata, not content
+      doc.text(madeOn, w - OUTER, h - 14, { align: "right" });
+      doc.setTextColor(0, 0, 0);
+    }
   }
 }
 
-function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
+export function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
   const box = getContentBox(pageW, pageH);
   drawPageBorder(doc, box);
   return { doc, box, pageW, pageH };
@@ -472,7 +707,7 @@ function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
 function drawCoverPage(
   ctx: LayoutCtx,
   subject: string,
-  language: PracticalLanguage,
+  language: string,
   count: number
 ): number {
   const centerX = ctx.pageW / 2;
@@ -743,8 +978,9 @@ export function buildSinglePracticalPdf(
   subject: string,
   practicalNumber: number,
   result: PracticalResult,
-  language: PracticalLanguage = "Python",
-  branding?: Branding
+  language: string = "Python",
+  branding?: Branding,
+  executionPath?: string
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -767,7 +1003,7 @@ export function buildSinglePracticalPdf(
 
   const ctx = startPage(doc, pageW, pageH);
   const bodyStartPage = doc.getNumberOfPages();
-  drawPracticalBody(ctx, practicalNumber, `Practical - ${practicalNumber}`, language, result, subject);
+  drawPracticalBody(ctx, practicalNumber, `Practical - ${practicalNumber}`, language, result, subject, executionPath);
 
   if (indexPage !== null) {
     doc.setPage(indexPage);
@@ -775,15 +1011,16 @@ export function buildSinglePracticalPdf(
   }
 
   drawLogoAllPages(doc, branding, certPage);
-  drawFooterAllPages(doc, branding);
+  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
   return doc;
 }
 
 export function buildCombinedLabManualPdf(
   subject: string,
-  language: PracticalLanguage,
+  language: string,
   items: { practicalNumber: number; result: PracticalResult }[],
-  branding?: Branding
+  branding?: Branding,
+  executionPath?: string
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -821,7 +1058,8 @@ export function buildCombinedLabManualPdf(
       `Practical - ${item.practicalNumber}`,
       language,
       item.result,
-      subject
+      subject,
+      executionPath
     );
     tocEntries.push({
       practicalNumber: item.practicalNumber,
@@ -840,6 +1078,6 @@ export function buildCombinedLabManualPdf(
   }
 
   drawLogoAllPages(doc, branding, certPage);
-  drawFooterAllPages(doc, branding);
+  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
   return doc;
 }

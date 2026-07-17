@@ -1,15 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import { OPTIONAL_SECTIONS, type PracticalLanguage, type PracticalResult, type PracticalSection } from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
+import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
+import { validateSingleForm, type FieldErrors } from "@/lib/validation";
+import { resolveLanguage } from "@/lib/language";
 
 export function useSinglePracticalForm() {
   const [subject, setSubject] = useState("");
   const [practicalNumber, setPracticalNumber] = useState<number>(1);
   const [aim, setAim] = useState("");
   const [language, setLanguage] = useState<PracticalLanguage>("Python");
+  // Free-text field, only meaningful (and only validated) while language === "Other".
+  const [customLanguage, setCustomLanguage] = useState("");
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
   // Restore last-used section selection after mount (avoids SSR mismatch).
@@ -22,49 +27,83 @@ export function useSinglePracticalForm() {
     saveSectionPrefs(next);
   }
 
+  // Off by default; purely a display element (never sent to the AI or stored
+  // in `result`) and never persisted — it only affects the current generation.
+  const [showExecutionPath, setShowExecutionPath] = useState(false);
+  const [executionPath, setExecutionPath] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PracticalResult | null>(null);
 
-  const canGenerate = useMemo(() => {
-    return (
-      subject.trim().length > 0 &&
-      Number.isFinite(practicalNumber) &&
-      practicalNumber > 0 &&
-      aim.trim().length > 0 &&
-      language.length > 0
-    );
-  }, [subject, practicalNumber, aim, language]);
+  // Revealed once the user has tried to submit an invalid form — not on
+  // every keystroke, which would flag an empty required field the instant
+  // it's focused, before the user has had a chance to fill it in.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const fieldErrors: FieldErrors = useMemo(
+    () => validateSingleForm({ subject, aim, language, practicalNumber, customLanguage }),
+    [subject, aim, language, practicalNumber, customLanguage]
+  );
+  const canGenerate = Object.keys(fieldErrors).length === 0;
+
+  // The single language string every downstream consumer (API request, PDF,
+  // DOCX) actually uses — "Other" is resolved away right here, so nothing
+  // past this point needs to know the select even has that option.
+  const effectiveLanguage = useMemo(
+    () => resolveLanguage(language, customLanguage),
+    [language, customLanguage]
+  );
+
+  // Synchronous re-entrancy guard: `loading` (state) can't close the window
+  // between a click and React's next commit, so a fast double-click or a
+  // script firing clicks faster than a frame could both read the same stale
+  // `loading=false` and both proceed. A ref mutates immediately, closing
+  // that window regardless of render timing — same pattern used by
+  // DownloadPdfButton and the bulk hook's handleGenerateAll.
+  const inFlightRef = useRef(false);
 
   async function handleGenerate() {
-    if (!canGenerate) return;
+    if (inFlightRef.current) return;
+    if (!canGenerate) {
+      // Not a generation failure — `error` stays reserved for actual
+      // request failures (network/timeout/API). The form renders its own
+      // "fix the highlighted fields" notice straight from fieldErrors.
+      setSubmitAttempted(true);
+      return;
+    }
+    inFlightRef.current = true;
     setLoading(true);
     setError(null);
     setResult(null);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
 
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          subject,
+          subject: subject.trim(),
           practicalNumber,
-          aim,
-          language,
+          aim: aim.trim(),
+          language: effectiveLanguage,
           sections: toRequestSections(sections)
-        })
+        }),
+        signal: controller.signal
       });
 
-      const data = (await res.json()) as { error?: string } & Partial<PracticalResult>;
-      if (!res.ok) {
-        throw new Error(data.error ?? "Generation failed. Please try again.");
-      }
+      const result = await readApiResponse<PracticalResult>(res, "Generation failed. Please try again.");
+      if (!result.ok) throw new Error(result.error);
 
-      setResult(data as PracticalResult);
+      setResult(result.data);
       incrementPracticals(1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Generation failed. Please try again.");
+      setError(friendlyFetchErrorMessage(e, "Generation failed. Please try again."));
     } finally {
+      clearTimeout(timeoutId);
+      inFlightRef.current = false;
       setLoading(false);
     }
   }
@@ -72,6 +111,7 @@ export function useSinglePracticalForm() {
   function resetOutput() {
     setError(null);
     setResult(null);
+    setSubmitAttempted(false);
   }
 
   return {
@@ -83,12 +123,21 @@ export function useSinglePracticalForm() {
     setAim,
     language,
     setLanguage,
+    customLanguage,
+    setCustomLanguage,
+    effectiveLanguage,
     sections,
     setSections,
+    showExecutionPath,
+    setShowExecutionPath,
+    executionPath,
+    setExecutionPath,
     loading,
     error,
     result,
     canGenerate,
+    fieldErrors,
+    submitAttempted,
     handleGenerate,
     resetOutput
   };

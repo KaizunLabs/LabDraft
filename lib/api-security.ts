@@ -1,5 +1,7 @@
-import { PRACTICAL_LANGUAGES, normalizeSections, type PracticalSection } from "./ai-types";
+import { normalizeSections, type PracticalSection } from "./ai-types";
+import { isValidLanguageName } from "./language";
 import {
+  checkDailyBudget,
   kvCheckRateLimit,
   kvIsDuplicate,
   kvReleaseConcurrent,
@@ -7,7 +9,7 @@ import {
   sha1Hex
 } from "./rate-limit-store";
 
-export { checkDailyBudget } from "./rate-limit-store";
+export { checkDailyBudget };
 
 const MAX_BODY_BYTES = 200 * 1024;
 const MINUTE_WINDOW_MS = 60_000;
@@ -172,6 +174,29 @@ export async function releaseConcurrent(ip: string): Promise<void> {
   }
 }
 
+/**
+ * Runs the daily-spend guard and the per-IP concurrency cap together — one
+ * round trip each, concurrently, instead of back-to-back — since neither
+ * depends on the other's result to execute. Preserves the original
+ * sequential behaviour exactly: when the daily budget is exhausted, any
+ * concurrency slot speculatively acquired in parallel is released right
+ * away instead of being held for a request that will never reach the AI
+ * call, and the budget error still takes precedence when both would fail.
+ */
+export async function acquireSpendAndConcurrency(ip: string): Promise<{ ok: true } | SecurityDeny> {
+  const [budget, concurrent] = await Promise.all([checkDailyBudget(), tryAcquireConcurrent(ip)]);
+  if (!budget.ok) {
+    if (concurrent.ok) await releaseConcurrent(ip);
+    return {
+      ok: false,
+      status: 503,
+      error: "Service is at capacity for today. Please try again tomorrow."
+    };
+  }
+  if (!concurrent.ok) return concurrent;
+  return { ok: true };
+}
+
 function hashPayload(text: string): string {
   return sha1Hex(text);
 }
@@ -294,8 +319,13 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
   if (typeof raw.language !== "string") {
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
+  // Accepts any resolved language name (built-in or custom — see
+  // lib/language.ts), not just the built-in enum: the client always resolves
+  // "Other" + its free-text field to the actual language name before this
+  // request is sent, so by the time it arrives here there's nothing left to
+  // special-case.
   const language = raw.language.trim();
-  if (!(PRACTICAL_LANGUAGES as readonly string[]).includes(language)) {
+  if (!isValidLanguageName(language)) {
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
 

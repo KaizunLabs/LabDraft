@@ -4,8 +4,8 @@ import {
   SUPPORTED_UPLOAD_EXTENSIONS
 } from "@/lib/file-extractor";
 import {
+  acquireSpendAndConcurrency,
   aiFailureResponse,
-  checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
@@ -13,11 +13,12 @@ import {
   jsonError,
   releaseConcurrent,
   safeErrorResponse,
-  tryAcquireConcurrent,
   apiJson,
   MAX_BULK_PRACTICALS
 } from "@/lib/api-security";
 import { generateParsed } from "@/lib/ai/client";
+import { createDeadline } from "@/lib/deadline";
+import { startTimer } from "@/lib/timing";
 import { sha1Hex } from "@/lib/rate-limit-store";
 import { wrapUserInput } from "@/lib/utils";
 
@@ -39,22 +40,28 @@ function parsePracticalsPayload(content: string): ParsedPracticalsPayload | null
 }
 
 export async function POST(req: Request) {
+  const timer = startTimer();
+  const deadline = createDeadline();
   const ip = getClientIp(req);
 
   const rate = await checkRateLimit(ip);
-  if (!rate.ok) return jsonError(rate.error, rate.status);
-
-  const budget = await checkDailyBudget();
-  if (!budget.ok) {
-    return jsonError("Service is at capacity for today. Please try again tomorrow.", 503);
+  timer.mark("rate_limit");
+  if (!rate.ok) {
+    timer.done("parse-file:denied");
+    return jsonError(rate.error, rate.status);
   }
 
-  const concurrent = await tryAcquireConcurrent(ip);
-  if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
+  const spend = await acquireSpendAndConcurrency(ip);
+  timer.mark("preflight_spend");
+  if (!spend.ok) {
+    timer.done("parse-file:denied");
+    return jsonError(spend.error, spend.status);
+  }
 
   try {
     const contentLength = Number.parseInt(req.headers.get("content-length") ?? "", 10);
     if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD_BYTES + 4096) {
+      timer.done("parse-file:too_large");
       return jsonError("File is too large (max 10 MB).", 413);
     }
 
@@ -62,37 +69,46 @@ export async function POST(req: Request) {
     const file = formData.get("file") as File | null;
 
     if (!file) {
+      timer.done("parse-file:no_file");
       return jsonError("No file uploaded.", 400);
     }
 
     if (file.size > MAX_UPLOAD_BYTES) {
+      timer.done("parse-file:too_large");
       return jsonError("File is too large (max 10 MB).", 413);
     }
 
     const filename = file.name || "upload.txt";
     const ext = "." + (filename.split(".").pop()?.toLowerCase() ?? "");
     if (!(SUPPORTED_UPLOAD_EXTENSIONS as readonly string[]).includes(ext)) {
+      timer.done("parse-file:unsupported_type");
       return jsonError("Unsupported file type.", 415);
     }
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+    timer.mark("file_read");
 
     // Same double-submit suppression as the JSON routes — the "body" here is
     // the uploaded file, so hash its bytes (plus name for cheap distinction).
     if (await isDuplicateRequest(ip, `${filename}:${sha1Hex(buffer)}`)) {
+      timer.done("parse-file:denied");
       return jsonError("Too many requests. Please wait and try again.", 429);
     }
+    timer.mark("duplicate_check");
 
     // Extract text from the uploaded file
     let text = "";
     try {
       text = await extractTextFromFile(buffer, filename);
     } catch (err) {
+      timer.done("parse-file:extraction_failed");
       return jsonError(err instanceof Error ? err.message : "Failed to extract text from file.", 422);
     }
+    timer.mark("file_extraction");
 
     if (!text.trim()) {
+      timer.done("parse-file:empty_text");
       return jsonError("No text content could be extracted from this file.", 422);
     }
 
@@ -134,11 +150,14 @@ Rules:
 
     const aiResult = await generateParsed(
       prompt,
-      { temperature: 0.3, maxTokens: 4096 },
-      parsePracticalsPayload
+      { temperature: 0.2, maxTokens: 4096 },
+      parsePracticalsPayload,
+      deadline,
+      timer.mark
     );
 
     if (!aiResult.ok) {
+      timer.done("parse-file:ai_failed");
       return aiFailureResponse(aiResult.timedOut);
     }
 
@@ -153,10 +172,12 @@ Rules:
     );
 
     if (practicals.length === 0) {
+      timer.done("parse-file:empty");
       return jsonError("No practical aims could be detected in this file.", 422);
     }
 
     if (practicals.length > MAX_BULK_PRACTICALS) {
+      timer.done("parse-file:too_many");
       return jsonError(`Too many practicals detected (Max allowed is ${MAX_BULK_PRACTICALS}).`, 400);
     }
 
@@ -168,8 +189,10 @@ Rules:
       reason = `Document was very large; only the first part was read. ${reason}`.trim();
     }
 
+    timer.done("parse-file:ok");
     return apiJson({ practicals, confidence: truncated ? "low" : confidence, reason }, 200);
   } catch (err) {
+    timer.done("parse-file:error");
     return safeErrorResponse(err);
   } finally {
     await releaseConcurrent(ip);

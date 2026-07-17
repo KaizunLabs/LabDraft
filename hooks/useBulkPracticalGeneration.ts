@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import { OPTIONAL_SECTIONS, type PracticalLanguage, type PracticalResult, type PracticalSection } from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
+import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
+import { validateBulkForm, type FieldErrors } from "@/lib/validation";
+import { withTimeout } from "@/lib/utils";
+import { deriveLanguageSelection, resolveLanguage } from "@/lib/language";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -27,7 +31,11 @@ const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
 
 type Draft = {
   subject: string;
-  language: PracticalLanguage;
+  // Always the resolved language name (never the raw "Other" select value)
+  // so a restored draft doesn't depend on the free-text field's contents —
+  // deriveLanguageSelection below rebuilds the select + custom-text state
+  // from this string.
+  language: string;
   results: BulkResultItem[];
   savedAt: number;
 };
@@ -82,7 +90,29 @@ function clearDraft() {
 export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   const [bulkSubject, setBulkSubject] = useState("");
   const [bulkLanguage, setBulkLanguage] = useState<PracticalLanguage>("Python");
+  // Free-text field, only meaningful (and only validated) while bulkLanguage === "Other".
+  const [bulkCustomLanguage, setBulkCustomLanguage] = useState("");
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
+
+  // Revealed once the user has tried to submit — same reasoning as the
+  // single form: not on every keystroke, only once a submit was attempted.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const fieldErrors: FieldErrors = useMemo(
+    () =>
+      validateBulkForm({
+        subject: bulkSubject,
+        language: bulkLanguage,
+        customLanguage: bulkCustomLanguage
+      }),
+    [bulkSubject, bulkLanguage, bulkCustomLanguage]
+  );
+
+  // The single language string every downstream consumer (API requests,
+  // combined PDF/DOCX, saved draft) actually uses — see resolveLanguage.
+  const effectiveBulkLanguage = useMemo(
+    () => resolveLanguage(bulkLanguage, bulkCustomLanguage),
+    [bulkLanguage, bulkCustomLanguage]
+  );
 
   useEffect(() => {
     setSectionsState(loadSectionPrefs());
@@ -92,6 +122,13 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setSectionsState(next);
     saveSectionPrefs(next);
   }, []);
+
+  // Off by default; applies to every practical in this batch (same "applies
+  // to every practical" scope as the language/subject fields), purely a
+  // display element, and never persisted — it only affects the current batch.
+  const [showExecutionPath, setShowExecutionPath] = useState(false);
+  const [executionPath, setExecutionPath] = useState("");
+
   const [bulkRows, setBulkRows] = useState<BulkRow[]>([
     { id: newId(), practicalNumber: 1, aim: "" }
   ]);
@@ -110,13 +147,26 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   const [restoredDraft, setRestoredDraft] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  /** Monotonic id of the current run. runGeneration bumps it when it starts;
+   *  discardActiveRun bumps it when the user abandons the flow. A run whose
+   *  captured id no longer matches is an orphan and must stop writing any
+   *  state or draft data — including results from requests that were already
+   *  in flight when the run was discarded. */
+  const runIdRef = useRef(0);
+  /** Synchronous re-entrancy guard for handleGenerateAll/retryFailed.
+   *  `bulkGenerating` state alone can't close the window between a click and
+   *  React's next commit (same reason DownloadPdfButton uses an inFlightRef). */
+  const inFlightRef = useRef(false);
 
   // Restore a previous run (e.g. after an accidental refresh) so finished work isn't lost.
   useEffect(() => {
     const draft = loadDraft();
     if (!draft) return;
     setBulkSubject((prev) => prev || draft.subject);
-    setBulkLanguage(draft.language);
+    const { language: restoredLanguage, customLanguage: restoredCustomLanguage } =
+      deriveLanguageSelection(draft.language);
+    setBulkLanguage(restoredLanguage);
+    setBulkCustomLanguage(restoredCustomLanguage);
     setBulkResults(draft.results);
     setRestoredDraft(true);
   }, []);
@@ -147,23 +197,25 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
           body: JSON.stringify({
             subject: bulkSubject.trim(),
             practicalNumber: p.number,
-            aim: p.aim,
-            language: bulkLanguage,
+            aim: p.aim.trim(),
+            language: effectiveBulkLanguage,
             sections: toRequestSections(sections)
           }),
-          signal
+          // Combined with a per-attempt timeout: aborts on either the run's
+          // own cancel/discard signal or a hung response, whichever is first.
+          signal: withTimeout(signal, CLIENT_FETCH_TIMEOUT_MS)
         });
         if (res.status === 429 && attempt < RATE_LIMIT_BACKOFFS_MS.length) {
           await sleep(RATE_LIMIT_BACKOFFS_MS[attempt], signal);
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
           continue;
         }
-        const data = (await res.json()) as { error?: string } & Partial<PracticalResult>;
-        if (!res.ok) throw new Error(data.error ?? `Failed practical ${p.number}`);
-        return { practicalNumber: p.number, result: data as PracticalResult };
+        const result = await readApiResponse<PracticalResult>(res);
+        if (!result.ok) throw new Error(result.error);
+        return { practicalNumber: p.number, result: result.data };
       }
     },
-    [bulkSubject, bulkLanguage, sections]
+    [bulkSubject, effectiveBulkLanguage, sections]
   );
 
   const commitResults = useCallback(
@@ -173,18 +225,26 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       if (sorted.length > 0) {
         saveDraft({
           subject: bulkSubject,
-          language: bulkLanguage,
+          language: effectiveBulkLanguage,
           results: sorted,
           savedAt: Date.now()
         });
       }
     },
-    [bulkSubject, bulkLanguage]
+    [bulkSubject, effectiveBulkLanguage]
   );
 
-  /** Generates every item in `list`, merging into `existing`. Keeps partial results on failure. */
+  /** Generates every item in `list`, merging into `existing`. Each success is
+   *  committed (state + draft) immediately, so a later failure, cancel, or
+   *  refresh can never cost already-finished practicals. */
   const runGeneration = useCallback(
     async (list: BulkItem[], existing: BulkResultItem[]) => {
+      const runId = ++runIdRef.current;
+      // True once the user has abandoned this run (method switch / start
+      // over). Distinct from plain Cancel: a cancelled run still reports its
+      // partial outcome below; a stale run must go silent entirely, because
+      // the state it would write belongs to a context that no longer exists.
+      const isStale = () => runIdRef.current !== runId;
       const controller = new AbortController();
       abortRef.current = controller;
       setBulkGenerating(true);
@@ -196,6 +256,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       let cancelled = false;
 
       for (let i = 0; i < list.length; i++) {
+        if (isStale()) return;
         if (controller.signal.aborted) {
           cancelled = true;
           failed.push(
@@ -209,10 +270,20 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         setBulkProgress({ current: i + 1, total: list.length, phase: "generating" });
         try {
           const item = await fetchOnePractical(list[i], controller.signal);
+          if (isStale()) return;
           results.push(item);
+          // Persist right away — this practical must survive anything that
+          // happens to the rest of the batch.
+          commitResults(results);
           incrementPracticals(1);
         } catch (e) {
-          if (e instanceof DOMException && e.name === "AbortError") {
+          if (isStale()) return;
+          // An AbortError can come from two different signals combined
+          // inside fetchOnePractical: this run's own cancel/discard signal,
+          // or the per-request timeout layered on top of it. Only the
+          // former is a whole-run cancellation — a timeout is a per-item
+          // failure like any other, and the run continues to the next one.
+          if (e instanceof DOMException && e.name === "AbortError" && controller.signal.aborted) {
             cancelled = true;
             failed.push(
               ...list.slice(i).map((item) => ({
@@ -222,8 +293,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
             );
             break;
           }
-          const errorMsg = e instanceof Error ? e.message : "Unknown error";
-          failed.push({ ...list[i], error: errorMsg });
+          failed.push({ ...list[i], error: friendlyFetchErrorMessage(e, "Unknown error") });
         }
         if (i < list.length - 1 && !controller.signal.aborted) {
           setBulkProgress({ current: i + 2, total: list.length, phase: "pausing" });
@@ -231,7 +301,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         }
       }
 
-      commitResults(results);
+      if (isStale()) return;
       setFailedItems(failed);
       if (cancelled) {
         setBulkError(
@@ -258,91 +328,135 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   );
 
   async function handleGenerateAll() {
-    setBulkError(null);
-    setBulkResults(null);
-    setFailedItems([]);
-    clearDraft();
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    try {
+      setBulkError(null);
 
-    if (!bulkSubject.trim()) {
-      setBulkError("Subject name is required.");
-      return;
-    }
-
-    let list: BulkItem[] = [];
-
-    if (bulkMethod === "onebyone" || bulkMethod === "upload") {
-      list = bulkPracticalsList;
-    } else if (bulkMethod === "paste") {
-      if (!pasteText.trim()) {
-        setBulkError("Paste your practical aims first.");
+      // Validate (and, for paste, parse) BEFORE touching existing results or
+      // the saved draft. Restored work must survive every path that doesn't
+      // actually start a generation run.
+      const formErrors = validateBulkForm({
+        subject: bulkSubject,
+        language: bulkLanguage,
+        customLanguage: bulkCustomLanguage
+      });
+      if (Object.keys(formErrors).length > 0) {
+        setSubmitAttempted(true);
+        setBulkError(formErrors.subject ?? formErrors.language ?? formErrors.customLanguage);
         return;
       }
-      try {
-        setBulkGenerating(true);
-        setBulkProgress({ current: 1, total: 1, phase: "generating" });
 
-        const res = await fetch("/api/parse-practicals", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: pasteText })
-        });
-        const data = (await res.json()) as {
-          practicals?: { number: number; aim: string }[];
-          confidence?: "high" | "low";
-          reason?: string;
-          error?: string;
-        };
-        if (!res.ok) throw new Error(data.error ?? "Could not parse pasted text.");
+      let list: BulkItem[] = [];
 
-        const parsedList = (data.practicals ?? []).map((p) => ({
-          number: p.number,
-          aim: p.aim.trim()
-        }));
-        if (parsedList.length === 0) throw new Error("No practicals found in pasted text.");
+      if (bulkMethod === "onebyone" || bulkMethod === "upload") {
+        list = bulkPracticalsList;
+      } else if (bulkMethod === "paste") {
+        if (!pasteText.trim()) {
+          setBulkError("Paste your practical aims first.");
+          return;
+        }
+        try {
+          setBulkGenerating(true);
+          setBulkProgress({ current: 1, total: 1, phase: "generating" });
 
-        if (data.confidence === "low") {
-          setBulkRows(
-            parsedList.map((p) => ({
-              id: newId(),
-              practicalNumber: p.number,
-              aim: p.aim
-            }))
-          );
-          setBulkError(`⚠️ Low parsing confidence: "${data.reason || "unstructured text"}". We loaded the parsed aims below. Please review and edit them before generating.`);
+          const res = await fetch("/api/parse-practicals", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: pasteText }),
+            signal: AbortSignal.timeout(CLIENT_FETCH_TIMEOUT_MS)
+          });
+          const result = await readApiResponse<{
+            practicals?: { number: number; aim: string }[];
+            confidence?: "high" | "low";
+            reason?: string;
+          }>(res, "Could not parse pasted text.");
+          if (!result.ok) throw new Error(result.error);
+          const data = result.data;
+
+          const parsedList = (data.practicals ?? []).map((p) => ({
+            number: p.number,
+            aim: p.aim.trim()
+          }));
+          if (parsedList.length === 0) throw new Error("No practicals found in pasted text.");
+
+          if (data.confidence === "low") {
+            setBulkRows(
+              parsedList.map((p) => ({
+                id: newId(),
+                practicalNumber: p.number,
+                aim: p.aim
+              }))
+            );
+            setBulkError(`⚠️ Low parsing confidence: "${data.reason || "unstructured text"}". We loaded the parsed aims below. Please review and edit them before generating.`);
+            setBulkGenerating(false);
+            setBulkProgress(null);
+            return;
+          }
+
+          list = parsedList;
+        } catch (e) {
+          setBulkError(friendlyFetchErrorMessage(e, "Parse failed."));
           setBulkGenerating(false);
           setBulkProgress(null);
           return;
         }
+      }
 
-        list = parsedList;
-      } catch (e) {
-        setBulkError(e instanceof Error ? e.message : "Parse failed.");
+      if (list.length === 0) {
         setBulkGenerating(false);
         setBulkProgress(null);
+        setBulkError("Add at least one practical with an aim.");
         return;
       }
-    }
 
-    if (list.length === 0) {
-      setBulkGenerating(false);
-      setBulkProgress(null);
-      setBulkError("Add at least one practical with an aim.");
-      return;
-    }
+      list.sort((a, b) => a.number - b.number);
 
-    list.sort((a, b) => a.number - b.number);
-    await runGeneration(list, []);
+      // Every input is valid and a run is definitely starting — only now is
+      // it safe to discard the previous batch and its saved draft. The first
+      // successful practical re-creates the draft.
+      setBulkResults(null);
+      setFailedItems([]);
+      clearDraft();
+
+      await runGeneration(list, []);
+    } finally {
+      inFlightRef.current = false;
+    }
   }
 
   async function retryFailed() {
-    if (failedItems.length === 0 || bulkGenerating) return;
-    const list = [...failedItems].sort((a, b) => a.number - b.number);
-    setFailedItems([]);
-    await runGeneration(list, bulkResults ?? []);
+    if (inFlightRef.current || failedItems.length === 0 || bulkGenerating) return;
+    inFlightRef.current = true;
+    try {
+      const list = [...failedItems].sort((a, b) => a.number - b.number);
+      setFailedItems([]);
+      // Merging into the existing results: retried successes are committed
+      // incrementally alongside them, and retried failures leave them intact.
+      await runGeneration(list, bulkResults ?? []);
+    } finally {
+      inFlightRef.current = false;
+    }
   }
 
+  /** User pressed Cancel: stop the run but let it report its partial outcome
+   *  ("Cancelled. N finished…") — the user is still looking at this context. */
   function cancelBulk() {
     abortRef.current?.abort();
+  }
+
+  /** User abandoned the flow (method switch / start over / editing parsed
+   *  aims): silence any in-flight run completely. Bumping the run id makes the
+   *  orphan stale — it stops before its next state or draft write — and the
+   *  abort stops its current request/pause so no further AI calls are issued.
+   *  The generating UI state is reset here because the silenced run no longer
+   *  will. */
+  function discardActiveRun() {
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBulkGenerating(false);
+    setBulkProgress(null);
   }
 
   function addBulkRow() {
@@ -388,26 +502,30 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
 
       const res = await fetch("/api/parse-file", {
         method: "POST",
-        body: formData
+        body: formData,
+        signal: AbortSignal.timeout(CLIENT_FETCH_TIMEOUT_MS)
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error ?? "Failed to parse file.");
-      }
+      const result = await readApiResponse<{
+        practicals?: { number: number; aim: string }[];
+        confidence?: "high" | "low";
+        reason?: string;
+      }>(res, "Failed to parse file.");
+      if (!result.ok) throw new Error(result.error);
+      const data = result.data;
 
-      const parsedList = (data.practicals ?? []).map((p: any) => ({
+      const parsedList = (data.practicals ?? []).map((p) => ({
         number: p.number,
         aim: p.aim.trim()
       }));
 
       setFilePreview(parsedList);
-      setFileConfidence(data.confidence);
-      setFileReason(data.reason);
+      setFileConfidence(data.confidence ?? null);
+      setFileReason(data.reason ?? null);
 
       if (data.confidence === "low") {
         setBulkRows(
-          parsedList.map((p: any) => ({
+          parsedList.map((p) => ({
             id: newId(),
             practicalNumber: p.number,
             aim: p.aim
@@ -416,13 +534,16 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         setBulkError(`⚠️ Low parsing confidence in "${file.name}": "${data.reason || "unstructured format"}". We loaded the aims below. Please review and edit them.`);
       }
     } catch (e) {
-      setBulkError(e instanceof Error ? e.message : "File parsing failed.");
+      setBulkError(friendlyFetchErrorMessage(e, "File parsing failed."));
     } finally {
       setFileParsing(false);
     }
   }
 
   function resetMethodSwitch() {
+    // Silence the run BEFORE clearing: a still-live orphan could otherwise
+    // re-save the draft this function is about to clear.
+    discardActiveRun();
     setBulkResults(null);
     setBulkError(null);
     setFilePreview(null);
@@ -434,9 +555,13 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   }
 
   function resetAll() {
-    cancelBulk();
+    discardActiveRun();
     setBulkSubject("");
     setBulkLanguage("Python");
+    setBulkCustomLanguage("");
+    setShowExecutionPath(false);
+    setExecutionPath("");
+    setSubmitAttempted(false);
     setBulkRows([{ id: newId(), practicalNumber: 1, aim: "" }]);
     setPasteText("");
     setFilePreview(null);
@@ -452,6 +577,10 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
 
   function editParsedAimsInOneByOne() {
     if (!filePreview) return;
+    // Also an "abandon the current flow" action — if a run is generating from
+    // this upload's aims, editing them makes that run meaningless. No-op when
+    // nothing is running.
+    discardActiveRun();
     setBulkRows(
       filePreview.map((p) => ({
         id: newId(),
@@ -466,8 +595,17 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkSubject,
     bulkLanguage,
     setBulkLanguage,
+    bulkCustomLanguage,
+    setBulkCustomLanguage,
+    effectiveBulkLanguage,
     sections,
     setSections,
+    showExecutionPath,
+    setShowExecutionPath,
+    executionPath,
+    setExecutionPath,
+    fieldErrors,
+    submitAttempted,
     bulkRows,
     pasteText,
     setPasteText,

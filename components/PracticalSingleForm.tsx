@@ -4,12 +4,16 @@ import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
 import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
+import ExecutionPathField from "@/components/ExecutionPathField";
+import GenerationErrorPanel from "@/components/GenerationErrorPanel";
+import GenerationProgressPanel from "@/components/GenerationProgressPanel";
 import GlassSelect from "@/components/GlassSelect";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import ResultSections from "@/components/ResultSections";
 import SectionPicker from "@/components/SectionPicker";
+import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
 import type { PracticalLanguage } from "@/lib/ai-types";
+import { isCustomLanguageSelected } from "@/lib/language";
 
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
 const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
@@ -30,14 +34,32 @@ export default function PracticalSingleForm({
     setAim,
     language,
     setLanguage,
+    customLanguage,
+    setCustomLanguage,
+    effectiveLanguage,
     sections,
     setSections,
+    showExecutionPath,
+    setShowExecutionPath,
+    executionPath,
+    setExecutionPath,
     loading,
     error,
     result,
     canGenerate,
+    fieldErrors,
+    submitAttempted,
     handleGenerate
   } = form;
+
+  // Resolved to undefined whenever the toggle is off or the field is blank,
+  // so downstream consumers (ResultSections, the PDF builder) only ever need
+  // to check "is this present" — never re-check the toggle themselves.
+  const activeExecutionPath = showExecutionPath && executionPath.trim() ? executionPath.trim() : undefined;
+
+  const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
+  const { stageIndex, showStages } = useGenerationStages(phase);
+  const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
     <div className="relative z-[1] mx-auto mt-6 max-w-4xl space-y-6 animate-labdraft-fade-up">
@@ -83,11 +105,18 @@ export default function PracticalSingleForm({
             <input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="input-ld"
+              className={`input-ld${showFieldError("subject") ? " input-ld-invalid" : ""}`}
               type="text"
               maxLength={100}
               placeholder="e.g., Data Structures"
+              aria-invalid={showFieldError("subject")}
+              aria-describedby={showFieldError("subject") ? "single-subject-error" : undefined}
             />
+            {showFieldError("subject") ? (
+              <p id="single-subject-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.subject}
+              </p>
+            ) : null}
           </label>
 
           <label className="block">
@@ -95,11 +124,18 @@ export default function PracticalSingleForm({
             <input
               value={practicalNumber}
               onChange={(e) => setPracticalNumber(Number(e.target.value))}
-              className="input-ld"
+              className={`input-ld${showFieldError("practicalNumber") ? " input-ld-invalid" : ""}`}
               type="number"
               min={1}
               step={1}
+              aria-invalid={showFieldError("practicalNumber")}
+              aria-describedby={showFieldError("practicalNumber") ? "single-practicalnumber-error" : undefined}
             />
+            {showFieldError("practicalNumber") ? (
+              <p id="single-practicalnumber-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.practicalNumber}
+              </p>
+            ) : null}
           </label>
 
           <label className="block">
@@ -110,10 +146,17 @@ export default function PracticalSingleForm({
             <textarea
               value={aim}
               onChange={(e) => setAim(e.target.value)}
-              className="input-ld min-h-[110px] resize-y"
+              className={`input-ld min-h-[110px] resize-y${showFieldError("aim") ? " input-ld-invalid" : ""}`}
               maxLength={500}
               placeholder="Describe what you want to achieve in this practical..."
+              aria-invalid={showFieldError("aim")}
+              aria-describedby={showFieldError("aim") ? "single-aim-error" : undefined}
             />
+            {showFieldError("aim") ? (
+              <p id="single-aim-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.aim}
+              </p>
+            ) : null}
           </label>
 
           <div className="block">
@@ -125,17 +168,56 @@ export default function PracticalSingleForm({
               onChange={(v) => setLanguage(v as PracticalLanguage)}
               options={languageSelectOptions}
             />
+            {showFieldError("language") ? (
+              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
+            ) : null}
           </div>
 
+          {isCustomLanguageSelected(language) ? (
+            <label className="block">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-sm font-medium text-ld-text2">Programming Language</span>
+                <CharCounter value={customLanguage} max={50} />
+              </div>
+              <input
+                value={customLanguage}
+                onChange={(e) => setCustomLanguage(e.target.value)}
+                className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
+                type="text"
+                maxLength={50}
+                placeholder="e.g., Rust, Kotlin, Go..."
+                aria-invalid={showFieldError("customLanguage")}
+                aria-describedby={showFieldError("customLanguage") ? "single-customlanguage-error" : undefined}
+              />
+              {showFieldError("customLanguage") ? (
+                <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                  {fieldErrors.customLanguage}
+                </p>
+              ) : null}
+            </label>
+          ) : null}
+
           <SectionPicker idPrefix="single" selected={sections} onChange={setSections} />
+
+          <ExecutionPathField
+            idPrefix="single-exec-path"
+            enabled={showExecutionPath}
+            onToggle={setShowExecutionPath}
+            value={executionPath}
+            onChange={setExecutionPath}
+          />
 
           <button
             type="button"
             onClick={handleGenerate}
-            disabled={!canGenerate || loading}
-            className={`btn-ld-coral mt-2 w-full rounded-full${loading ? " animate-btn-pulse" : ""}`}
+            // Only disabled while a request is genuinely in flight — NOT
+            // while the form is invalid. A hard-disabled button when invalid
+            // gives no feedback at all about why; clicking it while invalid
+            // is exactly what reveals the field highlights and message below.
+            disabled={loading || showStages}
+            className={`btn-ld-coral mt-2 w-full rounded-full${loading || showStages ? " animate-btn-pulse" : ""}`}
           >
-            {loading ? (
+            {loading || showStages ? (
               <span className="inline-flex items-center gap-3">
                 <span className="spinner-thin spinner-on-dark" />
                 Generating...
@@ -146,12 +228,11 @@ export default function PracticalSingleForm({
           </button>
         </div>
 
-        {error && (
-          <div className="panel-ld mt-5 p-4 text-sm text-ld-text">
-            <div className="font-semibold">Something went wrong</div>
-            <div className="mt-1 text-ld-text2">{error}</div>
-          </div>
-        )}
+        {submitAttempted && !canGenerate ? (
+          <p className="mt-3 text-sm text-ld-accent" role="alert">
+            Please fix the highlighted fields before generating.
+          </p>
+        ) : null}
       </section>
 
       <section className="card-ld card-ld-static hover:!translate-y-0">
@@ -159,21 +240,24 @@ export default function PracticalSingleForm({
         <p className="mt-1 text-sm text-ld-text2">Generated results will appear here.</p>
 
         <div className="mt-6">
-          {loading && !result ? (
-            <div className="flex items-center justify-center py-10">
-              <LoadingSpinner label="Generating your lab manual..." />
-            </div>
+          {showStages ? (
+            <GenerationProgressPanel stageIndex={stageIndex} phase={phase === "success" ? "success" : "loading"} />
           ) : null}
 
-          {result ? (
+          {phase === "error" && error ? (
+            <GenerationErrorPanel message={error} onRetry={handleGenerate} />
+          ) : null}
+
+          {result && !showStages ? (
             <div className="grid gap-4">
-              <ResultSections result={result} />
+              <ResultSections result={result} executionPath={activeExecutionPath} />
 
               <DownloadPdfButton
                 subject={subject}
                 practicalNumber={practicalNumber}
                 result={result}
-                language={language}
+                language={effectiveLanguage}
+                executionPath={activeExecutionPath}
                 className="!w-full"
               />
               <DownloadDocxButton
@@ -181,13 +265,13 @@ export default function PracticalSingleForm({
                 subject={subject}
                 practicalNumber={practicalNumber}
                 result={result}
-                language={language}
+                language={effectiveLanguage}
                 className="!w-full"
               />
             </div>
           ) : null}
 
-          {!loading && !result ? (
+          {phase === "idle" ? (
             <div className="panel-ld mt-8 p-5">
               <div className="text-sm font-semibold text-ld-accent">Tip</div>
               <div className="mt-2 text-sm text-ld-text2">

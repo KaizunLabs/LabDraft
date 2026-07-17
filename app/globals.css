@@ -282,6 +282,15 @@
     border-color: rgb(var(--ld-accent));
     box-shadow: 0 0 0 3px rgb(var(--ld-accent) / 0.14);
   }
+  /* Two-class selector outranks .input-ld alone (0,2,0 > 0,1,0) without
+     needing !important — an !important override was observed to leave the
+     border-color stuck at its "invalid" value after the class was removed,
+     because the transition's before/after values were computed inconsistently
+     across the !important boundary. A plain higher-specificity rule doesn't
+     have that failure mode. */
+  .input-ld.input-ld-invalid {
+    border-color: rgb(var(--ld-accent));
+  }
 
   .select-ld {
     @apply input-ld appearance-none;
@@ -603,6 +612,74 @@
     transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  /* ── Technologies marquee ──────────────────────────────────────────
+     Two rows of duplicated pill lists, each translated by exactly -50%
+     over a linear loop — since the content is doubled, the loop point is
+     invisible. transform-only animation keeps this on the compositor
+     (no layout/paint per frame), and the edge mask fades the pills into
+     the page instead of hard-cropping them. */
+  .tech-marquee-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 6%,
+      black 94%,
+      transparent
+    );
+    mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+  }
+  .tech-marquee-track {
+    display: flex;
+    width: max-content;
+    gap: 0.75rem;
+    padding-block: 0.25rem;
+    animation: tech-marquee-left 34s linear infinite;
+    will-change: transform;
+  }
+  .tech-marquee-track-reverse {
+    animation-name: tech-marquee-right;
+    animation-duration: 38s;
+  }
+  /* Pausing on hover targets the row under the pointer only, not the whole
+     page — the other row keeps scrolling. */
+  .tech-marquee-viewport:hover .tech-marquee-track {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tech-marquee-track {
+      animation: none;
+      transform: none;
+    }
+  }
+
+  .tech-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 1.1rem;
+    border-radius: 9999px;
+    background: rgb(var(--ld-surface));
+    border: 1px solid rgb(var(--ld-border));
+    color: rgb(var(--ld-text2));
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      border-color 200ms ease,
+      color 200ms ease,
+      transform 200ms ease,
+      box-shadow 200ms ease;
+  }
+  .tech-pill:hover {
+    border-color: rgb(var(--ld-accent));
+    color: rgb(var(--ld-text));
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgb(var(--ld-shadow) / 0.08);
+  }
+
   .label-pulse-dot {
     display: inline-flex;
     align-items: center;
@@ -720,6 +797,25 @@
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes tech-marquee-left {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      /* Exactly one of the two duplicated copies — the loop point lands
+         mid-identical-content, so it's imperceptible. */
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes tech-marquee-right {
+    from {
+      transform: translateX(-50%);
+    }
+    to {
+      transform: translateX(0);
     }
   }
 

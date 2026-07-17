@@ -7,7 +7,7 @@ import {
   buildSinglePracticalDocx,
   downloadDocx
 } from "@/lib/labManualDocx";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult } from "@/lib/ai-types";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -15,14 +15,16 @@ type SingleProps = {
   subject: string;
   practicalNumber: number;
   result: PracticalResult;
-  language?: PracticalLanguage;
+  /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
+  language?: string;
   className?: string;
 };
 
 type CombinedProps = {
   variant: "combined";
   subject: string;
-  language: PracticalLanguage;
+  /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
+  language: string;
   items: { practicalNumber: number; result: PracticalResult }[];
   className?: string;
 };

@@ -8,6 +8,7 @@ import { HomeScrollProvider, useHomeScroll } from "@/components/HomeScrollContex
 import PageBackground from "@/components/PageBackground";
 import MainNavbar from "@/components/MainNavbar";
 import StatsSection from "@/components/StatsSection";
+import TechMarquee from "@/components/TechMarquee";
 
 function HomePageInner() {
   const { runNavTransition } = useHomeScroll();
@@ -57,6 +58,7 @@ function HomePageInner() {
       </section>
 
       <StatsSection />
+      <TechMarquee />
 
       <RevealOnScroll>
         <section className="section-glass-ld relative overflow-hidden">

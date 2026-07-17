@@ -2,14 +2,17 @@
 
 import { useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import { buildCombinedLabManualPdf } from "@/lib/labManualPdf";
-import type { PracticalLanguage, PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult } from "@/lib/ai-types";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
   subject: string;
-  language: PracticalLanguage;
+  /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
+  language: string;
   items: { practicalNumber: number; result: PracticalResult }[];
+  /** Optional cosmetic execution path drawn above every practical's Output
+   *  block. Absent (toggle-off) means nothing is drawn — see labManualPdf.ts. */
+  executionPath?: string;
 };
 
 /** Lets one event-loop tick pass before the synchronous jsPDF build blocks
@@ -23,7 +26,12 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export default function DownloadCombinedLabManualButton({ subject, language, items }: Props) {
+export default function DownloadCombinedLabManualButton({
+  subject,
+  language,
+  items,
+  executionPath
+}: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { branding } = useBranding();
@@ -40,7 +48,10 @@ export default function DownloadCombinedLabManualButton({ subject, language, ite
     setError(null);
     try {
       await yieldToEventLoop();
-      const doc = buildCombinedLabManualPdf(subject, language, items, branding);
+      // Dynamically imported so jsPDF (only needed once the user actually
+      // downloads) doesn't bloat the initial page bundle.
+      const { buildCombinedLabManualPdf } = await import("@/lib/labManualPdf");
+      const doc = buildCombinedLabManualPdf(subject, language, items, branding, executionPath);
       doc.save(filename);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");

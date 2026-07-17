@@ -1,7 +1,9 @@
 import { generateCompletion, generateParsed } from "@/lib/ai/client";
+import { createDeadline } from "@/lib/deadline";
+import { startTimer } from "@/lib/timing";
 import {
+  acquireSpendAndConcurrency,
   aiFailureResponse,
-  checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
@@ -10,11 +12,11 @@ import {
   readJsonBody,
   releaseConcurrent,
   safeErrorResponse,
-  tryAcquireConcurrent,
   validateCodeStudioInput,
   apiJson
 } from "@/lib/api-security";
 import { isSandboxSupported, runInSandbox } from "@/lib/piston";
+import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { wrapUserInput } from "@/lib/utils";
 
 export const maxDuration = 60;
@@ -26,10 +28,20 @@ type GenerateResponse = {
   output: string;
 };
 
-function parseGenerateResponse(content: string): GenerateResponse | null {
-  const parsed = JSON.parse(extractJson(content)) as GenerateResponse;
-  if (typeof parsed?.code !== "string" || typeof parsed?.output !== "string") return null;
-  return parsed;
+function makeGenerateParser(language: string) {
+  return function parseGenerateResponse(content: string): GenerateResponse | null {
+    const parsed = JSON.parse(extractJson(content)) as GenerateResponse;
+    if (typeof parsed?.code !== "string" || typeof parsed?.output !== "string") return null;
+    // Normalization is presentation-only; a failure here must not make
+    // generateParsed treat a valid response as malformed and burn a retry.
+    let code = parsed.code;
+    try {
+      code = normalizeCodeBlock(parsed.code, language);
+    } catch (err) {
+      console.error("[LabDraft API] code normalization failed; using raw output:", err);
+    }
+    return { ...parsed, code };
+  };
 }
 
 function getLanguageGuidance(language: StudioLanguage): string {
@@ -60,28 +72,41 @@ function parseProgramInputLines(raw: string | undefined): string[] {
 }
 
 export async function POST(req: Request) {
+  const timer = startTimer();
+  const deadline = createDeadline();
   const ip = getClientIp(req);
 
-  const rate = await checkRateLimit(ip);
-  if (!rate.ok) return jsonError(rate.error, rate.status);
+  const [rate, bodyResult] = await Promise.all([checkRateLimit(ip), readJsonBody(req)]);
+  timer.mark("preflight_io");
+  if (!rate.ok) {
+    timer.done("code-studio:denied");
+    return jsonError(rate.error, rate.status);
+  }
+  if (!bodyResult.ok) {
+    timer.done("code-studio:denied");
+    return jsonError(bodyResult.error, bodyResult.status);
+  }
 
-  const bodyResult = await readJsonBody(req);
-  if (!bodyResult.ok) return jsonError(bodyResult.error, bodyResult.status);
-
-  if (await isDuplicateRequest(ip, bodyResult.text)) {
+  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  timer.mark("duplicate_check");
+  if (duplicate) {
+    timer.done("code-studio:denied");
     return jsonError("Too many requests. Please wait and try again.", 429);
   }
 
   const validated = validateCodeStudioInput(bodyResult.data);
-  if (!validated.ok) return jsonError(validated.error, validated.status);
-
-  const budget = await checkDailyBudget();
-  if (!budget.ok) {
-    return jsonError("Service is at capacity for today. Please try again tomorrow.", 503);
+  timer.mark("validation");
+  if (!validated.ok) {
+    timer.done("code-studio:denied");
+    return jsonError(validated.error, validated.status);
   }
 
-  const concurrent = await tryAcquireConcurrent(ip);
-  if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
+  const spend = await acquireSpendAndConcurrency(ip);
+  timer.mark("preflight_spend");
+  if (!spend.ok) {
+    timer.done("code-studio:denied");
+    return jsonError(spend.error, spend.status);
+  }
 
   try {
     const { mode, language, code, prompt, programInputs } = validated.data;
@@ -92,7 +117,9 @@ export async function POST(req: Request) {
       // Prefer real execution in a sandbox — actual output beats an LLM guess.
       if (isSandboxSupported(language)) {
         const sandboxResult = await runInSandbox(language, code ?? "", programInputs ?? "");
+        timer.mark("sandbox");
         if (sandboxResult.ok) {
+          timer.done("code-studio:sandbox_ok");
           return apiJson({ output: sandboxResult.output, engine: "sandbox" }, 200);
         }
         // Sandbox unavailable — fall through to AI simulation.
@@ -128,16 +155,20 @@ Task:
 `.trim();
 
       // Output prediction should be as deterministic as possible.
-      const aiResult = await generateCompletion(promptText, {
-        temperature: 0.2,
-        maxTokens: 4096
-      });
+      const aiResult = await generateCompletion(
+        promptText,
+        { temperature: 0.2, maxTokens: 4096 },
+        deadline,
+        timer.mark
+      );
 
       if (!aiResult.ok) {
+        timer.done("code-studio:simulate_ai_failed");
         return aiFailureResponse(aiResult.timedOut);
       }
 
       const output = aiResult.content.trim();
+      timer.done("code-studio:simulate_ai_ok");
       return apiJson({ output, engine: "ai" }, 200);
     }
 
@@ -164,16 +195,21 @@ Rules:
 
     const aiResult = await generateParsed(
       promptText,
-      { temperature: 0.7, maxTokens: 4096 },
-      parseGenerateResponse
+      { temperature: 0.2, maxTokens: 4096 },
+      makeGenerateParser(language),
+      deadline,
+      timer.mark
     );
 
     if (!aiResult.ok) {
+      timer.done("code-studio:generate_ai_failed");
       return aiFailureResponse(aiResult.timedOut);
     }
 
+    timer.done("code-studio:generate_ok");
     return apiJson(aiResult.data, 200);
   } catch (err) {
+    timer.done("code-studio:error");
     return safeErrorResponse(err);
   } finally {
     await releaseConcurrent(ip);

@@ -1,7 +1,9 @@
 import { generateParsed } from "@/lib/ai/client";
+import { createDeadline } from "@/lib/deadline";
+import { startTimer } from "@/lib/timing";
 import {
+  acquireSpendAndConcurrency,
   aiFailureResponse,
-  checkDailyBudget,
   checkRateLimit,
   extractJson,
   getClientIp,
@@ -11,7 +13,6 @@ import {
   readJsonBody,
   releaseConcurrent,
   safeErrorResponse,
-  tryAcquireConcurrent,
   validateParsePracticalsInput,
   apiJson
 } from "@/lib/api-security";
@@ -32,31 +33,44 @@ function parsePracticalsPayload(content: string): ParsedPracticalsPayload | null
 }
 
 export async function POST(req: Request) {
+  const timer = startTimer();
+  const deadline = createDeadline();
   const ip = getClientIp(req);
 
-  const rate = await checkRateLimit(ip);
-  if (!rate.ok) return jsonError(rate.error, rate.status);
+  const [rate, bodyResult] = await Promise.all([checkRateLimit(ip), readJsonBody(req)]);
+  timer.mark("preflight_io");
+  if (!rate.ok) {
+    timer.done("parse-practicals:denied");
+    return jsonError(rate.error, rate.status);
+  }
+  if (!bodyResult.ok) {
+    timer.done("parse-practicals:denied");
+    return jsonError(bodyResult.error, bodyResult.status);
+  }
 
-  const bodyResult = await readJsonBody(req);
-  if (!bodyResult.ok) return jsonError(bodyResult.error, bodyResult.status);
-
-  if (await isDuplicateRequest(ip, bodyResult.text)) {
+  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  timer.mark("duplicate_check");
+  if (duplicate) {
+    timer.done("parse-practicals:denied");
     return jsonError("Too many requests. Please wait and try again.", 429);
   }
 
   const validated = validateParsePracticalsInput(bodyResult.data);
-  if (!validated.ok) return jsonError(validated.error, validated.status);
-
-  const budget = await checkDailyBudget();
-  if (!budget.ok) {
-    return jsonError("Service is at capacity for today. Please try again tomorrow.", 503);
+  timer.mark("validation");
+  if (!validated.ok) {
+    timer.done("parse-practicals:denied");
+    return jsonError(validated.error, validated.status);
   }
 
-  const concurrent = await tryAcquireConcurrent(ip);
-  if (!concurrent.ok) return jsonError(concurrent.error, concurrent.status);
+  const spend = await acquireSpendAndConcurrency(ip);
+  timer.mark("preflight_spend");
+  if (!spend.ok) {
+    timer.done("parse-practicals:denied");
+    return jsonError(spend.error, spend.status);
+  }
 
   try {
-    const { text } = validated;
+    const { text } = validated;
     const prompt = `
 You parse lab practical descriptions from free-form text.
 
@@ -87,11 +101,14 @@ Rules:
 
     const aiResult = await generateParsed(
       prompt,
-      { temperature: 0.3, maxTokens: 4096 },
-      parsePracticalsPayload
+      { temperature: 0.2, maxTokens: 4096 },
+      parsePracticalsPayload,
+      deadline,
+      timer.mark
     );
 
     if (!aiResult.ok) {
+      timer.done("parse-practicals:ai_failed");
       return aiFailureResponse(aiResult.timedOut);
     }
 
@@ -106,10 +123,12 @@ Rules:
     );
 
     if (practicals.length === 0) {
+      timer.done("parse-practicals:empty");
       return jsonError("Invalid input provided.", 422);
     }
 
     if (practicals.length > MAX_BULK_PRACTICALS) {
+      timer.done("parse-practicals:too_many");
       return jsonError("Invalid input provided.", 400);
     }
 
@@ -118,8 +137,10 @@ Rules:
     const confidence = parsed.confidence === "high" ? "high" : "low";
     const reason = parsed.reason || "";
 
+    timer.done("parse-practicals:ok");
     return apiJson({ practicals, confidence, reason }, 200);
   } catch (err) {
+    timer.done("parse-practicals:error");
     return safeErrorResponse(err);
   } finally {
     await releaseConcurrent(ip);
