@@ -154,17 +154,19 @@
   .card-ld {
     padding: 1.5rem;
     transition:
-      border-color 200ms ease,
-      box-shadow 200ms ease,
-      transform 200ms ease,
+      border-color 240ms ease,
+      box-shadow 280ms ease,
+      transform 280ms cubic-bezier(0.34, 1.2, 0.5, 1),
       background-color 250ms ease;
   }
   .card-ld:not(.card-ld-static):hover {
     border-color: rgb(var(--ld-border-focus));
     box-shadow:
       0 2px 4px rgb(var(--ld-shadow) / 0.05),
-      0 12px 32px rgb(var(--ld-shadow) / 0.1);
-    transform: translateY(-2px);
+      0 16px 40px rgb(var(--ld-shadow) / 0.12),
+      0 0 0 1px rgb(var(--ld-accent) / 0.08),
+      0 0 24px rgb(var(--ld-accent) / 0.06);
+    transform: translateY(-3px);
   }
   .card-ld-static:hover {
     transform: none;
@@ -204,15 +206,23 @@
     box-shadow: 0 1px 2px rgb(var(--ld-shadow) / 0.15);
     transition:
       background 200ms ease,
-      box-shadow 200ms ease,
-      transform 200ms ease,
+      border-color 200ms ease,
+      box-shadow 260ms ease,
+      transform 260ms cubic-bezier(0.34, 1.3, 0.45, 1),
       opacity 200ms ease;
   }
   .btn-ld-primary:hover:not(:disabled) {
     background: rgb(var(--ld-btn-primary-hover));
     border-color: rgb(var(--ld-btn-primary-hover));
-    box-shadow: 0 4px 14px rgb(var(--ld-shadow) / 0.22);
-    transform: translateY(-1px);
+    box-shadow:
+      0 6px 18px rgb(var(--ld-shadow) / 0.24),
+      0 0 0 4px rgb(var(--ld-shadow) / 0.04);
+    transform: translateY(-2px) scale(1.02);
+  }
+  .btn-ld-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 1px 3px rgb(var(--ld-shadow) / 0.18);
+    transition-duration: 80ms;
   }
   .btn-ld-primary:disabled {
     @apply cursor-not-allowed translate-y-0;
@@ -230,14 +240,18 @@
     transition:
       border-color 200ms ease,
       background 200ms ease,
-      box-shadow 200ms ease,
-      transform 200ms ease;
+      box-shadow 260ms ease,
+      transform 260ms cubic-bezier(0.34, 1.3, 0.45, 1);
+  }
+  .btn-ld-ghost:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+    transition-duration: 80ms;
   }
   .btn-ld-ghost:hover:not(:disabled) {
     border-color: rgb(var(--ld-muted));
     background: rgb(var(--ld-elevated));
-    transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgb(var(--ld-shadow) / 0.08);
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 6px 18px rgb(var(--ld-shadow) / 0.1);
   }
   .btn-ld-ghost:disabled {
     @apply cursor-not-allowed translate-y-0 opacity-50;
@@ -253,17 +267,61 @@
     box-shadow: 0 1px 2px rgb(var(--ld-accent) / 0.25);
     transition:
       filter 200ms ease,
-      box-shadow 200ms ease,
-      transform 200ms ease,
+      box-shadow 260ms ease,
+      transform 260ms cubic-bezier(0.34, 1.3, 0.45, 1),
       opacity 200ms ease;
   }
   .btn-ld-coral:hover:not(:disabled) {
     filter: brightness(0.94);
-    box-shadow: 0 4px 14px rgb(var(--ld-accent) / 0.3);
-    transform: translateY(-1px);
+    box-shadow:
+      0 6px 18px rgb(var(--ld-accent) / 0.32),
+      0 0 22px rgb(var(--ld-accent) / 0.16);
+    transform: translateY(-2px) scale(1.02);
+  }
+  .btn-ld-coral:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 1px 3px rgb(var(--ld-accent) / 0.28);
+    transition-duration: 80ms;
   }
   .btn-ld-coral:disabled {
     @apply cursor-not-allowed translate-y-0 opacity-50;
+  }
+
+  /* ── Homepage product CTAs: three equal-weight actions ──
+     Identical styling and interaction for all three (none reads as
+     secondary): primary-button base, soft 1.02 hover scale with lift +
+     shadow bloom + a whisper of accent glow, quick 0.98 press. */
+  .btn-ld-cta {
+    @apply inline-flex items-center justify-center px-4 py-4 text-[15px] font-semibold outline-none;
+    width: 100%;
+    text-align: center;
+    background: rgb(var(--ld-btn-primary-bg));
+    color: rgb(var(--ld-btn-primary-fg));
+    border: 1px solid rgb(var(--ld-btn-primary-bg));
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgb(var(--ld-shadow) / 0.15);
+    transition:
+      background 200ms ease,
+      box-shadow 280ms ease,
+      transform 280ms cubic-bezier(0.34, 1.3, 0.45, 1);
+    will-change: transform;
+  }
+  .btn-ld-cta:hover {
+    background: rgb(var(--ld-btn-primary-hover));
+    border-color: rgb(var(--ld-btn-primary-hover));
+    transform: translateY(-2px) scale(1.025);
+    box-shadow:
+      0 8px 22px rgb(var(--ld-shadow) / 0.24),
+      0 0 18px rgb(var(--ld-accent) / 0.12);
+  }
+  .btn-ld-cta:active {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 1px 3px rgb(var(--ld-shadow) / 0.18);
+    transition-duration: 80ms;
+  }
+  .btn-ld-cta:focus-visible {
+    outline: 2px solid rgb(var(--ld-accent));
+    outline-offset: 2px;
   }
 
   /* ── Inputs ── */
@@ -398,8 +456,29 @@
     box-shadow:
       0 4px 12px rgb(var(--ld-shadow) / 0.08),
       0 24px 64px rgb(var(--ld-shadow) / 0.16);
+    animation: ld-modal-pop 240ms cubic-bezier(0.2, 1, 0.3, 1) both;
+  }
+  @keyframes ld-modal-pop {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.965);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
+  @keyframes ld-panel-pop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
   .glass-select-panel {
     background: rgb(var(--ld-surface));
     border: 1px solid rgb(var(--ld-border));
@@ -407,10 +486,13 @@
       0 4px 12px rgb(var(--ld-shadow) / 0.08),
       0 16px 40px rgb(var(--ld-shadow) / 0.14);
     border-radius: 12px;
+    transform-origin: top center;
+    animation: ld-panel-pop 200ms cubic-bezier(0.2, 1, 0.3, 1) both;
   }
 
   .glass-select-option {
     color: rgb(var(--ld-text2));
+    transition: background 140ms ease, color 140ms ease;
   }
   .glass-select-option:hover {
     background: rgb(var(--ld-text) / 0.05);
@@ -464,6 +546,7 @@
 
   /* ── Pill tabs ── */
   .pill-tab-switcher {
+    position: relative;
     display: inline-flex;
     background: rgb(var(--ld-inset-bg));
     border: 1px solid rgb(var(--ld-border));
@@ -471,7 +554,29 @@
     padding: 4px;
   }
 
+  /* FluidTabs' gliding pill. transform (GPU) carries the movement; width
+     transitions alongside it (absolute element — no sibling layout). The
+     slightly-overshooting bezier gives the Apple-segmented-control spring
+     without a physics lib. */
+  .pill-tab-indicator {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    border-radius: 50px;
+    background: rgb(var(--ld-surface));
+    box-shadow:
+      0 1px 2px rgb(var(--ld-shadow) / 0.1),
+      0 2px 10px rgb(var(--ld-shadow) / 0.08);
+    transition:
+      transform 380ms cubic-bezier(0.3, 1.25, 0.4, 1),
+      width 380ms cubic-bezier(0.3, 1.25, 0.4, 1);
+    will-change: transform, width;
+  }
+
   .pill-tab {
+    position: relative;
+    z-index: 1;
     border-radius: 50px;
     padding: 8px 20px;
     font-size: 14px;
@@ -479,10 +584,22 @@
     color: rgb(var(--ld-text2));
     background: transparent;
     border: none;
-    transition: color 200ms ease, background 200ms ease, box-shadow 200ms ease;
+    transition:
+      color 220ms ease,
+      background 200ms ease,
+      box-shadow 200ms ease,
+      transform 180ms cubic-bezier(0.34, 1.4, 0.5, 1);
   }
   .pill-tab:hover:not(.pill-tab-active) {
     color: rgb(var(--ld-text));
+  }
+  .pill-tab:active {
+    transform: scale(0.955);
+    transition-duration: 80ms;
+  }
+  .pill-tab:focus-visible {
+    outline: 2px solid rgb(var(--ld-accent));
+    outline-offset: -2px;
   }
   .pill-tab-active {
     background: rgb(var(--ld-surface));
@@ -490,6 +607,12 @@
     box-shadow:
       0 1px 2px rgb(var(--ld-shadow) / 0.08),
       0 2px 8px rgb(var(--ld-shadow) / 0.06);
+  }
+  /* Inside FluidTabs the indicator paints the pill — the button itself
+     stays transparent so the glide is the only background motion. */
+  .pill-tab-on-indicator.pill-tab-active {
+    background: transparent;
+    box-shadow: none;
   }
 
   /* ── Editor & terminal: always dark, both themes ── */
@@ -762,14 +885,14 @@
 
   .reveal-on-scroll {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(28px) scale(0.985);
     transition:
-      opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1),
-      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+      opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .reveal-on-scroll.is-visible {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 
   @keyframes labdraft-modal-backdrop {
@@ -965,5 +1088,49 @@ html[data-ld-theme-wipe] *::after {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+}
+
+/* ── Hero click-exit choreography ──────────────────────────────────────────
+   Applied by HomeHero when a CTA/nav click starts the fly-to-navbar handoff.
+   !important intentionally outranks the scroll-driven inline styles that
+   HomeScrollContext writes per-frame — the exit must win from any scroll
+   position. Details leave first, the brand lingers a beat (its clone is
+   mid-flight to the navbar), everything drifts up slightly instead of
+   blinking out. */
+.hero-exit [data-hero-fade] {
+  opacity: 0 !important;
+  transform: translateY(-18px) !important;
+  transition:
+    opacity 260ms cubic-bezier(0.4, 0, 0.6, 1),
+    transform 300ms cubic-bezier(0.4, 0, 0.6, 1);
+}
+.hero-exit [data-hero-fade-brand] {
+  opacity: 0 !important;
+  transform: translateY(-10px) scale(0.985) !important;
+  transition:
+    opacity 200ms cubic-bezier(0.4, 0, 0.6, 1) 60ms,
+    transform 260ms cubic-bezier(0.4, 0, 0.6, 1) 60ms;
+}
+
+/* ── Micro-interactions: checkboxes & toggle chips ───────────────────────── */
+input[type="checkbox"] {
+  transition: transform 160ms cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+input[type="checkbox"]:active {
+  transform: scale(0.85);
+}
+input[type="checkbox"]:checked {
+  animation: ld-check-pop 220ms cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+@keyframes ld-check-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
   }
 }

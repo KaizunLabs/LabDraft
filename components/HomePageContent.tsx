@@ -36,16 +36,16 @@ function HomePageInner() {
         <div className="mt-12 grid gap-6 md:grid-cols-3">
           {[
             {
-              title: "Lab Manual Generator",
-              body: "Input your aim. Get theory, algorithm, code and output — formatted and ready."
+              title: "Programming Lab Generator",
+              body: "Input your aim. Get theory, algorithm, code and output — formatted and ready. Bulk-generate a whole semester into one PDF."
+            },
+            {
+              title: "General Practical Generator",
+              body: "Science and engineering labs beyond code — procedures, observations, and results for any subject."
             },
             {
               title: "Code Studio",
               body: "Simulate output or generate code in Python, C++, Java, Terminal and more."
-            },
-            {
-              title: "Bulk Generation",
-              body: "Generate an entire semester's practicals in one go. Download as a single PDF."
             }
           ].map((card, i) => (
             <RevealOnScroll key={card.title} delay={i * 80}>

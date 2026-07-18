@@ -1,3 +1,5 @@
+import { APP_VERSION_LABEL } from "@/lib/app-version";
+
 export type RoadmapData = {
   version: string;
   latestUpdates: string[];
@@ -6,19 +8,19 @@ export type RoadmapData = {
 
 /**
  * Single source of truth for the homepage "What's New" card and its modal.
- * Bump `version` and edit the lists on each release — no UI changes needed.
+ * The version comes from lib/app-version.ts — bump it there on each
+ * release; edit the lists here. No UI changes needed either way.
  */
 export const roadmap: RoadmapData = {
-  version: "LabDraft v1.0.0 Beta",
+  version: APP_VERSION_LABEL,
   latestUpdates: [
+    "General Practical Lab",
+    "Technology Stack Support",
     "Improved PDF generation",
-    "Better formatting",
     "Code Studio improvements",
     "Security & reliability enhancements"
   ],
   comingSoon: [
-    "Technology Stack Support",
-    "General Practical Lab",
     "Animated Interactive Background",
     "More Programming Technologies",
     "Additional Export Formats"

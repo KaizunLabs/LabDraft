@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BrandingProvider } from "@/components/BrandingContext";
 import BrandingModal from "@/components/BrandingModal";
 import MainNavbar from "@/components/MainNavbar";
@@ -18,13 +19,22 @@ import type { LabType } from "@/lib/general-practical";
 
 type EntryChoice = null | "single" | "multiple";
 
-export default function PracticalGeneratorPage() {
-  const [entryChoice, setEntryChoice] = useState<EntryChoice>(null);
+function PracticalGeneratorInner() {
+  // Homepage CTAs deep-link the lab type (/practical?type=programming|general):
+  // land directly in the single-practical view with the right tab active, so
+  // nobody has to re-choose what they already clicked. No param -> the normal
+  // welcome flow.
+  const searchParams = useSearchParams();
+  const typeParam = searchParams.get("type");
+  const linkedLabType: LabType | null =
+    typeParam === "general" ? "general" : typeParam === "programming" ? "programming" : null;
+
+  const [entryChoice, setEntryChoice] = useState<EntryChoice>(linkedLabType ? "single" : null);
   const [bulkMethod, setBulkMethod] = useState<BulkInputMethod>(null);
   // "programming" preserves the pre-existing generator untouched; "general"
   // swaps the single-practical form for the General Practical Lab (Phase 2).
   // Both forms' hooks live here, so switching back and forth loses nothing.
-  const [labType, setLabType] = useState<LabType>("programming");
+  const [labType, setLabType] = useState<LabType>(linkedLabType ?? "programming");
 
   const singleForm = useSinglePracticalForm();
   const generalForm = useGeneralPracticalForm();
@@ -115,5 +125,14 @@ export default function PracticalGeneratorPage() {
         </div>
       </main>
     </BrandingProvider>
+  );
+}
+
+export default function PracticalGeneratorPage() {
+  // useSearchParams requires a Suspense boundary in the App Router.
+  return (
+    <Suspense fallback={null}>
+      <PracticalGeneratorInner />
+    </Suspense>
   );
 }

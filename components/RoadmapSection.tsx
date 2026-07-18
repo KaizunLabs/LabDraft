@@ -81,7 +81,7 @@ export default function RoadmapSection() {
         <article className="card-ld card-ld-static mx-auto max-w-2xl p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="section-kicker mb-1">— WHAT'S NEW</p>
+              <p className="section-kicker mb-1">— WHAT&apos;S NEW</p>
               <h3 className="text-lg font-bold tracking-[-0.02em] text-ld-text">{roadmap.version}</h3>
             </div>
             <button type="button" onClick={() => setOpen(true)} className="btn-ld-ghost !px-4 !py-2 !text-sm">

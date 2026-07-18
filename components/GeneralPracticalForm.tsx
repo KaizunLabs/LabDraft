@@ -7,6 +7,7 @@ import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
 import GenerationProgressPanel from "@/components/GenerationProgressPanel";
 import GeneralResultSections from "@/components/GeneralResultSections";
+import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
 import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
@@ -18,7 +19,7 @@ import {
   MAX_GENERAL_TITLE_LENGTH
 } from "@/lib/general-practical";
 
-const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
+const CATEGORY_OPTIONS = GENERAL_CATEGORIES.map((c) => ({ value: c.id, label: c.label }));
 
 export default function GeneralPracticalForm({
   form,
@@ -92,18 +93,12 @@ export default function GeneralPracticalForm({
         <div className="mt-6 grid gap-4">
           <div className="block">
             <span className="tag-label mb-2 block">General Practical Category</span>
-            <div className="pill-tab-switcher">
-              {GENERAL_CATEGORIES.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCategory(c.id)}
-                  className={pillTab(category === c.id)}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
+            <FluidTabs
+              value={category}
+              onChange={setCategory}
+              options={CATEGORY_OPTIONS}
+              ariaLabel="General practical category"
+            />
           </div>
 
           <div className="block">

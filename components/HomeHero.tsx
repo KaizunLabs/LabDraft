@@ -8,71 +8,80 @@ type Props = {
   onNavClick?: (href: string, e: React.MouseEvent) => void;
 };
 
+/**
+ * Hero fade choreography lives in HomeScrollContext, which writes
+ * opacity/transform directly onto the [data-hero-fade] /
+ * [data-hero-fade-brand] elements in proportion to scroll — no React
+ * involvement per frame. The `hero-exit` class drives the click-nav
+ * departure (staggered fade defined in globals.css).
+ */
 export default function HomeHero({ onNavClick }: Props) {
-  const { heroBrandVisible, heroDetailsVisible } = useHomeScroll();
+  const { heroExiting } = useHomeScroll();
 
   return (
-    <section className="relative flex min-h-[100dvh] flex-col justify-center overflow-hidden px-6 pb-24 pt-8 md:pb-32">
+    <section
+      className={`relative flex min-h-[100dvh] flex-col justify-center overflow-hidden px-6 pb-24 pt-8 md:pb-32 ${
+        heroExiting ? "hero-exit" : ""
+      }`}
+    >
       <div className="relative z-[1] mx-auto w-full max-w-5xl">
         <div className="flex w-full justify-center lg:hidden">
-          <HeroLogoMark size={104} className="mb-2" />
+          <span data-hero-fade-brand className="mb-2 inline-flex">
+            <HeroLogoMark size={104} />
+          </span>
         </div>
         <div className="flex flex-col items-start gap-8 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
           <div className="min-w-0 flex-1">
-            <p className="section-kicker">— GET STARTED</p>
+            <p data-hero-fade className="section-kicker">
+              — GET STARTED
+            </p>
             <h1 className="hero-reveal-1 max-w-4xl">
               <span
                 data-hero-brand-title
-                className="block font-display font-extrabold leading-[1.05] tracking-[-0.03em] text-ld-text [text-wrap:balance] text-[clamp(52px,8vw,96px)] transition-opacity duration-300"
-                style={{ opacity: heroBrandVisible ? 1 : 0 }}
+                data-hero-fade-brand
+                className="block font-display font-extrabold leading-[1.05] tracking-[-0.03em] text-ld-text [text-wrap:balance] text-[clamp(52px,8vw,96px)]"
               >
                 LabDraft
               </span>
               <span
-                data-hero-tagline
-                className="mt-2 block font-display font-semibold leading-[1.15] tracking-[-0.01em] text-ld-text2 transition-all duration-300 [text-wrap:balance] text-[clamp(30px,4.6vw,54px)]"
-                style={{
-                  opacity: heroDetailsVisible ? 1 : 0,
-                  transform: heroDetailsVisible ? "translateY(0)" : "translateY(-20px)",
-                  transitionDelay: heroDetailsVisible ? "0ms" : "100ms"
-                }}
+                data-hero-fade
+                className="mt-2 block font-display font-semibold leading-[1.15] tracking-[-0.01em] text-ld-text2 [text-wrap:balance] text-[clamp(30px,4.6vw,54px)]"
               >
                 Your Lab Manual. Drafted Instantly.
               </span>
             </h1>
             <p
-              data-hero-subtext
-              className="hero-reveal-2 mt-8 max-w-xl text-lg leading-[1.7] text-ld-text2 transition-opacity duration-[250ms] md:text-[18px]"
-              style={{ opacity: heroDetailsVisible ? 1 : 0 }}
+              data-hero-fade
+              className="hero-reveal-2 mt-8 max-w-xl text-lg leading-[1.7] text-ld-text2 md:text-[18px]"
             >
-              Stop wasting hours writing practicals. LabDraft generates theory, code, and output —
-              ready to submit.
+              Stop wasting hours writing practicals. LabDraft drafts theory, procedures, code, and
+              results for programming and science labs alike — ready to submit.
             </p>
-            <div
-              data-hero-cta
-              className="hero-reveal-3 mt-12 flex flex-col gap-4 transition-opacity duration-[250ms] sm:flex-row sm:items-center"
-              style={{ opacity: heroDetailsVisible ? 1 : 0 }}
-            >
+            <div data-hero-fade className="hero-reveal-3 mt-12 grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
               <Link
-                href="/practical"
-                className="btn-ld-primary px-8 py-4 text-base"
-                onClick={(e) => onNavClick?.("/practical", e)}
+                href="/practical?type=programming"
+                className="btn-ld-cta"
+                onClick={(e) => onNavClick?.("/practical?type=programming", e)}
               >
-                Generate Practical →
+                Generate Programming Lab
+              </Link>
+              <Link
+                href="/practical?type=general"
+                className="btn-ld-cta"
+                onClick={(e) => onNavClick?.("/practical?type=general", e)}
+              >
+                Generate General Practical
               </Link>
               <Link
                 href="/code-studio"
-                className="btn-ld-ghost px-8 py-4 text-base"
+                className="btn-ld-cta"
                 onClick={(e) => onNavClick?.("/code-studio", e)}
               >
                 Try Code Studio
               </Link>
             </div>
           </div>
-          <div
-            className="hero-reveal-1 hidden shrink-0 lg:flex"
-            style={{ opacity: heroBrandVisible ? 1 : 0, transition: "opacity 300ms" }}
-          >
+          <div data-hero-brand-logo data-hero-fade-brand className="hero-reveal-1 hidden shrink-0 lg:flex">
             <HeroLogoMark size={260} />
           </div>
         </div>

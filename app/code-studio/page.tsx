@@ -3,6 +3,7 @@
 import html2canvas from "html2canvas";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import ExecutionPathField from "@/components/ExecutionPathField";
+import FluidTabs from "@/components/FluidTabs";
 import MainNavbar from "@/components/MainNavbar";
 import PageBackground from "@/components/PageBackground";
 import TechMultiSelect from "@/components/TechMultiSelect";
@@ -166,7 +167,6 @@ export default function CodeStudioPage() {
     link.click();
   }
 
-  const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
 
   return (
     <main className="relative min-h-screen text-ld-text">
@@ -188,47 +188,30 @@ export default function CodeStudioPage() {
         <div className="card-ld card-ld-static hover:!translate-y-0 !p-5 sm:!p-8">
           <div className="block">
             <span className="tag-label mb-2 block">Generation Mode</span>
-            <div className="pill-tab-switcher">
-              <button
-                type="button"
-                onClick={() => setGenerationMode("single")}
-                className={pillTab(generationMode === "single")}
-              >
-                Single Technology
-              </button>
-              <button
-                type="button"
-                onClick={() => setGenerationMode("stack")}
-                className={pillTab(generationMode === "stack")}
-              >
-                Technology Stack
-              </button>
-            </div>
+            <FluidTabs
+              value={generationMode}
+              onChange={setGenerationMode}
+              options={[
+                { value: "single", label: "Single Technology" },
+                { value: "stack", label: "Technology Stack" }
+              ]}
+              ariaLabel="Generation mode"
+            />
           </div>
 
           <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="pill-tab-switcher">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("simulate");
-                  setError(null);
-                }}
-                className={pillTab(mode === "simulate")}
-              >
-                Simulate Output
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("generate");
-                  setError(null);
-                }}
-                className={pillTab(mode === "generate")}
-              >
-                Generate Code
-              </button>
-            </div>
+            <FluidTabs
+              value={mode}
+              onChange={(next) => {
+                setMode(next);
+                setError(null);
+              }}
+              options={[
+                { value: "simulate", label: "Simulate Output" },
+                { value: "generate", label: "Generate Code" }
+              ]}
+              ariaLabel="Studio mode"
+            />
             <div className="block w-full sm:w-auto">
               <span className="tag-label mb-2 block">
                 {generationMode === "stack" ? "Technology Stack" : "Language"}

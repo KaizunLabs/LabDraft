@@ -5,6 +5,7 @@ import CharCounter from "@/components/CharCounter";
 import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
 import ExecutionPathField from "@/components/ExecutionPathField";
+import FluidTabs from "@/components/FluidTabs";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
 import GenerationProgressPanel from "@/components/GenerationProgressPanel";
 import GlassSelect from "@/components/GlassSelect";
@@ -21,7 +22,10 @@ import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
 const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
 
-const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
+const GENERATION_MODE_OPTIONS = [
+  { value: "single", label: "Single Technology" },
+  { value: "stack", label: "Technology Stack" }
+] as const;
 
 export default function PracticalSingleForm({
   form,
@@ -174,22 +178,12 @@ export default function PracticalSingleForm({
 
           <div className="block">
             <span className="tag-label mb-2 block">Generation Mode</span>
-            <div className="pill-tab-switcher">
-              <button
-                type="button"
-                onClick={() => setGenerationMode("single")}
-                className={pillTab(generationMode === "single")}
-              >
-                Single Technology
-              </button>
-              <button
-                type="button"
-                onClick={() => setGenerationMode("stack")}
-                className={pillTab(generationMode === "stack")}
-              >
-                Technology Stack
-              </button>
-            </div>
+            <FluidTabs
+              value={generationMode}
+              onChange={setGenerationMode}
+              options={GENERATION_MODE_OPTIONS}
+              ariaLabel="Generation mode"
+            />
           </div>
 
           {generationMode === "single" ? (
