@@ -431,6 +431,37 @@
     transition: background 200ms ease, border-color 200ms ease;
   }
 
+  /* ── Technology Stack chips (TechMultiSelect) ── */
+  .tech-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+    border-radius: 9999px;
+    background: rgb(var(--ld-accent) / 0.1);
+    border: 1px solid rgb(var(--ld-accent) / 0.16);
+    color: rgb(var(--ld-text));
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .tech-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    color: rgb(var(--ld-text2));
+    line-height: 1;
+    font-size: 15px;
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .tech-chip-remove:hover {
+    background: rgb(var(--ld-accent) / 0.18);
+    color: rgb(var(--ld-text));
+  }
+
   /* ── Pill tabs ── */
   .pill-tab-switcher {
     display: inline-flex;
@@ -865,5 +896,74 @@
   [data-theme="dark"] .hero-logo-img {
     filter: drop-shadow(0 0 12px rgb(255 255 255 / 0.25))
       drop-shadow(0 0 22px rgb(var(--ld-warm) / 0.45));
+  }
+}
+
+/* ── Premium theme transition: circular reveal from the toggle ─────────────
+   ThemeToggle.tsx wraps the theme switch in document.startViewTransition()
+   and animates a clip-path circle on ::view-transition-new(root), so the new
+   theme visibly spreads outward from the toggle button — each element (and
+   each *part* of a wide element) changes exactly when the circle's edge
+   passes over it. These rules disable the API's default cross-fade so the
+   only motion is that reveal. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* New theme paints above the old snapshot and gets clipped by the circle. */
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* While the wipe runs, per-element color/border/shadow transitions are
+   frozen (the "new" snapshot is live — without this, elements inside the
+   circle would still be mid-way through their own 200-250ms color
+   transitions, smearing the reveal edge into a blur). The circle sweeps
+   over settled colors instead; ThemeToggle removes the attribute when the
+   transition finishes. transition-duration (not `transition: none`) so
+   transitioned properties keep their to-values rather than resetting. */
+html[data-ld-theme-wipe] *,
+html[data-ld-theme-wipe] *::before,
+html[data-ld-theme-wipe] *::after {
+  transition-duration: 0s !important;
+}
+
+/* Icon morph, timed to the reveal (REVEAL_MS in ThemeToggle.tsx): the
+   incoming sun/moon rotates in with a small overshoot-free scale and a soft
+   accent glow that fades as the ripple outruns the button. Keyframe
+   animation (not a transition) so the wipe's transition freeze above
+   doesn't cancel it. */
+@keyframes ld-theme-icon-morph {
+  0% {
+    transform: rotate(-100deg) scale(0.55);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+    filter: drop-shadow(0 0 7px rgb(var(--ld-accent) / 0.5));
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 0 rgb(var(--ld-accent) / 0));
+  }
+}
+.theme-toggle-icon-morph {
+  animation: ld-theme-icon-morph 650ms cubic-bezier(0.45, 0, 0.25, 1) both;
+  will-change: transform, opacity;
+}
+
+/* Reduced motion: ThemeToggle already skips startViewTransition in JS; this
+   is belt-and-braces for any UA-initiated view transition, and the global
+   reduced-motion rule in @layer base clamps the icon keyframe. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
