@@ -47,6 +47,10 @@ export const TECHNOLOGIES = [
 
 export type Technology = (typeof TECHNOLOGIES)[number];
 
+/** Shared by Code Studio and the Lab Manual Generator — both offer the same
+ *  "Single Technology" vs "Technology Stack" choice via this one type. */
+export type GenerationMode = "single" | "stack";
+
 export const MIN_STACK_SIZE = 2;
 export const MAX_STACK_SIZE = 4;
 

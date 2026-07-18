@@ -1,5 +1,13 @@
 import { PRACTICAL_LANGUAGES } from "@/lib/ai-types";
+import {
+  getGeneralCategory,
+  isKnownGeneralSubject,
+  MAX_GENERAL_AIM_LENGTH,
+  MAX_GENERAL_INSTRUCTIONS_LENGTH,
+  MAX_GENERAL_TITLE_LENGTH
+} from "@/lib/general-practical";
 import { validateCustomLanguageName } from "@/lib/language";
+import { isKnownTechnology, MAX_STACK_SIZE, MIN_STACK_SIZE, type GenerationMode } from "@/lib/technologies";
 
 /**
  * Client-side field validation, shared by the single and bulk practical
@@ -32,6 +40,16 @@ export function validateLanguage(value: string): string | null {
   return null;
 }
 
+/** Mirrors isValidLanguageOrStack's rules (lib/technologies.ts) as
+ *  field-level feedback: size bounds, no duplicates, every entry known. */
+export function validateStack(stack: string[]): string | null {
+  if (stack.length < MIN_STACK_SIZE) return `Select at least ${MIN_STACK_SIZE} technologies.`;
+  if (stack.length > MAX_STACK_SIZE) return `Select at most ${MAX_STACK_SIZE} technologies.`;
+  if (new Set(stack).size !== stack.length) return "Duplicate technology selected.";
+  if (!stack.every(isKnownTechnology)) return "Please choose valid technologies.";
+  return null;
+}
+
 export function validatePracticalNumber(value: number): string | null {
   if (!Number.isFinite(value)) return "Practical number is required.";
   if (!Number.isInteger(value)) return "Practical number must be a whole number.";
@@ -46,6 +64,10 @@ export type SingleFormFields = {
   language: string;
   practicalNumber: number;
   customLanguage: string;
+  /** Defaults to "single" so existing callers (bulk form) that don't pass
+   *  this keep validating the language select exactly as before. */
+  generationMode?: GenerationMode;
+  stack?: string[];
 };
 
 /** Field key -> error message, for every field currently invalid. Empty
@@ -56,12 +78,56 @@ export function validateSingleForm(fields: SingleFormFields): FieldErrors {
   if (subjectErr) errors.subject = subjectErr;
   const aimErr = validateAim(fields.aim);
   if (aimErr) errors.aim = aimErr;
-  const languageErr = validateLanguage(fields.language);
-  if (languageErr) errors.language = languageErr;
   const numberErr = validatePracticalNumber(fields.practicalNumber);
   if (numberErr) errors.practicalNumber = numberErr;
-  const customLanguageErr = validateCustomLanguageName(fields.language, fields.customLanguage);
-  if (customLanguageErr) errors.customLanguage = customLanguageErr;
+
+  if (fields.generationMode === "stack") {
+    const stackErr = validateStack(fields.stack ?? []);
+    if (stackErr) errors.stack = stackErr;
+  } else {
+    const languageErr = validateLanguage(fields.language);
+    if (languageErr) errors.language = languageErr;
+    const customLanguageErr = validateCustomLanguageName(fields.language, fields.customLanguage);
+    if (customLanguageErr) errors.customLanguage = customLanguageErr;
+  }
+  return errors;
+}
+
+export type GeneralFormFields = {
+  category: string;
+  subject: string;
+  practicalNumber: number;
+  title: string;
+  aim: string;
+  instructions: string;
+};
+
+/** Mirrors the server's validateGeneralGenerateInput (lib/api-security.ts)
+ *  exactly, same contract as validateSingleForm above: pre-flight UX layer,
+ *  not a replacement for server-side validation. */
+export function validateGeneralForm(fields: GeneralFormFields): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!getGeneralCategory(fields.category)) {
+    errors.category = "Please choose a valid category.";
+  } else if (!isKnownGeneralSubject(fields.category, fields.subject)) {
+    errors.subject = "Please choose a valid subject.";
+  }
+
+  const numberErr = validatePracticalNumber(fields.practicalNumber);
+  if (numberErr) errors.practicalNumber = numberErr;
+
+  const title = fields.title.trim();
+  if (!title) errors.title = "Practical title is required.";
+  else if (title.length > MAX_GENERAL_TITLE_LENGTH) {
+    errors.title = `Practical title is too long (max ${MAX_GENERAL_TITLE_LENGTH} characters).`;
+  }
+
+  if (fields.aim.trim().length > MAX_GENERAL_AIM_LENGTH) {
+    errors.aim = `Aim is too long (max ${MAX_GENERAL_AIM_LENGTH} characters).`;
+  }
+  if (fields.instructions.trim().length > MAX_GENERAL_INSTRUCTIONS_LENGTH) {
+    errors.instructions = `Additional instructions are too long (max ${MAX_GENERAL_INSTRUCTIONS_LENGTH} characters).`;
+  }
   return errors;
 }
 

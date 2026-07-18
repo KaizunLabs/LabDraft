@@ -7,6 +7,7 @@ import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sec
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateSingleForm, type FieldErrors } from "@/lib/validation";
 import { resolveLanguage } from "@/lib/language";
+import { joinStack, type GenerationMode } from "@/lib/technologies";
 
 export function useSinglePracticalForm() {
   const [subject, setSubject] = useState("");
@@ -15,6 +16,16 @@ export function useSinglePracticalForm() {
   const [language, setLanguage] = useState<PracticalLanguage>("Python");
   // Free-text field, only meaningful (and only validated) while language === "Other".
   const [customLanguage, setCustomLanguage] = useState("");
+
+  // "single" preserves the pre-existing workflow untouched; "stack" swaps the
+  // language select for a 2-4 technology multi-select (see TechMultiSelect).
+  const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
+  const [stack, setStack] = useState<string[]>([]);
+
+  // Off by default; a no-op on the request unless both the toggle is on and
+  // the field is non-blank — mirrors showExecutionPath's on/off contract.
+  const [showProgramInputs, setShowProgramInputs] = useState(false);
+  const [programInputs, setProgramInputs] = useState("");
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
   // Restore last-used section selection after mount (avoids SSR mismatch).
@@ -42,17 +53,19 @@ export function useSinglePracticalForm() {
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const fieldErrors: FieldErrors = useMemo(
-    () => validateSingleForm({ subject, aim, language, practicalNumber, customLanguage }),
-    [subject, aim, language, practicalNumber, customLanguage]
+    () => validateSingleForm({ subject, aim, language, practicalNumber, customLanguage, generationMode, stack }),
+    [subject, aim, language, practicalNumber, customLanguage, generationMode, stack]
   );
   const canGenerate = Object.keys(fieldErrors).length === 0;
 
   // The single language string every downstream consumer (API request, PDF,
-  // DOCX) actually uses — "Other" is resolved away right here, so nothing
-  // past this point needs to know the select even has that option.
+  // DOCX) actually uses — "Other" is resolved away right here, and a
+  // Technology Stack selection is joined into the same kind of string Code
+  // Studio already sends, so nothing past this point needs to know which
+  // generation mode produced it.
   const effectiveLanguage = useMemo(
-    () => resolveLanguage(language, customLanguage),
-    [language, customLanguage]
+    () => (generationMode === "stack" ? joinStack(stack) : resolveLanguage(language, customLanguage)),
+    [generationMode, stack, language, customLanguage]
   );
 
   // Synchronous re-entrancy guard: `loading` (state) can't close the window
@@ -89,7 +102,8 @@ export function useSinglePracticalForm() {
           practicalNumber,
           aim: aim.trim(),
           language: effectiveLanguage,
-          sections: toRequestSections(sections)
+          sections: toRequestSections(sections),
+          ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {})
         }),
         signal: controller.signal
       });
@@ -125,7 +139,15 @@ export function useSinglePracticalForm() {
     setLanguage,
     customLanguage,
     setCustomLanguage,
+    generationMode,
+    setGenerationMode,
+    stack,
+    setStack,
     effectiveLanguage,
+    showProgramInputs,
+    setShowProgramInputs,
+    programInputs,
+    setProgramInputs,
     sections,
     setSections,
     showExecutionPath,

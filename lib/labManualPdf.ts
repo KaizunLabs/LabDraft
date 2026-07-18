@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import type { PracticalResult } from "@/lib/ai-types";
+import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { Branding } from "@/lib/branding";
 
 /** A4 pt @ 72 dpi */
@@ -1008,6 +1009,96 @@ export function buildSinglePracticalPdf(
   if (indexPage !== null) {
     doc.setPage(indexPage);
     drawIndexPage(ctx, [{ practicalNumber, aim: result.aim ?? "", page: bodyStartPage }]);
+  }
+
+  drawLogoAllPages(doc, branding, certPage);
+  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
+  return doc;
+}
+
+/** Pure measurement mirror of a generic serif section (drawSectionLabel +
+ *  one drawWrappedSerif call at body size 11 / line height 14 + trailing
+ *  spacer) — the general-practical analogue of measureAlgorithmHeight. */
+export function measureSerifSectionHeight(doc: jsPDF, text: string, maxW: number): number {
+  doc.setFont(FONT_SERIF, "normal");
+  doc.setFontSize(11);
+  const lines = (doc.splitTextToSize(text, maxW) as string[]).length;
+  return SECTION_HEADING_H + lines * 14 + 10;
+}
+
+/**
+ * Body of a General Practical: the same page chrome and typography as the
+ * programming body, but sections come from the AI-chosen ordered list rather
+ * than fixed fields — only sections that exist are drawn, in order.
+ */
+function drawGeneralPracticalBody(
+  ctx: LayoutCtx,
+  practicalNumber: number,
+  title: string,
+  result: GeneralPracticalResult,
+  subject?: string
+): void {
+  let y = ctx.box.innerTop + 8;
+
+  ctx.doc.setFont(FONT_SERIF, "bold");
+  ctx.doc.setFontSize(11);
+  ctx.doc.setTextColor(0, 0, 0);
+  ctx.doc.text(`Practical - ${practicalNumber}`, ctx.box.innerLeft, y);
+  if (subject?.trim()) {
+    ctx.doc.text(subject.trim(), ctx.box.innerRight, y, { align: "right" });
+  }
+  y += 18;
+
+  const headingText = title.trim();
+  const heading = headingText ? `${practicalNumber}. ${headingText}` : `${practicalNumber}.`;
+  y = drawWrappedSerif(ctx, heading, ctx.box.innerLeft, y, ctx.box.innerWidth, 13, 15, "bold");
+  y += 10;
+
+  for (const section of result.sections) {
+    const text = section.content.trim();
+    if (!text) continue;
+    // Same keep-together rule as the programming sections: break early when
+    // the whole section fits on a fresh page, never strand a lone heading.
+    y = ensureSectionFits(ctx, y, measureSerifSectionHeight(ctx.doc, text, ctx.box.innerWidth));
+    y = drawSectionLabel(ctx, section.title, y);
+    y = drawWrappedSerif(ctx, text, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
+    y += 10;
+  }
+}
+
+export function buildGeneralPracticalPdf(
+  subject: string,
+  practicalNumber: number,
+  title: string,
+  result: GeneralPracticalResult,
+  branding?: Branding
+): jsPDF {
+  const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+
+  let certPage: number | null = null;
+  let indexPage: number | null = null;
+
+  if (branding?.includeCertificate) {
+    const certCtx = startPage(doc, pageW, pageH);
+    drawCertificatePage(certCtx, branding, subject);
+    certPage = doc.getNumberOfPages();
+    doc.addPage();
+  }
+  if (branding?.includeIndex) {
+    startPage(doc, pageW, pageH); // border only; table back-filled after layout
+    indexPage = doc.getNumberOfPages();
+    doc.addPage();
+  }
+
+  const ctx = startPage(doc, pageW, pageH);
+  const bodyStartPage = doc.getNumberOfPages();
+  drawGeneralPracticalBody(ctx, practicalNumber, title, result, subject);
+
+  if (indexPage !== null) {
+    doc.setPage(indexPage);
+    drawIndexPage(ctx, [{ practicalNumber, aim: title, page: bodyStartPage }]);
   }
 
   drawLogoAllPages(doc, branding, certPage);

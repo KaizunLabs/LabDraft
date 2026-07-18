@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   validateAim,
   validateBulkForm,
+  validateGeneralForm,
   validateLanguage,
   validatePracticalNumber,
   validateSingleForm,
+  validateStack,
   validateSubject
 } from "@/lib/validation";
+import { GENERAL_CATEGORIES } from "@/lib/general-practical";
 import { validateCustomLanguageName } from "@/lib/language";
 
 describe("validateSubject", () => {
@@ -127,6 +130,65 @@ describe("validateSingleForm", () => {
   });
 });
 
+describe("validateStack", () => {
+  it("rejects fewer than 2 or more than 4 technologies", () => {
+    expect(validateStack([])).toMatch(/at least 2/i);
+    expect(validateStack(["Python"])).toMatch(/at least 2/i);
+    expect(validateStack(["Python", "Flask", "HTML", "CSS", "SQL"])).toMatch(/at most 4/i);
+  });
+  it("rejects duplicates", () => {
+    expect(validateStack(["Python", "Python"])).toMatch(/duplicate/i);
+  });
+  it("rejects unknown technologies", () => {
+    expect(validateStack(["Python", "Brainfuck"])).toMatch(/valid technologies/i);
+  });
+  it("accepts 2-4 known, distinct technologies", () => {
+    expect(validateStack(["React", "Node.js"])).toBeNull();
+    expect(validateStack(["React", "Node.js", "Express.js", "MongoDB"])).toBeNull();
+  });
+});
+
+describe("validateSingleForm in Technology Stack mode", () => {
+  it("validates the stack instead of the language select, and skips customLanguage", () => {
+    const errors = validateSingleForm({
+      subject: "Web Dev",
+      aim: "Build a full-stack app.",
+      language: "Python",
+      practicalNumber: 1,
+      customLanguage: "",
+      generationMode: "stack",
+      stack: ["React"]
+    });
+    expect(errors.stack).toMatch(/at least 2/i);
+    expect(errors.language).toBeUndefined();
+    expect(errors.customLanguage).toBeUndefined();
+  });
+
+  it("passes with a valid 2-4 technology stack", () => {
+    const errors = validateSingleForm({
+      subject: "Web Dev",
+      aim: "Build a full-stack app.",
+      language: "Python",
+      practicalNumber: 1,
+      customLanguage: "",
+      generationMode: "stack",
+      stack: ["React", "Node.js", "MongoDB"]
+    });
+    expect(Object.keys(errors)).toHaveLength(0);
+  });
+
+  it("defaults to single-mode validation when generationMode is omitted (back-compat)", () => {
+    const errors = validateSingleForm({
+      subject: "Data Structures",
+      aim: "Implement a stack.",
+      language: "Python",
+      practicalNumber: 1,
+      customLanguage: ""
+    });
+    expect(Object.keys(errors)).toHaveLength(0);
+  });
+});
+
 describe("validateBulkForm", () => {
   it("validates only subject + language (per-method checks live in the hook)", () => {
     const errors = validateBulkForm({ subject: "", language: "NotALanguage", customLanguage: "" });
@@ -165,5 +227,56 @@ describe("validateCustomLanguageName", () => {
     for (const lang of ["C++", "C#", "F#", "Objective-C", "HTML/CSS", "Assembly"]) {
       expect(validateCustomLanguageName("Other", lang)).toBeNull();
     }
+  });
+});
+
+describe("validateGeneralForm", () => {
+  const valid = {
+    category: "science-engineering",
+    subject: "Physics",
+    practicalNumber: 1,
+    title: "To verify Ohm's Law",
+    aim: "",
+    instructions: ""
+  };
+
+  it("accepts a valid form (aim and instructions optional)", () => {
+    expect(validateGeneralForm(valid)).toEqual({});
+  });
+
+  it("rejects an unknown category", () => {
+    const errors = validateGeneralForm({ ...valid, category: "nope" });
+    expect(errors.category).toMatch(/valid category/i);
+  });
+
+  it("rejects a subject that belongs to the other category", () => {
+    const errors = validateGeneralForm({ ...valid, subject: "Operating Systems" });
+    expect(errors.subject).toMatch(/valid subject/i);
+  });
+
+  it("accepts every configured subject under its own category", () => {
+    for (const cat of GENERAL_CATEGORIES) {
+      for (const subject of cat.subjects) {
+        expect(
+          validateGeneralForm({ ...valid, category: cat.id, subject })
+        ).toEqual({});
+      }
+    }
+  });
+
+  it("requires a title and enforces its cap", () => {
+    expect(validateGeneralForm({ ...valid, title: "  " }).title).toMatch(/required/i);
+    expect(validateGeneralForm({ ...valid, title: "a".repeat(201) }).title).toMatch(/too long/i);
+    expect(validateGeneralForm({ ...valid, title: "a".repeat(200) })).toEqual({});
+  });
+
+  it("enforces the optional fields' caps without requiring them", () => {
+    expect(validateGeneralForm({ ...valid, aim: "a".repeat(501) }).aim).toMatch(/too long/i);
+    expect(validateGeneralForm({ ...valid, instructions: "a".repeat(1001) }).instructions).toMatch(/too long/i);
+  });
+
+  it("validates the practical number with the shared rule", () => {
+    expect(validateGeneralForm({ ...valid, practicalNumber: 0 }).practicalNumber).toMatch(/at least 1/i);
+    expect(validateGeneralForm({ ...valid, practicalNumber: NaN }).practicalNumber).toMatch(/required/i);
   });
 });

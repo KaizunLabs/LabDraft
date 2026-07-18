@@ -1,5 +1,13 @@
 import { normalizeSections, type PracticalSection } from "./ai-types";
+import {
+  isKnownGeneralSubject,
+  getGeneralCategory,
+  MAX_GENERAL_AIM_LENGTH,
+  MAX_GENERAL_INSTRUCTIONS_LENGTH,
+  MAX_GENERAL_TITLE_LENGTH
+} from "./general-practical";
 import { isValidLanguageName } from "./language";
+import { isValidLanguageOrStack, STACK_SEPARATOR } from "./technologies";
 import {
   checkDailyBudget,
   kvCheckRateLimit,
@@ -287,7 +295,10 @@ export type GenerateInput = {
   aim: string;
   language: string;
   sections: PracticalSection[];
+  programInputs?: string;
 };
+
+const MAX_PROGRAM_INPUTS_LENGTH = 1000;
 
 export function validateGenerateInput(body: unknown): { ok: true; data: GenerateInput } | SecurityDeny {
   if (!body || typeof body !== "object") {
@@ -323,19 +334,84 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
   // lib/language.ts), not just the built-in enum: the client always resolves
   // "Other" + its free-text field to the actual language name before this
   // request is sent, so by the time it arrives here there's nothing left to
-  // special-case.
+  // special-case. A Technology Stack selection instead arrives as several
+  // known technologies joined with STACK_SEPARATOR (see lib/technologies.ts)
+  // — the same join Code Studio already sends — and is checked against that
+  // known list rather than the permissive free-text pattern.
   const language = raw.language.trim();
-  if (!isValidLanguageName(language)) {
+  const validLanguage = language.includes(STACK_SEPARATOR)
+    ? isValidLanguageOrStack(language)
+    : isValidLanguageName(language);
+  if (!validLanguage) {
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
 
   // Sections are optional; when absent or malformed we default to all (back-compat).
   const sections = normalizeSections(raw.sections);
 
+  let programInputs: string | undefined;
+  if (raw.programInputs !== undefined) {
+    if (typeof raw.programInputs !== "string" || raw.programInputs.length > MAX_PROGRAM_INPUTS_LENGTH) {
+      return { ok: false, status: 400, error: "Invalid input provided." };
+    }
+    programInputs = raw.programInputs;
+  }
+
   return {
     ok: true,
-    data: { subject, practicalNumber, aim, language, sections }
+    data: { subject, practicalNumber, aim, language, sections, programInputs }
   };
+}
+
+export type GeneralGenerateInput = {
+  category: string;
+  subject: string;
+  practicalNumber: number;
+  title: string;
+  aim?: string;
+  instructions?: string;
+};
+
+/** Server-side validation for /api/generate-general. Category and subject
+ *  must both come from lib/general-practical.ts's configured lists — the
+ *  same lists the client's selectors render — so an arbitrary string can
+ *  never reach the AI prompt as a "subject". */
+export function validateGeneralGenerateInput(
+  body: unknown
+): { ok: true; data: GeneralGenerateInput } | SecurityDeny {
+  const deny: SecurityDeny = { ok: false, status: 400, error: "Invalid input provided." };
+  if (!body || typeof body !== "object") return deny;
+
+  const raw = body as Record<string, unknown>;
+
+  if (typeof raw.category !== "string" || !getGeneralCategory(raw.category)) return deny;
+  const category = raw.category;
+
+  if (typeof raw.subject !== "string" || !isKnownGeneralSubject(category, raw.subject)) return deny;
+  const subject = raw.subject;
+
+  const practicalNumber = Number(raw.practicalNumber);
+  if (!Number.isFinite(practicalNumber) || practicalNumber < 1 || practicalNumber > 100) return deny;
+
+  if (typeof raw.title !== "string") return deny;
+  const title = raw.title.trim();
+  if (!title || title.length > MAX_GENERAL_TITLE_LENGTH) return deny;
+
+  let aim: string | undefined;
+  if (raw.aim !== undefined) {
+    if (typeof raw.aim !== "string" || raw.aim.length > MAX_GENERAL_AIM_LENGTH) return deny;
+    aim = raw.aim.trim() || undefined;
+  }
+
+  let instructions: string | undefined;
+  if (raw.instructions !== undefined) {
+    if (typeof raw.instructions !== "string" || raw.instructions.length > MAX_GENERAL_INSTRUCTIONS_LENGTH) {
+      return deny;
+    }
+    instructions = raw.instructions.trim() || undefined;
+  }
+
+  return { ok: true, data: { category, subject, practicalNumber, title, aim, instructions } };
 }
 
 export type CodeStudioInput = {
@@ -345,15 +421,6 @@ export type CodeStudioInput = {
   prompt?: string;
   programInputs?: string;
 };
-
-const CODE_STUDIO_LANGUAGES = new Set([
-  "Python",
-  "C",
-  "C++",
-  "Java",
-  "Terminal/Bash",
-  "Linux Commands"
-]);
 
 export function validateCodeStudioInput(body: unknown): { ok: true; data: CodeStudioInput } | SecurityDeny {
   if (!body || typeof body !== "object") {
@@ -365,7 +432,10 @@ export function validateCodeStudioInput(body: unknown): { ok: true; data: CodeSt
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
 
-  if (typeof raw.language !== "string" || !CODE_STUDIO_LANGUAGES.has(raw.language)) {
+  // Accepts a single known technology or up to MAX_STACK_SIZE of them joined
+  // with STACK_SEPARATOR (Technology Stack mode) — see lib/technologies.ts,
+  // the single list the client's selectors and this check both read from.
+  if (typeof raw.language !== "string" || !isValidLanguageOrStack(raw.language)) {
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
 

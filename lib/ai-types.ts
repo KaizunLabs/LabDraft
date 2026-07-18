@@ -1,3 +1,5 @@
+import { STACK_SEPARATOR } from "./technologies";
+
 export const PRACTICAL_LANGUAGES = [
   "Python",
   "C",
@@ -81,6 +83,9 @@ export type PracticalResult = {
  *  custom language (see lib/language.ts) falls through to the default case,
  *  so new languages never require a change here. */
 export function getLanguagePromptHint(language: string): string {
+  if (language.includes(STACK_SEPARATOR)) {
+    return `This is a multi-technology stack (${language}). Write theory, algorithm, code, and expected output that plausibly involve all of these technologies working together (e.g. a frontend talking to a backend talking to a database), keeping each piece idiomatic to its own technology.`;
+  }
   switch (language) {
     case "Python":
       return "Use Python syntax and idiomatic structure.";

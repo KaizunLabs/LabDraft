@@ -5,20 +5,29 @@ import { BrandingProvider } from "@/components/BrandingContext";
 import BrandingModal from "@/components/BrandingModal";
 import MainNavbar from "@/components/MainNavbar";
 import PageBackground, { type PageBackgroundVariant } from "@/components/PageBackground";
+import GeneralPracticalForm from "@/components/GeneralPracticalForm";
+import LabTypeSelector from "@/components/LabTypeSelector";
 import PracticalBulkForm from "@/components/PracticalBulkForm";
 import PracticalBulkMethodPicker from "@/components/PracticalBulkMethodPicker";
 import PracticalSingleForm from "@/components/PracticalSingleForm";
 import PracticalWelcomeModal from "@/components/PracticalWelcomeModal";
 import { useBulkPracticalGeneration, type BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
+import { useGeneralPracticalForm } from "@/hooks/useGeneralPracticalForm";
 import { useSinglePracticalForm } from "@/hooks/useSinglePracticalForm";
+import type { LabType } from "@/lib/general-practical";
 
 type EntryChoice = null | "single" | "multiple";
 
 export default function PracticalGeneratorPage() {
   const [entryChoice, setEntryChoice] = useState<EntryChoice>(null);
   const [bulkMethod, setBulkMethod] = useState<BulkInputMethod>(null);
+  // "programming" preserves the pre-existing generator untouched; "general"
+  // swaps the single-practical form for the General Practical Lab (Phase 2).
+  // Both forms' hooks live here, so switching back and forth loses nothing.
+  const [labType, setLabType] = useState<LabType>("programming");
 
   const singleForm = useSinglePracticalForm();
+  const generalForm = useGeneralPracticalForm();
   const bulk = useBulkPracticalGeneration(bulkMethod);
 
   const showWelcome = entryChoice === null;
@@ -82,13 +91,26 @@ export default function PracticalGeneratorPage() {
           ) : null}
 
           {showSingleApp ? (
-            <PracticalSingleForm
-              form={singleForm}
-              onBack={() => {
-                setEntryChoice(null);
-                singleForm.resetOutput();
-              }}
-            />
+            <>
+              <LabTypeSelector value={labType} onChange={setLabType} />
+              {labType === "programming" ? (
+                <PracticalSingleForm
+                  form={singleForm}
+                  onBack={() => {
+                    setEntryChoice(null);
+                    singleForm.resetOutput();
+                  }}
+                />
+              ) : (
+                <GeneralPracticalForm
+                  form={generalForm}
+                  onBack={() => {
+                    setEntryChoice(null);
+                    generalForm.resetOutput();
+                  }}
+                />
+              )}
+            </>
           ) : null}
         </div>
       </main>

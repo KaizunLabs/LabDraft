@@ -17,11 +17,10 @@ import {
 } from "@/lib/api-security";
 import { isSandboxSupported, runInSandbox } from "@/lib/piston";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
-import { wrapUserInput } from "@/lib/utils";
+import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
+import { STACK_SEPARATOR } from "@/lib/technologies";
 
 export const maxDuration = 60;
-
-type StudioLanguage = "Python" | "C" | "C++" | "Java" | "Terminal/Bash" | "Linux Commands";
 
 type GenerateResponse = {
   code: string;
@@ -44,7 +43,14 @@ function makeGenerateParser(language: string) {
   };
 }
 
-function getLanguageGuidance(language: StudioLanguage): string {
+/** Accepts any technology name from lib/technologies.ts, or several joined
+ *  with STACK_SEPARATOR (Technology Stack mode) — new technologies fall
+ *  through to the generic default/stack branches, so this never needs a new
+ *  case just because the list in lib/technologies.ts grew. */
+function getLanguageGuidance(language: string): string {
+  if (language.includes(STACK_SEPARATOR)) {
+    return `This is a multi-technology stack (${language}). Write code/commands and output that plausibly involve all of these technologies working together (e.g. a frontend talking to a backend talking to a database), keeping each piece idiomatic to its own technology.`;
+  }
   switch (language) {
     case "Python":
       return "Use Python syntax and standard runtime behavior.";
@@ -59,16 +65,8 @@ function getLanguageGuidance(language: StudioLanguage): string {
     case "Linux Commands":
       return "Use Linux terminal command behavior and realistic command outputs.";
     default:
-      return "Use realistic language runtime behavior.";
+      return `Use realistic ${language} syntax/semantics and typical runtime or tooling behavior for that technology.`;
   }
-}
-
-function parseProgramInputLines(raw: string | undefined): string[] {
-  if (!raw?.trim()) return [];
-  return raw
-    .split(/\r?\n/)
-    .map((l) => l.trimEnd())
-    .filter((l) => l.length > 0);
 }
 
 export async function POST(req: Request) {
@@ -110,7 +108,7 @@ export async function POST(req: Request) {
 
   try {
     const { mode, language, code, prompt, programInputs } = validated.data;
-    const guidance = getLanguageGuidance(language as StudioLanguage);
+    const guidance = getLanguageGuidance(language);
     const inputLines = parseProgramInputLines(programInputs);
 
     if (mode === "simulate") {

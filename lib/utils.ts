@@ -18,6 +18,21 @@ export function wrapUserInput(label: string, value: string): string {
 }
 
 /**
+ * Splits a "Program Inputs" textarea value into the ordered list of values a
+ * program's input() / Scanner calls would consume — one per line, blank
+ * lines dropped. Shared by /api/code-studio (simulate mode) and
+ * /api/generate (Lab Manual's optional Program Inputs), so both build the
+ * same "user inputs in order" guidance from the same raw text.
+ */
+export function parseProgramInputLines(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l) => l.length > 0);
+}
+
+/**
  * Combines a caller-supplied AbortSignal with a timeout, so a fetch can be
  * cancelled either by the caller (e.g. a Cancel button) or by a hung
  * response, whichever happens first. Implemented by hand rather than with

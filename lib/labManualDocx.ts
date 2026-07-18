@@ -14,6 +14,7 @@ import {
   TextRun
 } from "docx";
 import type { PracticalResult } from "@/lib/ai-types";
+import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
 
 const MONO_FONT = "Courier New";
@@ -228,6 +229,70 @@ export function buildSinglePracticalDocx(
       {
         ...sectionChrome(branding),
         children: practicalChildren(subject, practicalNumber, language, result)
+      }
+    ]
+  });
+}
+
+/** General Practical body: same chrome and typography as practicalChildren,
+ *  but sections come from the AI-chosen ordered list — only what exists is
+ *  rendered, in order. */
+function generalPracticalChildren(
+  subject: string,
+  practicalNumber: number,
+  title: string,
+  result: GeneralPracticalResult
+): Paragraph[] {
+  const titleText = title.trim();
+  const children: Paragraph[] = [
+    new Paragraph({
+      spacing: { after: 100 },
+      children: [
+        new TextRun({
+          text: `Practical - ${practicalNumber}`,
+          bold: true,
+          size: 22,
+          font: BODY_FONT
+        }),
+        new TextRun({ text: `\t${subject.trim()}`, bold: true, size: 22, font: BODY_FONT })
+      ]
+    }),
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      spacing: { after: 160 },
+      children: [
+        new TextRun({
+          text: titleText ? `${practicalNumber}. ${titleText}` : `${practicalNumber}.`,
+          bold: true,
+          size: 28,
+          font: BODY_FONT,
+          color: "000000"
+        })
+      ]
+    })
+  ];
+
+  for (const section of result.sections) {
+    const text = section.content.trim();
+    if (!text) continue;
+    children.push(sectionLabel(section.title), ...bodyParagraphs(text));
+  }
+
+  return children;
+}
+
+export function buildGeneralPracticalDocx(
+  subject: string,
+  practicalNumber: number,
+  title: string,
+  result: GeneralPracticalResult,
+  branding?: Branding
+): Document {
+  return new Document({
+    sections: [
+      {
+        ...sectionChrome(branding),
+        children: generalPracticalChildren(subject, practicalNumber, title, result)
       }
     ]
   });

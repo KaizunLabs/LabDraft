@@ -2,35 +2,49 @@
 
 import html2canvas from "html2canvas";
 import { useMemo, useRef, useState, type RefObject } from "react";
-import GlassSelect from "@/components/GlassSelect";
+import ExecutionPathField from "@/components/ExecutionPathField";
 import MainNavbar from "@/components/MainNavbar";
 import PageBackground from "@/components/PageBackground";
+import TechMultiSelect from "@/components/TechMultiSelect";
+import TechSelect from "@/components/TechSelect";
 import VsCodeChrome from "@/components/VsCodeChrome";
 import { IconInput } from "@/components/PracticalIcons";
 import { readApiResponse } from "@/lib/api-client";
+import {
+  joinStack,
+  MAX_STACK_SIZE,
+  MIN_STACK_SIZE,
+  TECHNOLOGIES,
+  type GenerationMode
+} from "@/lib/technologies";
 
 type StudioMode = "simulate" | "generate";
-type StudioLanguage = "Python" | "C" | "C++" | "Java" | "Terminal/Bash" | "Linux Commands";
 
 type GenerateResult = {
   code: string;
   output: string;
 };
 
-const languages: StudioLanguage[] = [
-  "Python",
-  "C",
-  "C++",
-  "Java",
-  "Terminal/Bash",
-  "Linux Commands"
-];
-
-const languageSelectOptions = languages.map((item) => ({ value: item, label: item }));
-
 export default function CodeStudioPage() {
   const [mode, setMode] = useState<StudioMode>("simulate");
-  const [language, setLanguage] = useState<StudioLanguage>("Python");
+  const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
+  const [language, setLanguage] = useState<string>("Python");
+  const [stack, setStack] = useState<string[]>([]);
+
+  // The single string every downstream consumer (API request, VS Code
+  // chrome label, sandbox lookup) actually uses — Technology Stack mode is
+  // resolved to a joined string right here, so nothing past this point
+  // needs to know which generation mode produced it.
+  const effectiveLanguage = generationMode === "single" ? language : joinStack(stack);
+  const hasValidTechSelection = generationMode === "single" || stack.length >= MIN_STACK_SIZE;
+
+  // Off by default; purely a display element (never sent to the AI or
+  // stored in the result) — same pattern as the Lab Manual generator's
+  // execution path field.
+  const [showExecutionPath, setShowExecutionPath] = useState(false);
+  const [executionPath, setExecutionPath] = useState("");
+  const activeExecutionPath =
+    showExecutionPath && executionPath.trim() ? executionPath.trim() : undefined;
 
   const [simulateInput, setSimulateInput] = useState("");
   const [simulateProgramInputs, setSimulateProgramInputs] = useState("");
@@ -47,8 +61,14 @@ export default function CodeStudioPage() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedOutput, setCopiedOutput] = useState(false);
 
-  const canRunSimulation = useMemo(() => simulateInput.trim().length > 0, [simulateInput]);
-  const canGenerateCode = useMemo(() => generatePrompt.trim().length > 0, [generatePrompt]);
+  const canRunSimulation = useMemo(
+    () => simulateInput.trim().length > 0 && hasValidTechSelection,
+    [simulateInput, hasValidTechSelection]
+  );
+  const canGenerateCode = useMemo(
+    () => generatePrompt.trim().length > 0 && hasValidTechSelection,
+    [generatePrompt, hasValidTechSelection]
+  );
 
   const simulateTerminalRef = useRef<HTMLDivElement | null>(null);
   const generateOutputRef = useRef<HTMLDivElement | null>(null);
@@ -66,7 +86,7 @@ export default function CodeStudioPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "simulate",
-          language,
+          language: effectiveLanguage,
           code: simulateInput,
           programInputs: simulateProgramInputs
         })
@@ -101,7 +121,7 @@ export default function CodeStudioPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "generate",
-          language,
+          language: effectiveLanguage,
           prompt: generatePrompt
         })
       });
@@ -153,7 +173,7 @@ export default function CodeStudioPage() {
       <PageBackground variant="code-studio" />
       <MainNavbar />
 
-      <div className="page-fade-in relative z-[1] mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="page-fade-in relative z-[1] mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pb-28 sm:pt-12 md:pb-32">
         <header className="mb-8">
           <p className="section-kicker">— CODE STUDIO</p>
           <h1 className="mt-2 text-[clamp(2rem,4vw,3rem)] font-bold tracking-[-0.02em] text-ld-text">
@@ -166,7 +186,27 @@ export default function CodeStudioPage() {
         </header>
 
         <div className="card-ld card-ld-static hover:!translate-y-0 !p-5 sm:!p-8">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="block">
+            <span className="tag-label mb-2 block">Generation Mode</span>
+            <div className="pill-tab-switcher">
+              <button
+                type="button"
+                onClick={() => setGenerationMode("single")}
+                className={pillTab(generationMode === "single")}
+              >
+                Single Technology
+              </button>
+              <button
+                type="button"
+                onClick={() => setGenerationMode("stack")}
+                className={pillTab(generationMode === "stack")}
+              >
+                Technology Stack
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="pill-tab-switcher">
               <button
                 type="button"
@@ -190,23 +230,48 @@ export default function CodeStudioPage() {
               </button>
             </div>
             <div className="block w-full sm:w-auto">
-              <span className="tag-label mb-2 block">Language</span>
-              <GlassSelect
-                id="code-studio-language"
-                ariaLabel="Language"
-                value={language}
-                onChange={(v) => setLanguage(v as StudioLanguage)}
-                options={languageSelectOptions}
-                className="w-full sm:min-w-[220px]"
-              />
+              <span className="tag-label mb-2 block">
+                {generationMode === "stack" ? "Technology Stack" : "Language"}
+              </span>
+              {generationMode === "single" ? (
+                <TechSelect
+                  id="code-studio-language"
+                  ariaLabel="Language"
+                  value={language}
+                  onChange={setLanguage}
+                  options={TECHNOLOGIES}
+                  className="w-full sm:min-w-[220px]"
+                />
+              ) : (
+                <TechMultiSelect
+                  id="code-studio-stack"
+                  ariaLabel="Technology stack"
+                  value={stack}
+                  onChange={setStack}
+                  options={TECHNOLOGIES}
+                  min={MIN_STACK_SIZE}
+                  max={MAX_STACK_SIZE}
+                  className="w-full sm:min-w-[280px]"
+                />
+              )}
             </div>
+          </div>
+
+          <div className="mt-5">
+            <ExecutionPathField
+              idPrefix="code-studio-exec-path"
+              enabled={showExecutionPath}
+              onToggle={setShowExecutionPath}
+              value={executionPath}
+              onChange={setExecutionPath}
+            />
           </div>
 
           {mode === "simulate" ? (
             <section className="mt-8 space-y-6">
               <div className="grid gap-6 lg:grid-cols-2">
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
-                  <VsCodeChrome variant="editor" language={language} />
+                  <VsCodeChrome variant="editor" language={effectiveLanguage} />
                   <textarea
                     value={simulateInput}
                     onChange={(e) => setSimulateInput(e.target.value)}
@@ -219,6 +284,11 @@ export default function CodeStudioPage() {
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
                   <VsCodeChrome variant="terminal" />
                   <div ref={simulateTerminalRef} className="ide-terminal-body">
+                    {activeExecutionPath ? (
+                      <div className="mb-2 whitespace-pre-wrap break-words text-[#8b939c]">
+                        {activeExecutionPath}&gt;
+                      </div>
+                    ) : null}
                     {simulateOutput || "$ Output will appear here..."}
                   </div>
                   {simulateOutputReady && simulateEngine ? (
@@ -325,6 +395,11 @@ export default function CodeStudioPage() {
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
                   <VsCodeChrome variant="terminal" />
                   <div ref={generateOutputRef} className="ide-terminal-body min-h-[160px]">
+                    {activeExecutionPath ? (
+                      <div className="mb-2 whitespace-pre-wrap break-words text-[#8b939c]">
+                        {activeExecutionPath}&gt;
+                      </div>
+                    ) : null}
                     {generateResult?.output || "$ Expected output will appear here..."}
                   </div>
                   {generateOutputReady ? (

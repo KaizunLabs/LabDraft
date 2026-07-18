@@ -8,15 +8,20 @@ import ExecutionPathField from "@/components/ExecutionPathField";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
 import GenerationProgressPanel from "@/components/GenerationProgressPanel";
 import GlassSelect from "@/components/GlassSelect";
+import ProgramInputsField from "@/components/ProgramInputsField";
 import ResultSections from "@/components/ResultSections";
 import SectionPicker from "@/components/SectionPicker";
+import TechMultiSelect from "@/components/TechMultiSelect";
 import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
+import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
 
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
 const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
+
+const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
 
 export default function PracticalSingleForm({
   form,
@@ -36,7 +41,15 @@ export default function PracticalSingleForm({
     setLanguage,
     customLanguage,
     setCustomLanguage,
+    generationMode,
+    setGenerationMode,
+    stack,
+    setStack,
     effectiveLanguage,
+    showProgramInputs,
+    setShowProgramInputs,
+    programInputs,
+    setProgramInputs,
     sections,
     setSections,
     showExecutionPath,
@@ -160,20 +173,58 @@ export default function PracticalSingleForm({
           </label>
 
           <div className="block">
-            <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
-            <GlassSelect
-              id="single-language"
-              ariaLabel="Programming language"
-              value={language}
-              onChange={(v) => setLanguage(v as PracticalLanguage)}
-              options={languageSelectOptions}
-            />
-            {showFieldError("language") ? (
-              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
-            ) : null}
+            <span className="tag-label mb-2 block">Generation Mode</span>
+            <div className="pill-tab-switcher">
+              <button
+                type="button"
+                onClick={() => setGenerationMode("single")}
+                className={pillTab(generationMode === "single")}
+              >
+                Single Technology
+              </button>
+              <button
+                type="button"
+                onClick={() => setGenerationMode("stack")}
+                className={pillTab(generationMode === "stack")}
+              >
+                Technology Stack
+              </button>
+            </div>
           </div>
 
-          {isCustomLanguageSelected(language) ? (
+          {generationMode === "single" ? (
+            <div className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
+              <GlassSelect
+                id="single-language"
+                ariaLabel="Programming language"
+                value={language}
+                onChange={(v) => setLanguage(v as PracticalLanguage)}
+                options={languageSelectOptions}
+              />
+              {showFieldError("language") ? (
+                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
+              <TechMultiSelect
+                id="single-stack"
+                ariaLabel="Technology stack"
+                value={stack}
+                onChange={setStack}
+                options={TECHNOLOGIES}
+                min={MIN_STACK_SIZE}
+                max={MAX_STACK_SIZE}
+              />
+              {showFieldError("stack") ? (
+                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+              ) : null}
+            </div>
+          )}
+
+          {generationMode === "single" && isCustomLanguageSelected(language) ? (
             <label className="block">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-sm font-medium text-ld-text2">Programming Language</span>
@@ -205,6 +256,14 @@ export default function PracticalSingleForm({
             onToggle={setShowExecutionPath}
             value={executionPath}
             onChange={setExecutionPath}
+          />
+
+          <ProgramInputsField
+            idPrefix="single-program-inputs"
+            enabled={showProgramInputs}
+            onToggle={setShowProgramInputs}
+            value={programInputs}
+            onChange={setProgramInputs}
           />
 
           <button

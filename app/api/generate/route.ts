@@ -1,6 +1,6 @@
 import type { PracticalResult, PracticalSection } from "@/lib/ai-types";
 import { getLanguagePromptHint, SECTION_TO_FIELD } from "@/lib/ai-types";
-import { wrapUserInput } from "@/lib/utils";
+import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
@@ -113,7 +113,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { subject, practicalNumber, aim, language, sections } = validated.data;
+    const { subject, practicalNumber, aim, language, sections, programInputs } = validated.data;
     const languageHint = getLanguagePromptHint(language);
 
     const has = (s: PracticalSection) => sections.includes(s);
@@ -121,6 +121,7 @@ export async function POST(req: Request) {
     const responseSchema = buildResponseSchema(fields);
     const wantsCode = has("code");
     const wantsOutput = has("output");
+    const inputLines = parseProgramInputLines(programInputs);
 
     const WRITING_PERSPECTIVES = [
       "concept-first (introducing theoretical concepts and definitions before showing applications)",
@@ -159,6 +160,11 @@ export async function POST(req: Request) {
           ? 'The "expectedOutput" must be realistic for the code and language.'
           : 'The "expectedOutput" must be a realistic sample result for the given task.'
       );
+      if (inputLines.length > 0) {
+        requirements.push(
+          'Use the provided Program Inputs, in order, as the runtime input values the code/task reads (e.g. via input() or a scanner). The "expectedOutput" must reflect what would actually happen with those exact values — include any prompts and echoed input if the language/task would normally show them.'
+        );
+      }
     }
     requirements.push(
       `Make this manual unique and write it with a "${perspective}" perspective. Use unique sentence structures and academic wording so it does not look identical to other generated manuals for the same aim.`
@@ -182,7 +188,11 @@ Inputs:
 - Subject: ${wrapUserInput("subject", subject)}
 - Practical Number: ${practicalNumber}
 - Aim: ${wrapUserInput("aim", aim)}
-- Programming Language: ${wrapUserInput("language", language)}
+- Programming Language: ${wrapUserInput("language", language)}${
+      inputLines.length > 0
+        ? `\n- Program Inputs (in order): ${wrapUserInput("programInputs", inputLines.map((v) => JSON.stringify(v)).join(", "))}`
+        : ""
+    }
 
 Requirements:
 - Output MUST be valid JSON only (no markdown, no backticks), matching this schema exactly and including NO other keys:
