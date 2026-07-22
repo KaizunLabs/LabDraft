@@ -1,0 +1,105 @@
+/**
+ * Client-side "Option D" render pipeline: turn a validated ScreenshotSpec into
+ * a PNG by mounting its faithful HTML skin off-screen and rasterizing it with
+ * html2canvas at 2x device scale — the exact technique Code Studio already
+ * uses to capture its VS Code chrome. No server, no headless browser, no
+ * per-image cost. The PNG drops straight into the existing client-side PDF/
+ * DOCX export plumbing (the screenshots map).
+ *
+ * Degrades gracefully: any failure or timeout returns null, and the caller
+ * falls back to the dashed "[Insert screenshot: ...]" placeholder — a render
+ * problem never breaks the export.
+ */
+import html2canvas from "html2canvas";
+import type { ScreenshotSpec } from "@/lib/ai-types";
+import type { ScreenshotAsset } from "@/lib/screenshots";
+import { buildSkinHtml } from "@/lib/screenshots/skins";
+
+const CAPTURE_SCALE = 2;
+const RENDER_TIMEOUT_MS = 8000;
+
+/** hash(spec) -> rendered PNG, so re-exporting (or re-rendering) the same
+ *  practical reuses the capture instead of rasterizing again. */
+const cache = new Map<string, ScreenshotAsset>();
+
+function cacheKey(spec: ScreenshotSpec): string {
+  return JSON.stringify(spec);
+}
+
+/** A single reusable off-screen host, kept out of layout/paint but still
+ *  rasterizable (html2canvas walks the real DOM box, so it must be attached
+ *  and sized, not display:none). */
+function getHost(): HTMLDivElement {
+  let host = document.getElementById("ld-skin-host") as HTMLDivElement | null;
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "ld-skin-host";
+    host.setAttribute("aria-hidden", "true");
+    host.style.position = "fixed";
+    host.style.left = "-100000px";
+    host.style.top = "0";
+    host.style.pointerEvents = "none";
+    host.style.opacity = "0";
+    host.style.zIndex = "-1";
+    document.body.appendChild(host);
+  }
+  return host;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error("render timeout")), ms))
+  ]);
+}
+
+/**
+ * Renders a spec to a PNG data URL. Returns null on any failure so the caller
+ * can fall back to the placeholder. Server-safe: returns null if called where
+ * there is no DOM.
+ */
+export async function renderSpecToPng(spec: ScreenshotSpec): Promise<ScreenshotAsset | null> {
+  if (typeof document === "undefined") return null;
+
+  const key = cacheKey(spec);
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const { html, width } = buildSkinHtml(spec);
+  const host = getHost();
+  const mount = document.createElement("div");
+  mount.style.width = `${width}px`;
+  mount.style.display = "inline-block";
+  mount.innerHTML = html;
+  host.appendChild(mount);
+
+  try {
+    // Let layout settle (and web fonts, if any, swap in) before capture.
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+    const target = (mount.firstElementChild as HTMLElement) ?? mount;
+    const canvas = await withTimeout(
+      html2canvas(target, {
+        scale: CAPTURE_SCALE,
+        backgroundColor: null,
+        logging: false,
+        useCORS: true
+      }),
+      RENDER_TIMEOUT_MS
+    );
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const asset: ScreenshotAsset = {
+      dataUrl,
+      width: canvas.width,
+      height: canvas.height,
+      format: "PNG"
+    };
+    cache.set(key, asset);
+    return asset;
+  } catch {
+    return null;
+  } finally {
+    host.removeChild(mount);
+  }
+}

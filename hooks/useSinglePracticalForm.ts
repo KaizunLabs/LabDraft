@@ -14,7 +14,7 @@ import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sec
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateSingleForm, type FieldErrors } from "@/lib/validation";
 import { resolveLanguage } from "@/lib/language";
-import type { ScreenshotAsset } from "@/lib/screenshots";
+import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
 
 export function useSinglePracticalForm() {
@@ -55,11 +55,19 @@ export function useSinglePracticalForm() {
   // who never touches this sees any change in behavior. See
   // resolveEffectiveEnvironment (lib/ai-types.ts).
   const [environment, setEnvironment] = useState<PracticalEnvironment>("auto");
-  // Screenshot attachments for terminal-environment steps, keyed by
+  // Screenshot slots for terminal-environment steps, keyed by
   // lib/screenshots.ts's screenshotSlotKey. Session-only — never persisted,
-  // reset on every new generation (a new result's steps don't correspond to
-  // the previous one's slots).
-  const [screenshots, setScreenshots] = useState<Record<string, ScreenshotAsset>>({});
+  // reset on every new generation. Auto-rendered tool-skin captures and
+  // user uploads share one map (see useScreenshotMap).
+  const {
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
+    attachScreenshot,
+    autoAttachScreenshot,
+    removeScreenshot,
+    resetScreenshots
+  } = useScreenshotMap();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,19 +102,6 @@ export function useSinglePracticalForm() {
     [environment, effectiveLanguage, subject]
   );
 
-  function attachScreenshot(slotKey: string, asset: ScreenshotAsset) {
-    setScreenshots((prev) => ({ ...prev, [slotKey]: asset }));
-  }
-
-  function removeScreenshot(slotKey: string) {
-    setScreenshots((prev) => {
-      if (!(slotKey in prev)) return prev;
-      const next = { ...prev };
-      delete next[slotKey];
-      return next;
-    });
-  }
-
   // Synchronous re-entrancy guard: `loading` (state) can't close the window
   // between a click and React's next commit, so a fast double-click or a
   // script firing clicks faster than a frame could both read the same stale
@@ -128,7 +123,7 @@ export function useSinglePracticalForm() {
     setLoading(true);
     setError(null);
     setResult(null);
-    setScreenshots({});
+    resetScreenshots();
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
@@ -167,7 +162,7 @@ export function useSinglePracticalForm() {
     setError(null);
     setResult(null);
     setSubmitAttempted(false);
-    setScreenshots({});
+    resetScreenshots();
   }
 
   return {
@@ -179,7 +174,10 @@ export function useSinglePracticalForm() {
     setEnvironment,
     effectiveEnvironment,
     screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
     attachScreenshot,
+    autoAttachScreenshot,
     removeScreenshot,
     aim,
     setAim,

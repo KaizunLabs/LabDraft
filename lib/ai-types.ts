@@ -60,7 +60,52 @@ export type TerminalStep = {
   command: string;
   observation: string;
   screenshotHint: string | null;
+  /** Tool-native structured data for the step's screenshot slot, when the
+   *  model can produce it (see ScreenshotSpec). Optional and additive: a
+   *  step with a `screenshotHint` but no `screenshot` still renders a
+   *  faithful terminal skin from `command`/`observation`, and a malformed
+   *  `screenshot` is dropped rather than failing the whole generation. */
+  screenshot?: ScreenshotSpec | null;
 };
+
+/** One open port row in an nmap report. */
+export type NmapPort = {
+  port: number;
+  state: string;
+  service: string;
+  version: string;
+};
+
+/** One packet row in a Wireshark capture. */
+export type WiresharkPacket = {
+  no: number;
+  time: string;
+  src: string;
+  dst: string;
+  proto: string;
+  length: number;
+  info: string;
+};
+
+/**
+ * Tool-native structured data for a screenshot step, discriminated by `tool`.
+ * Each variant maps to one HTML/CSS skin (lib/screenshots/skins) that renders
+ * a pixel-faithful replica of that tool's window from these fields — so the
+ * captured PNG matches the real tool's chrome/layout while its content is the
+ * model's own generated data. All variants are optional to the pipeline: an
+ * absent or invalid spec falls back to the terminal skin (command + stdout).
+ */
+export type ScreenshotSpec =
+  | { tool: "terminal"; variant: "kali" | "linux"; command: string; stdout: string }
+  | { tool: "nmap"; target: string; startedAt: string; elapsed: string; ports: NmapPort[] }
+  | { tool: "jadx"; className: string; packageTree: string[]; decompiledJava: string }
+  | { tool: "wireshark"; filter: string; packets: WiresharkPacket[] }
+  | { tool: "metasploit"; command: string; output: string }
+  | { tool: "burp"; host: string; method: string; path: string; requestRaw: string; responseRaw: string };
+
+/** The tool discriminators, for prompt/validation reuse. */
+export const SCREENSHOT_TOOLS = ["terminal", "nmap", "jadx", "wireshark", "metasploit", "burp"] as const;
+export type ScreenshotTool = (typeof SCREENSHOT_TOOLS)[number];
 
 /** Sections the user can choose to generate. "aim" is always included (it is
  *  the practical's heading/title); the rest are opt-in via the SectionPicker. */

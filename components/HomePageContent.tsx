@@ -9,7 +9,6 @@ import PageBackground from "@/components/PageBackground";
 import MainNavbar from "@/components/MainNavbar";
 import StatsSection from "@/components/StatsSection";
 import TechMarquee from "@/components/TechMarquee";
-import RoadmapSection from "@/components/RoadmapSection";
 
 function HomePageInner() {
   const { runNavTransition } = useHomeScroll();
@@ -60,7 +59,6 @@ function HomePageInner() {
 
       <StatsSection />
       <TechMarquee />
-      <RoadmapSection />
 
       <RevealOnScroll>
         <section className="section-glass-ld relative overflow-hidden">

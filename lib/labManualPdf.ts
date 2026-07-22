@@ -549,11 +549,14 @@ const SCREENSHOT_PLACEHOLDER_H = 90;
 const SCREENSHOT_MAX_H = 260;
 const SCREENSHOT_GAP_AFTER = 12;
 
+/** Height of the "Figure: ..." caption drawn under an embedded screenshot. */
+const SCREENSHOT_CAPTION_H = 14;
+
 /** Pure measurement mirror of drawScreenshotSlot's height (+ trailing gap). */
 function measureScreenshotSlotHeight(asset: ScreenshotAsset | undefined, innerWidth: number): number {
   if (!asset) return SCREENSHOT_PLACEHOLDER_H + SCREENSHOT_GAP_AFTER;
   const scale = Math.min(1, innerWidth / asset.width);
-  return Math.min(SCREENSHOT_MAX_H, asset.height * scale) + SCREENSHOT_GAP_AFTER;
+  return Math.min(SCREENSHOT_MAX_H, asset.height * scale) + SCREENSHOT_CAPTION_H + SCREENSHOT_GAP_AFTER;
 }
 
 /**
@@ -574,14 +577,23 @@ function drawScreenshotSlot(
     const scale = Math.min(1, innerWidth / asset.width);
     const w = asset.width * scale;
     const h = Math.min(SCREENSHOT_MAX_H, asset.height * scale);
-    if (y + h > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+    const captionH = 14;
+    if (y + h + captionH > ctx.box.innerBottom) y = addPageWithBorder(ctx);
     try {
-      ctx.doc.addImage(asset.dataUrl, asset.format, ctx.box.innerLeft, y, w, h, undefined, "MEDIUM");
+      // Centered within the content width when narrower than the column.
+      const x = ctx.box.innerLeft + (innerWidth - w) / 2;
+      ctx.doc.addImage(asset.dataUrl, asset.format, x, y, w, h, undefined, "MEDIUM");
     } catch {
       // A corrupt/unsupported image shouldn't sink the whole export — the
       // slot simply stays blank rather than throwing.
     }
-    return y + h + SCREENSHOT_GAP_AFTER;
+    // "Figure: <label>" caption under the image.
+    ctx.doc.setFont(FONT_SERIF, "italic");
+    ctx.doc.setFontSize(9);
+    ctx.doc.setTextColor(110, 110, 110);
+    ctx.doc.text(`Figure: ${hint}`, ctx.box.innerLeft + innerWidth / 2, y + h + 10, { align: "center" });
+    ctx.doc.setTextColor(0, 0, 0);
+    return y + h + captionH + SCREENSHOT_GAP_AFTER;
   }
 
   const h = SCREENSHOT_PLACEHOLDER_H;
@@ -607,6 +619,11 @@ function drawScreenshotSlot(
  * (drawTerminalBlock), followed by a screenshot slot when the step has a
  * screenshotHint. Replaces the single buildTerminalSession blob used for
  * ide/auto-as-ide practicals — see drawPracticalBody below.
+ *
+ * When an execution path is set, it's redrawn above every step's terminal
+ * block (not just the first) — each command is its own "cd into this
+ * directory, then run" moment, same as a real terminal session repeating its
+ * prompt/cwd before each command.
  */
 function drawStepsBlock(
   ctx: LayoutCtx,
@@ -614,18 +631,25 @@ function drawStepsBlock(
   environment: "linux" | "kali",
   screenshots: ScreenshotMap | undefined,
   practicalNumber: number,
-  y: number
+  y: number,
+  executionPath?: string
 ): number {
+  const execPath = executionPath?.trim();
+
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     const sessionText = buildStepSessionText(step, environment);
     const asset = screenshots?.[`${practicalNumber}:${i}`];
 
     const stepHeight =
+      (execPath ? measureExecutionPathHeight(ctx.doc, execPath, ctx.box.innerWidth) : 0) +
       measureTerminalBlockHeight(ctx.doc, sessionText, ctx.box.innerWidth) +
       (step.screenshotHint ? measureScreenshotSlotHeight(asset, ctx.box.innerWidth) : 0);
     y = ensureSectionFits(ctx, y, stepHeight);
 
+    if (execPath) {
+      y = drawExecutionPathLine(ctx, execPath, y);
+    }
     y = drawTerminalBlock(ctx, sessionText, y);
     if (step.screenshotHint) {
       y = drawScreenshotSlot(ctx, step.screenshotHint, asset, y);
@@ -703,16 +727,14 @@ function drawPracticalBody(
         measureTerminalBlockHeight(ctx.doc, buildStepSessionText(result.steps[0], environment === "kali" ? "kali" : "linux"), ctx.box.innerWidth)
     );
     y = drawSectionLabel(ctx, "Output:", y);
-    if (execPath) {
-      y = drawExecutionPathLine(ctx, execPath, y);
-    }
     y = drawStepsBlock(
       ctx,
       result.steps,
       environment === "kali" ? "kali" : "linux",
       screenshots,
       practicalNumber,
-      y
+      y,
+      execPath
     );
   } else if (result.expectedOutput?.trim()) {
     const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);

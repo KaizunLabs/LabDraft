@@ -52,6 +52,20 @@ function PracticalGeneratorInner() {
     setLabTypeChosen(true);
   }
 
+  // Backs the stepper's clickable steps (Mode / Single-Multiple) — same
+  // "go back a screen" behavior as the existing "← Change number of
+  // practicals" / "Start over" text links, just reachable from the stepper too.
+  function navigateToStep(step: PracticalStep) {
+    if (step === "mode") {
+      setLabTypeChosen(false);
+      setEntryChoice(null);
+      setBulkMethod(null);
+    } else if (step === "count") {
+      setEntryChoice(null);
+      setBulkMethod(null);
+    }
+  }
+
   const showLabTypeGate = !labTypeChosen;
   const showWelcome = labTypeChosen && entryChoice === null;
   const showBulkMethodPicker = entryChoice === "multiple" && bulkMethod === null;
@@ -92,7 +106,7 @@ function PracticalGeneratorInner() {
     <BrandingProvider>
       <main
         className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text"
-        data-lab-mode={labType === "general" ? "general" : undefined}
+        data-accent={labType === "general" ? "rose" : undefined}
       >
         <PageBackground variant={bgVariant} />
         <MainNavbar />
@@ -137,7 +151,9 @@ function PracticalGeneratorInner() {
         ) : null}
 
         <div className="relative z-[1] mx-auto max-w-5xl px-6 py-12 md:py-16">
-          {showBulkApp || showSingleApp ? <PracticalStepper current={appStep} /> : null}
+          {showBulkApp || showSingleApp ? (
+            <PracticalStepper current={appStep} onNavigate={navigateToStep} />
+          ) : null}
 
           {showBulkApp && bulkMethod && labType === "programming" ? (
             <PracticalBulkForm

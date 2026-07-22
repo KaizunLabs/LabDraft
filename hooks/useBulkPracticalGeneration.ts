@@ -15,7 +15,8 @@ import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } f
 import { validateBulkForm, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import { deriveLanguageSelection, resolveLanguage } from "@/lib/language";
-import type { ScreenshotAsset } from "@/lib/screenshots";
+import { joinStack, STACK_SEPARATOR, type GenerationMode } from "@/lib/technologies";
+import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -100,6 +101,14 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   const [bulkLanguage, setBulkLanguage] = useState<PracticalLanguage>("Python");
   // Free-text field, only meaningful (and only validated) while bulkLanguage === "Other".
   const [bulkCustomLanguage, setBulkCustomLanguage] = useState("");
+
+  // "single" preserves the pre-existing workflow untouched; "stack" swaps the
+  // language select for a 2-4 technology multi-select — same choice as the
+  // single-practical form (see useSinglePracticalForm), applied to the whole
+  // batch (one stack for every practical, same scope as language/subject).
+  const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
+  const [stack, setStack] = useState<string[]>([]);
+
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
   // Revealed once the user has tried to submit — same reasoning as the
@@ -110,16 +119,21 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       validateBulkForm({
         subject: bulkSubject,
         language: bulkLanguage,
-        customLanguage: bulkCustomLanguage
+        customLanguage: bulkCustomLanguage,
+        generationMode,
+        stack
       }),
-    [bulkSubject, bulkLanguage, bulkCustomLanguage]
+    [bulkSubject, bulkLanguage, bulkCustomLanguage, generationMode, stack]
   );
 
   // The single language string every downstream consumer (API requests,
-  // combined PDF/DOCX, saved draft) actually uses — see resolveLanguage.
+  // combined PDF/DOCX, saved draft) actually uses — a Technology Stack
+  // selection is joined into the same kind of string Code Studio and the
+  // single-practical form already send, so nothing past this point needs to
+  // know which generation mode produced it.
   const effectiveBulkLanguage = useMemo(
-    () => resolveLanguage(bulkLanguage, bulkCustomLanguage),
-    [bulkLanguage, bulkCustomLanguage]
+    () => (generationMode === "stack" ? joinStack(stack) : resolveLanguage(bulkLanguage, bulkCustomLanguage)),
+    [generationMode, stack, bulkLanguage, bulkCustomLanguage]
   );
 
   // "auto" (the default) applies to every practical in this batch, same
@@ -129,24 +143,20 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     () => resolveEffectiveEnvironment(bulkEnvironment, effectiveBulkLanguage, bulkSubject),
     [bulkEnvironment, effectiveBulkLanguage, bulkSubject]
   );
-  // Screenshot attachments shared across the whole batch, keyed by
+  // Screenshot slots shared across the whole batch, keyed by
   // lib/screenshots.ts's screenshotSlotKey (`${practicalNumber}:${stepIndex}`)
   // — unambiguous across every practical in the run. Session-only, like the
-  // single form's — never written into the localStorage draft.
-  const [screenshots, setScreenshots] = useState<Record<string, ScreenshotAsset>>({});
-
-  const attachScreenshot = useCallback((slotKey: string, asset: ScreenshotAsset) => {
-    setScreenshots((prev) => ({ ...prev, [slotKey]: asset }));
-  }, []);
-
-  const removeScreenshot = useCallback((slotKey: string) => {
-    setScreenshots((prev) => {
-      if (!(slotKey in prev)) return prev;
-      const next = { ...prev };
-      delete next[slotKey];
-      return next;
-    });
-  }, []);
+  // single form's — never written into the localStorage draft. Auto-rendered
+  // tool-skin captures and user uploads share one map (see useScreenshotMap).
+  const {
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
+    attachScreenshot,
+    autoAttachScreenshot,
+    removeScreenshot,
+    resetScreenshots
+  } = useScreenshotMap();
 
   useEffect(() => {
     setSectionsState(loadSectionPrefs());
@@ -197,10 +207,20 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     const draft = loadDraft();
     if (!draft) return;
     setBulkSubject((prev) => prev || draft.subject);
-    const { language: restoredLanguage, customLanguage: restoredCustomLanguage } =
-      deriveLanguageSelection(draft.language);
-    setBulkLanguage(restoredLanguage);
-    setBulkCustomLanguage(restoredCustomLanguage);
+    // A Technology Stack draft was saved as several known technologies
+    // joined with STACK_SEPARATOR (see effectiveBulkLanguage) — restore
+    // straight into stack mode instead of forcing it through
+    // deriveLanguageSelection, which only knows about the single-language
+    // select and would otherwise restore it as one giant "Other" value.
+    if (draft.language.includes(STACK_SEPARATOR)) {
+      setGenerationMode("stack");
+      setStack(draft.language.split(STACK_SEPARATOR));
+    } else {
+      const { language: restoredLanguage, customLanguage: restoredCustomLanguage } =
+        deriveLanguageSelection(draft.language);
+      setBulkLanguage(restoredLanguage);
+      setBulkCustomLanguage(restoredCustomLanguage);
+    }
     setBulkResults(draft.results);
     setRestoredDraft(true);
   }, []);
@@ -374,11 +394,13 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       const formErrors = validateBulkForm({
         subject: bulkSubject,
         language: bulkLanguage,
-        customLanguage: bulkCustomLanguage
+        customLanguage: bulkCustomLanguage,
+        generationMode,
+        stack
       });
       if (Object.keys(formErrors).length > 0) {
         setSubmitAttempted(true);
-        setBulkError(formErrors.subject ?? formErrors.language ?? formErrors.customLanguage);
+        setBulkError(formErrors.subject ?? formErrors.language ?? formErrors.customLanguage ?? formErrors.stack);
         return;
       }
 
@@ -452,7 +474,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       // successful practical re-creates the draft.
       setBulkResults(null);
       setFailedItems([]);
-      setScreenshots({});
+      resetScreenshots();
       clearDraft();
 
       await runGeneration(list, []);
@@ -587,7 +609,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setPasteText("");
     setFailedItems([]);
     setRestoredDraft(false);
-    setScreenshots({});
+    resetScreenshots();
     clearDraft();
   }
 
@@ -596,6 +618,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkSubject("");
     setBulkLanguage("Python");
     setBulkCustomLanguage("");
+    setGenerationMode("single");
+    setStack([]);
     setBulkEnvironment("auto");
     setShowExecutionPath(false);
     setExecutionPath("");
@@ -610,7 +634,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkProgress(null);
     setFailedItems([]);
     setRestoredDraft(false);
-    setScreenshots({});
+    resetScreenshots();
     clearDraft();
   }
 
@@ -636,12 +660,19 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkLanguage,
     bulkCustomLanguage,
     setBulkCustomLanguage,
+    generationMode,
+    setGenerationMode,
+    stack,
+    setStack,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
     effectiveBulkEnvironment,
     screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
     attachScreenshot,
+    autoAttachScreenshot,
     removeScreenshot,
     sections,
     setSections,

@@ -219,6 +219,34 @@ describe("export pipeline with branding + partial sections", () => {
     expect(raw).not.toContain("Insert screenshot: nmap scan summary");
   });
 
+  it("PDF draws a 'Figure:' caption under an embedded screenshot and the placeholder when absent", () => {
+    const withImage = buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali", {
+      "1:0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" }
+    });
+    const rawWith = withImage.output();
+    expect(rawWith).toContain("Figure: nmap scan summary");
+
+    const withoutImage = buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali");
+    const rawWithout = withoutImage.output();
+    expect(rawWithout).toContain("Insert screenshot: nmap scan summary");
+  });
+
+  it("DOCX embeds the image + 'Figure:' caption when present, placeholder text when absent", async () => {
+    const withImage = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali", {
+      "1:0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" }
+    });
+    const zip = new AdmZip(Buffer.from(await Packer.toBuffer(withImage)));
+    const names = zip.getEntries().map((e) => e.entryName);
+    expect(names.some((n) => n.startsWith("word/media/"))).toBe(true);
+    const body = zip.readAsText("word/document.xml");
+    expect(body).toContain("Figure: nmap scan summary");
+    expect(body).not.toContain("Insert screenshot: nmap scan summary");
+
+    const withoutImage = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali");
+    const body2 = new AdmZip(Buffer.from(await Packer.toBuffer(withoutImage))).readAsText("word/document.xml");
+    expect(body2).toContain("Insert screenshot: nmap scan summary");
+  });
+
   it("combined manual PDF threads environment + screenshots through to every practical", () => {
     const doc = buildCombinedLabManualPdf(
       "Cyber Security",

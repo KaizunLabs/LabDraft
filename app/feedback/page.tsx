@@ -1,0 +1,92 @@
+"use client";
+
+import { useState } from "react";
+import MainNavbar from "@/components/MainNavbar";
+
+const FEEDBACK_EMAIL = "kaizunlabs.ofc@gmail.com";
+
+type Category = "Feedback" | "Bug Report" | "Feature Request" | "UI/UX Change";
+
+const CATEGORIES: Category[] = ["Feedback", "Bug Report", "Feature Request", "UI/UX Change"];
+
+const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
+
+export default function FeedbackPage() {
+  const [category, setCategory] = useState<Category>("Feedback");
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+
+  const canSend = message.trim().length > 0;
+
+  function handleSend() {
+    if (!canSend) return;
+    const subject = `LabDraft — ${category}`;
+    const body = [name.trim() ? `From: ${name.trim()}` : null, "", message.trim()]
+      .filter((line) => line !== null)
+      .join("\n");
+    const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = mailto;
+  }
+
+  return (
+    <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
+      <MainNavbar />
+      <div className="mx-auto max-w-2xl px-6 py-16">
+        <p className="section-kicker">— FEEDBACK</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Send us your feedback</h1>
+        <p className="mt-3 text-sm leading-relaxed text-ld-text2">
+          Bugs, feature requests, or anything about the UI you&apos;d like changed — this opens your
+          email client with a message addressed to us. We read every one.
+        </p>
+
+        <div className="card-ld card-ld-static mt-8">
+          <div className="block">
+            <span className="tag-label mb-2 block">What&apos;s this about?</span>
+            <div className="pill-tab-switcher flex-wrap">
+              {CATEGORIES.map((c) => (
+                <button key={c} type="button" onClick={() => setCategory(c)} className={pillTab(category === c)}>
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="mt-5 block">
+            <div className="mb-1 text-sm font-medium text-ld-text2">Your name (optional)</div>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="input-ld"
+              type="text"
+              maxLength={80}
+              placeholder="e.g., Priya Sharma"
+            />
+          </label>
+
+          <label className="mt-5 block">
+            <div className="mb-1 text-sm font-medium text-ld-text2">Message</div>
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              className="input-ld min-h-[160px] resize-y"
+              maxLength={2000}
+              placeholder="Tell us what's going on — the more detail, the better."
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={!canSend}
+            className="btn-ld-coral mt-6 w-full rounded-full disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Send Feedback
+          </button>
+          <p className="mt-3 text-center text-xs text-ld-text2">
+            Opens your default email app, addressed to {FEEDBACK_EMAIL}.
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}

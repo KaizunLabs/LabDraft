@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import CustomCursor from "@/components/CustomCursor";
+import FeedbackButton from "@/components/FeedbackButton";
 import SessionTracker from "@/components/SessionTracker";
 import SiteFooter from "@/components/SiteFooter";
 import {
@@ -128,6 +129,7 @@ export default function RootLayout({
         <SessionTracker />
         <div className="relative z-[1] min-h-dvh">{children}</div>
         <SiteFooter />
+        <FeedbackButton />
         <Analytics />
       </body>
     </html>

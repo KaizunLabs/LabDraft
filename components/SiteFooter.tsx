@@ -1,5 +1,6 @@
 import Link from "next/link";
 import LabDraftLogo from "@/components/LabDraftLogo";
+import { APP_VERSION_LABEL } from "@/lib/app-version";
 
 export default function SiteFooter() {
   return (
@@ -81,7 +82,13 @@ export default function SiteFooter() {
 
         <div className="flex flex-col gap-3 text-[13px] text-ld-muted sm:flex-row sm:items-center sm:justify-between">
           <span>© {new Date().getFullYear()} LabDraft. All rights reserved.</span>
-          <span>Made by KaizunLabs</span>
+          <span className="flex items-center gap-3">
+            <span>Made by KaizunLabs</span>
+            <span aria-hidden className="text-ld-border">
+              •
+            </span>
+            <span>{APP_VERSION_LABEL}</span>
+          </span>
         </div>
       </div>
     </footer>

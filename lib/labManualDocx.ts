@@ -188,6 +188,17 @@ function screenshotPlaceholderParagraph(hint: string): Paragraph {
 const SCREENSHOT_MAX_W_PX = 560;
 const SCREENSHOT_MAX_H_PX = 360;
 
+/** "Figure: <label>" caption, centered under an embedded screenshot. */
+function screenshotCaptionParagraph(hint: string): Paragraph {
+  return new Paragraph({
+    spacing: { after: 120 },
+    alignment: AlignmentType.CENTER,
+    children: [
+      new TextRun({ text: `Figure: ${hint}`, italics: true, size: 18, color: "6E6E6E", font: BODY_FONT })
+    ]
+  });
+}
+
 function screenshotImageParagraph(asset: ScreenshotAsset): Paragraph {
   const scale = Math.min(1, SCREENSHOT_MAX_W_PX / asset.width, SCREENSHOT_MAX_H_PX / asset.height);
   const width = Math.max(1, Math.round(asset.width * scale));
@@ -224,7 +235,11 @@ function stepsParagraphs(
     children.push(...terminalStepParagraphs(step, environment));
     if (step.screenshotHint) {
       const asset = screenshots?.[`${practicalNumber}:${index}`];
-      children.push(asset ? screenshotImageParagraph(asset) : screenshotPlaceholderParagraph(step.screenshotHint));
+      if (asset) {
+        children.push(screenshotImageParagraph(asset), screenshotCaptionParagraph(step.screenshotHint));
+      } else {
+        children.push(screenshotPlaceholderParagraph(step.screenshotHint));
+      }
     }
   });
   return children;

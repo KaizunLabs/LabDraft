@@ -13,12 +13,16 @@ import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import ResultSections from "@/components/ResultSections";
 import SectionPicker from "@/components/SectionPicker";
+import TechMultiSelect from "@/components/TechMultiSelect";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
+import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
 
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
 const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
+
+const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
 
 export default function PracticalBulkForm({
   bulkMethod,
@@ -40,12 +44,19 @@ export default function PracticalBulkForm({
     setBulkLanguage,
     bulkCustomLanguage,
     setBulkCustomLanguage,
+    generationMode,
+    setGenerationMode,
+    stack,
+    setStack,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
     effectiveBulkEnvironment,
     screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
     attachScreenshot,
+    autoAttachScreenshot,
     removeScreenshot,
     sections,
     setSections,
@@ -155,20 +166,59 @@ export default function PracticalBulkForm({
             ) : null}
           </label>
           <div className="block sm:col-span-2">
-            <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
-            <GlassSelect
-              id="bulk-language"
-              ariaLabel="Programming language"
-              value={bulkLanguage}
-              onChange={(v) => setBulkLanguage(v as PracticalLanguage)}
-              options={languageSelectOptions}
-            />
-            {showFieldError("language") ? (
-              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
-            ) : null}
+            <span className="tag-label mb-2 block">Generation Mode</span>
+            <div className="pill-tab-switcher">
+              <button
+                type="button"
+                onClick={() => setGenerationMode("single")}
+                className={pillTab(generationMode === "single")}
+              >
+                Single Technology
+              </button>
+              <button
+                type="button"
+                onClick={() => setGenerationMode("stack")}
+                className={pillTab(generationMode === "stack")}
+              >
+                Technology Stack
+              </button>
+            </div>
           </div>
 
-          {isCustomLanguageSelected(bulkLanguage) ? (
+          {generationMode === "single" ? (
+            <div className="block sm:col-span-2">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
+              <GlassSelect
+                id="bulk-language"
+                ariaLabel="Programming language"
+                value={bulkLanguage}
+                onChange={(v) => setBulkLanguage(v as PracticalLanguage)}
+                options={languageSelectOptions}
+              />
+              {showFieldError("language") ? (
+                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="block sm:col-span-2">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
+              <TechMultiSelect
+                id="bulk-stack"
+                ariaLabel="Technology stack"
+                value={stack}
+                onChange={setStack}
+                options={TECHNOLOGIES}
+                min={MIN_STACK_SIZE}
+                max={MAX_STACK_SIZE}
+              />
+              {showFieldError("stack") ? (
+                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+              ) : null}
+              <p className="mt-1 text-xs text-ld-text2">Applies to every practical in this batch.</p>
+            </div>
+          )}
+
+          {generationMode === "single" && isCustomLanguageSelected(bulkLanguage) ? (
             <label className="block sm:col-span-2">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-sm font-medium text-ld-text2">Programming Language</span>
@@ -352,6 +402,9 @@ export default function PracticalBulkForm({
                         screenshots={screenshots}
                         onAttachScreenshot={attachScreenshot}
                         onRemoveScreenshot={removeScreenshot}
+                        autoScreenshots={autoScreenshots}
+                        onToggleAutoScreenshots={setAutoScreenshots}
+                        onAutoFillScreenshot={autoAttachScreenshot}
                       />
                     </div>
                   </details>

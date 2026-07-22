@@ -154,6 +154,10 @@ export type BulkFormFields = {
   subject: string;
   language: string;
   customLanguage: string;
+  /** Defaults to "single" so existing callers keep validating the language
+   *  select exactly as before — same contract as SingleFormFields. */
+  generationMode?: GenerationMode;
+  stack?: string[];
 };
 
 /** The subset of bulk-form validation that's identical across all three
@@ -164,9 +168,15 @@ export function validateBulkForm(fields: BulkFormFields): FieldErrors {
   const errors: FieldErrors = {};
   const subjectErr = validateSubject(fields.subject);
   if (subjectErr) errors.subject = subjectErr;
-  const languageErr = validateLanguage(fields.language);
-  if (languageErr) errors.language = languageErr;
-  const customLanguageErr = validateCustomLanguageName(fields.language, fields.customLanguage);
-  if (customLanguageErr) errors.customLanguage = customLanguageErr;
+
+  if (fields.generationMode === "stack") {
+    const stackErr = validateStack(fields.stack ?? []);
+    if (stackErr) errors.stack = stackErr;
+  } else {
+    const languageErr = validateLanguage(fields.language);
+    if (languageErr) errors.language = languageErr;
+    const customLanguageErr = validateCustomLanguageName(fields.language, fields.customLanguage);
+    if (customLanguageErr) errors.customLanguage = customLanguageErr;
+  }
   return errors;
 }

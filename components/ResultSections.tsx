@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PracticalResult } from "@/lib/ai-types";
 import ScreenshotSlot from "@/components/ScreenshotSlot";
 import type { ScreenshotAsset } from "@/lib/screenshots";
 import { screenshotSlotKey } from "@/lib/screenshots";
+import { resolveStepScreenshotSpec } from "@/lib/screenshots/spec";
+import { renderSpecToPng } from "@/lib/screenshots/render";
 import { stepPromptLines } from "@/lib/terminalPrompt";
 
 type Props = {
@@ -19,6 +21,13 @@ type Props = {
   screenshots?: Record<string, ScreenshotAsset>;
   onAttachScreenshot?: (slotKey: string, asset: ScreenshotAsset) => void;
   onRemoveScreenshot?: (slotKey: string) => void;
+  /** When true (default), steps with a screenshotHint are auto-filled with a
+   *  rendered tool-skin capture (Option D). Toggled off leaves the dashed
+   *  placeholder unless the user attaches their own. */
+  autoScreenshots?: boolean;
+  onToggleAutoScreenshots?: (enabled: boolean) => void;
+  /** Stores an auto-rendered capture without overriding a user upload. */
+  onAutoFillScreenshot?: (slotKey: string, asset: ScreenshotAsset) => void;
 };
 
 function Section({
@@ -48,9 +57,48 @@ export default function ResultSections({
   environment = "linux",
   screenshots,
   onAttachScreenshot,
-  onRemoveScreenshot
+  onRemoveScreenshot,
+  autoScreenshots = true,
+  onToggleAutoScreenshots,
+  onAutoFillScreenshot
 }: Props) {
   const [copied, setCopied] = useState(false);
+
+  // Read the live screenshots map inside the async auto-render loop without
+  // re-triggering the effect on every fill (which would re-enter the loop).
+  const screenshotsRef = useRef(screenshots);
+  screenshotsRef.current = screenshots;
+
+  const steps = result.steps;
+  const hasScreenshotSlots = Boolean(steps?.some((s) => s.screenshotHint));
+
+  // Option D auto-generation: for each step with a screenshotHint that isn't
+  // already filled (by a user upload or a prior render), render its tool-skin
+  // to a PNG off-screen (html2canvas) and store it. Sequential to keep the
+  // main thread responsive; a failed/timed-out render simply leaves the
+  // placeholder. Deliberately excludes `screenshots` from deps — it's read via
+  // the ref above so a fill doesn't restart the loop.
+  useEffect(() => {
+    if (!autoScreenshots || !onAutoFillScreenshot || !steps) return;
+    let cancelled = false;
+    (async () => {
+      for (let i = 0; i < steps.length; i++) {
+        if (cancelled) return;
+        const step = steps[i];
+        if (!step.screenshotHint) continue;
+        const slotKey = screenshotSlotKey(practicalNumber, i);
+        if (screenshotsRef.current?.[slotKey]) continue;
+        const spec = resolveStepScreenshotSpec(step, environment);
+        if (!spec) continue;
+        const asset = await renderSpecToPng(spec);
+        if (!cancelled && asset) onAutoFillScreenshot(slotKey, asset);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [steps, autoScreenshots, environment, practicalNumber, onAutoFillScreenshot]);
 
   async function copyCode() {
     if (!result.code) return;
@@ -107,7 +155,22 @@ export default function ResultSections({
       ) : null}
 
       {result.steps && result.steps.length > 0 ? (
-        <Section title="Output">
+        <Section
+          title="Output"
+          action={
+            hasScreenshotSlots && onToggleAutoScreenshots ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-ld-text2">
+                <input
+                  type="checkbox"
+                  checked={autoScreenshots}
+                  onChange={(e) => onToggleAutoScreenshots(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[rgb(var(--ld-accent))]"
+                />
+                Auto-generate screenshots
+              </label>
+            ) : undefined
+          }
+        >
           {executionPath ? (
             <p className="mb-2 whitespace-pre-wrap break-words rounded-lg border border-ld-border bg-ld-elevated px-3 py-2 font-mono text-[12px] text-ld-text2">
               {executionPath}

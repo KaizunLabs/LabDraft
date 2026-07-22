@@ -86,6 +86,60 @@ describe("POST /api/generate — terminal environment steps", () => {
     expect(body.steps?.[0].command).toBe("nmap -sV 192.168.1.5");
   });
 
+  it("attaches a validated tool-native screenshot spec and drops a malformed one", async () => {
+    const { POST } = await import("@/app/api/generate/route");
+
+    vi.mocked(generateParsed).mockImplementationOnce(async (_prompt, _opts, parse) => {
+      const raw = JSON.stringify({
+        aim: "Scan and decompile.",
+        steps: [
+          {
+            command: "nmap -sV 10.0.0.5",
+            observation: "PORT   STATE SERVICE",
+            screenshotHint: "nmap scan summary",
+            screenshot: {
+              tool: "nmap",
+              target: "10.0.0.5",
+              startedAt: "2024-01-15 14:23 UTC",
+              elapsed: "3.9s",
+              ports: [{ port: 22, state: "open", service: "ssh", version: "OpenSSH 8.9" }]
+            }
+          },
+          {
+            command: "jadx app.apk",
+            observation: "decompiled 1 class",
+            screenshotHint: "jadx output",
+            screenshot: { tool: "jadx", className: "" } // malformed -> dropped
+          }
+        ]
+      });
+      const parsed = parse(raw);
+      return parsed !== null ? { ok: true, data: parsed } : { ok: false, timedOut: false };
+    });
+
+    const res = await POST(
+      makeRequest(
+        {
+          subject: "Cyber Security",
+          practicalNumber: 1,
+          aim: "Scan and decompile.",
+          language: "Other",
+          sections: ["aim", "output"],
+          environment: "kali"
+        },
+        "203.0.113.22"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      steps?: { screenshot?: { tool: string } | null }[];
+    };
+    expect(body.steps?.[0].screenshot?.tool).toBe("nmap");
+    // Malformed screenshot is dropped to null, but the step itself survives.
+    expect(body.steps?.[1].screenshot ?? null).toBeNull();
+  });
+
   it("keeps the existing expectedOutput shape for an ide environment (non-regression)", async () => {
     const { POST } = await import("@/app/api/generate/route");
 

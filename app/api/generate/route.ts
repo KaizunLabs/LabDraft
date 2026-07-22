@@ -7,6 +7,7 @@ import {
 } from "@/lib/ai-types";
 import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
+import { parseScreenshotSpec } from "@/lib/screenshots/spec";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
 import { startTimer } from "@/lib/timing";
@@ -45,9 +46,11 @@ const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps">, string>
 };
 
 /** Schema entry for a terminal-environment Output section: an ordered list of
- *  real "run command -> observe result" steps instead of one flat string. */
+ *  real "run command -> observe result" steps instead of one flat string.
+ *  The optional per-step `screenshot` carries tool-native structured data so
+ *  a faithful replica of that tool's window can be rendered for the figure. */
 const STEPS_SCHEMA_HINT =
-  'array of 3-8 objects, each: { "command": string (the exact shell command, no prompt prefix), "observation": string (the realistic tool output that command would produce), "screenshotHint": string | null (a short label like "nmap scan summary" ONLY when a real screenshot would meaningfully help, else null) }';
+  'array of 3-8 objects, each: { "command": string (the exact shell command, no prompt prefix), "observation": string (the realistic tool output that command would produce), "screenshotHint": string | null (a short label like "nmap scan summary" ONLY when a real screenshot would meaningfully help, else null), "screenshot": object | null (REQUIRED whenever screenshotHint is set; tool-native structured data matching ONE of these shapes: {"tool":"terminal","variant":"kali"|"linux","command":string,"stdout":string} | {"tool":"nmap","target":string,"startedAt":string,"elapsed":string,"ports":[{"port":number,"state":string,"service":string,"version":string}]} | {"tool":"jadx","className":string,"packageTree":[string],"decompiledJava":string} | {"tool":"wireshark","filter":string,"packets":[{"no":number,"time":string,"src":string,"dst":string,"proto":string,"length":number,"info":string}]} | {"tool":"metasploit","command":string,"output":string} | {"tool":"burp","host":string,"method":string,"path":string,"requestRaw":string,"responseRaw":string}) }';
 
 function buildResponseSchema(fields: (keyof PracticalResult)[], useSteps: boolean): string {
   const lines = fields
@@ -73,10 +76,17 @@ function parseTerminalSteps(value: unknown): TerminalStep[] | null {
     const cleanCommand = command.trim();
     const cleanObservation = observation.trim();
     if (!cleanCommand || !cleanObservation) return null;
+    const hint = typeof screenshotHint === "string" && screenshotHint.trim() ? screenshotHint.trim() : null;
+    // Structured screenshot data is optional and lenient: an absent or
+    // malformed `screenshot` leaves the field null, and the renderer falls
+    // back to a terminal skin built from command/observation — a slip here
+    // never fails the whole generation.
+    const screenshot = hint ? parseScreenshotSpec((item as Record<string, unknown>).screenshot) : null;
     steps.push({
       command: cleanCommand,
       observation: cleanObservation,
-      screenshotHint: typeof screenshotHint === "string" && screenshotHint.trim() ? screenshotHint.trim() : null
+      screenshotHint: hint,
+      screenshot
     });
   }
   return steps;
@@ -216,6 +226,9 @@ export async function POST(req: Request) {
       );
       requirements.push(
         'Set "screenshotHint" (a short 3-6 word label of what the screenshot would show) only on steps where a real screenshot meaningfully supplements the write-up (a GUI tool, a visual scan summary, a dashboard) — every other step must have "screenshotHint": null.'
+      );
+      requirements.push(
+        'For EVERY step that has a non-null "screenshotHint", also populate "screenshot" with tool-native structured data matching one of the shapes in the schema, choosing the tool that fits the command: nmap -> {"tool":"nmap",...} with a real ports array; jadx/apk decompilation -> {"tool":"jadx",...} with className, packageTree and decompiledJava; packet capture/wireshark/tshark -> {"tool":"wireshark",...} with a packets array; msfconsole -> {"tool":"metasploit",...}; burpsuite/HTTP request-response -> {"tool":"burp",...}; anything else -> {"tool":"terminal","variant":"kali"|"linux","command","stdout"}. Keep all values internally consistent across steps (same target IP/hostname/ports/package names), with plausible tool versions and timings. Steps whose "screenshotHint" is null must omit "screenshot" or set it to null.'
       );
     } else if (wantsOutput) {
       requirements.push(

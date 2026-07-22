@@ -169,7 +169,7 @@ export default function CodeStudioPage() {
 
 
   return (
-    <main className="relative min-h-screen text-ld-text">
+    <main className="relative min-h-screen text-ld-text" data-accent="amber">
       <PageBackground variant="code-studio" />
       <MainNavbar />
 

@@ -56,7 +56,10 @@ export default function PracticalSingleForm({
     setEnvironment,
     effectiveEnvironment,
     screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
     attachScreenshot,
+    autoAttachScreenshot,
     removeScreenshot,
     showProgramInputs,
     setShowProgramInputs,
@@ -324,6 +327,9 @@ export default function PracticalSingleForm({
                 screenshots={screenshots}
                 onAttachScreenshot={attachScreenshot}
                 onRemoveScreenshot={removeScreenshot}
+                autoScreenshots={autoScreenshots}
+                onToggleAutoScreenshots={setAutoScreenshots}
+                onAutoFillScreenshot={autoAttachScreenshot}
               />
 
               <DownloadPdfButton
