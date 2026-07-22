@@ -13,7 +13,14 @@ export function sanitizeFilePart(input: string): string {
  * user cannot break out of the delimiter.
  */
 export function wrapUserInput(label: string, value: string): string {
-  const escaped = value.replace(/<(\/?)\s*user_/gi, "&lt;$1user_");
+  // Neutralize tag-breakout attempts: escape any sequence that could close or
+  // open a <user_*> delimiter, plus common XML/prompt-injection patterns like
+  // </system>, <|...|>, and similar meta-tokens.
+  const escaped = value
+    .replace(/<(\/?)\s*user_/gi, "&lt;$1user_")
+    .replace(/<(\/?)\s*(system|assistant|human|instruction|prompt|tool)/gi, "&lt;$1$2")
+    .replace(/<\|/g, "&lt;|")
+    .replace(/\|>/g, "|&gt;");
   return `<user_${label}>${escaped}</user_${label}>`;
 }
 

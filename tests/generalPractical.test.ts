@@ -6,8 +6,9 @@ import {
   isKnownGeneralSubject,
   type GeneralPracticalResult
 } from "@/lib/general-practical";
-import { buildGeneralPracticalPdf } from "@/lib/labManualPdf";
-import { buildGeneralPracticalDocx } from "@/lib/labManualDocx";
+import { buildCombinedGeneralManualPdf, buildGeneralPracticalPdf } from "@/lib/labManualPdf";
+import { buildCombinedGeneralManualDocx, buildGeneralPracticalDocx } from "@/lib/labManualDocx";
+import AdmZip from "adm-zip";
 import { Packer } from "docx";
 import type { Branding } from "@/lib/branding";
 
@@ -96,5 +97,58 @@ describe("general practical exports", () => {
     const doc = buildGeneralPracticalDocx("Physics", 2, "To verify Ohm's Law", result);
     const buffer = await Packer.toBuffer(doc);
     expect(buffer.byteLength).toBeGreaterThan(1000);
+  });
+});
+
+describe("combined general manual builders (Single vs Multiple parity)", () => {
+  const minimal: GeneralPracticalResult = {
+    sections: [
+      { title: "Aim", content: "To study limits." },
+      { title: "Result", content: "Limits studied." }
+    ]
+  };
+  const items = [
+    { practicalNumber: 1, title: "To verify Ohm's Law", result },
+    { practicalNumber: 2, title: "Limits", result: minimal }
+  ];
+
+  it("builds a combined PDF with a cover page naming the category and practical count", () => {
+    const doc = buildCombinedGeneralManualPdf("Physics", "Science & Engineering", items);
+    // cover + one page per practical
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(3);
+    const raw = doc.output();
+    expect(raw).toContain("LAB MANUAL");
+    expect(raw).toContain("Subject category: Science");
+    expect(raw).toContain("2 Practicals");
+  });
+
+  it("combined PDF respects certificate + index branding toggles, same as the programming builder", () => {
+    const branding: Branding = {
+      logoDataUrl: "",
+      logoW: 0,
+      logoH: 0,
+      logoFormat: "PNG",
+      rollNo: "21BCE1234",
+      institution: "Test Institute",
+      includeCertificate: true,
+      includeIndex: true
+    };
+    const doc = buildCombinedGeneralManualPdf("Physics", "Science & Engineering", items, branding);
+    // cover + certificate + index + 2 practicals
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(5);
+    const raw = doc.output();
+    expect(raw).toContain("CERTIFICATE");
+    expect(raw).toContain("INDEX");
+  });
+
+  it("builds a combined DOCX with a page break between practicals and both titles present", async () => {
+    const doc = buildCombinedGeneralManualDocx("Physics", "Science & Engineering", items);
+    const buffer = await Packer.toBuffer(doc);
+    const zip = new AdmZip(Buffer.from(buffer));
+    const body = zip.readAsText("word/document.xml");
+    // Apostrophes are XML-entity-encoded (&apos;) by docx, so match around it.
+    expect(body).toContain("To verify Ohm");
+    expect(body).toContain("Limits");
+    expect(body).toContain("Subject category: Science");
   });
 });

@@ -2,12 +2,23 @@
 
 import { useState, type ReactNode } from "react";
 import type { PracticalResult } from "@/lib/ai-types";
+import ScreenshotSlot from "@/components/ScreenshotSlot";
+import type { ScreenshotAsset } from "@/lib/screenshots";
+import { screenshotSlotKey } from "@/lib/screenshots";
+import { stepPromptLines } from "@/lib/terminalPrompt";
 
 type Props = {
   result: PracticalResult;
   /** Optional cosmetic execution path, shown immediately above Expected
    *  Output. Undefined (the toggle-off state) renders nothing here. */
   executionPath?: string;
+  /** Needed to key screenshot attachments (lib/screenshots.ts's
+   *  screenshotSlotKey) — only meaningful when `result.steps` is present. */
+  practicalNumber?: number;
+  environment?: "linux" | "kali";
+  screenshots?: Record<string, ScreenshotAsset>;
+  onAttachScreenshot?: (slotKey: string, asset: ScreenshotAsset) => void;
+  onRemoveScreenshot?: (slotKey: string) => void;
 };
 
 function Section({
@@ -30,7 +41,15 @@ function Section({
   );
 }
 
-export default function ResultSections({ result, executionPath }: Props) {
+export default function ResultSections({
+  result,
+  executionPath,
+  practicalNumber = 1,
+  environment = "linux",
+  screenshots,
+  onAttachScreenshot,
+  onRemoveScreenshot
+}: Props) {
   const [copied, setCopied] = useState(false);
 
   async function copyCode() {
@@ -87,7 +106,45 @@ export default function ResultSections({ result, executionPath }: Props) {
         </Section>
       ) : null}
 
-      {result.expectedOutput ? (
+      {result.steps && result.steps.length > 0 ? (
+        <Section title="Output">
+          {executionPath ? (
+            <p className="mb-2 whitespace-pre-wrap break-words rounded-lg border border-ld-border bg-ld-elevated px-3 py-2 font-mono text-[12px] text-ld-text2">
+              {executionPath}
+            </p>
+          ) : null}
+          <div className="space-y-3">
+            {result.steps.map((step, i) => {
+              const slotKey = screenshotSlotKey(practicalNumber, i);
+              const promptLines = stepPromptLines(step.command, environment);
+              return (
+                <div key={i}>
+                  <pre className="code-block-dark overflow-x-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed">
+                    <code>
+                      {promptLines.map((line, j) => (
+                        <span key={j} className="block text-white">
+                          {line}
+                        </span>
+                      ))}
+                      <span className="block whitespace-pre-wrap break-words text-[#3ddc60]">
+                        {step.observation}
+                      </span>
+                    </code>
+                  </pre>
+                  {step.screenshotHint ? (
+                    <ScreenshotSlot
+                      hint={step.screenshotHint}
+                      asset={screenshots?.[slotKey]}
+                      onAttach={(asset) => onAttachScreenshot?.(slotKey, asset)}
+                      onRemove={() => onRemoveScreenshot?.(slotKey)}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+      ) : result.expectedOutput ? (
         <Section title="Expected Output">
           {executionPath ? (
             <p className="mb-2 whitespace-pre-wrap break-words rounded-lg border border-ld-border bg-ld-elevated px-3 py-2 font-mono text-[12px] text-ld-text2">

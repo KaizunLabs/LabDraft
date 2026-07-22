@@ -2,6 +2,7 @@
 
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
+import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import GlassSelect from "@/components/GlassSelect";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
@@ -9,6 +10,7 @@ import DownloadDocxButton from "@/components/DownloadDocxButton";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
+import ResultSections from "@/components/ResultSections";
 import SectionPicker from "@/components/SectionPicker";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
@@ -38,6 +40,12 @@ export default function PracticalBulkForm({
     bulkCustomLanguage,
     setBulkCustomLanguage,
     effectiveBulkLanguage,
+    bulkEnvironment,
+    setBulkEnvironment,
+    effectiveBulkEnvironment,
+    screenshots,
+    attachScreenshot,
+    removeScreenshot,
     sections,
     setSections,
     showExecutionPath,
@@ -182,6 +190,11 @@ export default function PracticalBulkForm({
         </div>
 
         <div className="mt-4">
+          <EnvironmentField value={bulkEnvironment} onChange={setBulkEnvironment} idPrefix="bulk-environment" />
+          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
+        </div>
+
+        <div className="mt-4">
           <SectionPicker idPrefix="bulk" selected={sections} onChange={setSections} />
           <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
         </div>
@@ -317,18 +330,48 @@ export default function PracticalBulkForm({
             {bulkResults.length} practical{bulkResults.length !== 1 ? "s" : ""} generated in order.
             {restoredDraft ? " (Restored from your last session.)" : ""}
           </p>
+
+          {bulkResults.some((item) => item.result.steps && item.result.steps.length > 0) ? (
+            <div className="mt-4 space-y-2">
+              {bulkResults.map((item) =>
+                item.result.steps && item.result.steps.length > 0 ? (
+                  <details key={item.practicalNumber} className="panel-ld">
+                    <summary className="cursor-pointer text-sm font-medium text-ld-text">
+                      Practical {item.practicalNumber} — review Output & attach screenshots
+                    </summary>
+                    <div className="mt-3">
+                      <ResultSections
+                        result={item.result}
+                        executionPath={activeExecutionPath}
+                        practicalNumber={item.practicalNumber}
+                        environment={effectiveBulkEnvironment === "kali" ? "kali" : "linux"}
+                        screenshots={screenshots}
+                        onAttachScreenshot={attachScreenshot}
+                        onRemoveScreenshot={removeScreenshot}
+                      />
+                    </div>
+                  </details>
+                ) : null
+              )}
+            </div>
+          ) : null}
+
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadCombinedLabManualButton
               subject={bulkSubject}
               language={effectiveBulkLanguage}
               items={bulkResults}
               executionPath={activeExecutionPath}
+              environment={effectiveBulkEnvironment}
+              screenshots={screenshots}
             />
             <DownloadDocxButton
               variant="combined"
               subject={bulkSubject}
               language={effectiveBulkLanguage}
               items={bulkResults}
+              environment={effectiveBulkEnvironment}
+              screenshots={screenshots}
             />
           </div>
         </section>

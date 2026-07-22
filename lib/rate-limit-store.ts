@@ -54,8 +54,13 @@ async function kvPipeline(commands: (string | number)[][]): Promise<PipelineResu
   }
 }
 
+/** @deprecated Use sha256Hex instead. Alias kept for any transient callers. */
 export function sha1Hex(input: string | Buffer): string {
-  return createHash("sha1").update(input).digest("hex");
+  return sha256Hex(input);
+}
+
+export function sha256Hex(input: string | Buffer): string {
+  return createHash("sha256").update(input).digest("hex");
 }
 
 /** Fixed-window counters keyed by time bucket; INCR first so hammering while

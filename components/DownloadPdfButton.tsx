@@ -2,7 +2,9 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import type { PracticalResult } from "@/lib/ai-types";
+import type { PracticalEnvironment, PracticalResult } from "@/lib/ai-types";
+import { resolveEffectiveEnvironment } from "@/lib/ai-types";
+import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
@@ -14,6 +16,12 @@ type Props = {
   /** Optional cosmetic execution path drawn above the Output block. Absent
    *  (toggle-off) means nothing is drawn — see labManualPdf.ts. */
   executionPath?: string;
+  /** Raw "auto"/ide/linux/kali selection — resolved against language/subject
+   *  here (resolveEffectiveEnvironment is idempotent on an already-resolved
+   *  value), so callers can pass either the raw form field or the resolved
+   *  value interchangeably. */
+  environment?: PracticalEnvironment;
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -36,6 +44,8 @@ export default function DownloadPdfButton({
   result,
   language = "Python",
   executionPath,
+  environment = "auto",
+  screenshots,
   className = ""
 }: Props) {
   const [busy, setBusy] = useState(false);
@@ -61,7 +71,17 @@ export default function DownloadPdfButton({
       // Dynamically imported so jsPDF (only needed once the user actually
       // downloads) doesn't bloat the initial page bundle.
       const { buildSinglePracticalPdf } = await import("@/lib/labManualPdf");
-      const doc = buildSinglePracticalPdf(subject, practicalNumber, result, language, branding, executionPath);
+      const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
+      const doc = buildSinglePracticalPdf(
+        subject,
+        practicalNumber,
+        result,
+        language,
+        branding,
+        executionPath,
+        resolvedEnvironment,
+        screenshots
+      );
       doc.save(filename);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");

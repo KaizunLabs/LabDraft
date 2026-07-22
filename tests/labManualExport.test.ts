@@ -4,7 +4,8 @@ import { Packer } from "docx";
 import { buildSinglePracticalPdf, buildCombinedLabManualPdf } from "@/lib/labManualPdf";
 import { buildSinglePracticalDocx, buildCombinedLabManualDocx } from "@/lib/labManualDocx";
 import type { Branding } from "@/lib/branding";
-import type { PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult, TerminalStep } from "@/lib/ai-types";
+import type { ScreenshotMap } from "@/lib/labManualPdf";
 
 // 1x1 red PNG
 const PNG =
@@ -172,6 +173,111 @@ describe("export pipeline with branding + partial sections", () => {
     const raw = doc.output();
     expect(raw).toContain("Implement a resilient data pipeline");
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(4); // cover + index + 2 practicals
+  });
+
+  const kaliSteps: TerminalStep[] = [
+    {
+      command: "nmap -sV 192.168.1.5",
+      observation: "PORT   STATE SERVICE\n22/tcp open  ssh",
+      screenshotHint: "nmap scan summary"
+    },
+    { command: "cat scan.log", observation: "scan completed in 4.21s", screenshotHint: null }
+  ];
+  const kaliResult: PracticalResult = {
+    aim: "To scan a target host for open ports using nmap.",
+    steps: kaliSteps
+  };
+
+  it("renders a kali/linux practical's steps as terminal blocks with a screenshot placeholder", () => {
+    const doc = buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali");
+    const raw = doc.output();
+    expect(raw).toContain("nmap -sV 192.168.1.5");
+    expect(raw).toContain("Insert screenshot: nmap scan summary");
+    // The step without a hint gets no placeholder text of its own.
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+  });
+
+  it("embeds an attached screenshot image instead of the placeholder when one is provided", () => {
+    const screenshots: ScreenshotMap = {
+      "1:0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" }
+    };
+    expect(() =>
+      buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali", screenshots)
+    ).not.toThrow();
+    const doc = buildSinglePracticalPdf(
+      "Cyber Security",
+      1,
+      kaliResult,
+      "Other",
+      undefined,
+      undefined,
+      "kali",
+      screenshots
+    );
+    const raw = doc.output();
+    // Step 0 has an attached image, so its placeholder text must NOT appear.
+    expect(raw).not.toContain("Insert screenshot: nmap scan summary");
+  });
+
+  it("combined manual PDF threads environment + screenshots through to every practical", () => {
+    const doc = buildCombinedLabManualPdf(
+      "Cyber Security",
+      "Other",
+      [
+        { practicalNumber: 1, result: kaliResult },
+        { practicalNumber: 2, result: { aim: "Follow-up scan.", steps: kaliSteps } }
+      ],
+      undefined,
+      undefined,
+      "kali"
+    );
+    const raw = doc.output();
+    expect(raw).toContain("nmap -sV 192.168.1.5");
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(3);
+  });
+
+  it("an ide-environment practical with no steps still renders the legacy expectedOutput terminal block (non-regression)", () => {
+    const doc = buildSinglePracticalPdf("Data Structures", 1, {
+      aim: "To implement a stack using arrays.",
+      expectedOutput: "Pushed: 10\nPushed: 20\nPopped: 20"
+    });
+    const raw = doc.output();
+    expect(raw).toContain("Pushed: 10");
+  });
+
+  it("DOCX renders a kali practical's steps as dark terminal paragraphs with a screenshot placeholder", async () => {
+    const doc = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali");
+    const buf = await Packer.toBuffer(doc);
+    const zip = new AdmZip(Buffer.from(buf));
+    const body = zip.readAsText("word/document.xml");
+    expect(body).toContain("nmap -sV 192.168.1.5");
+    expect(body).toContain("Insert screenshot: nmap scan summary");
+    expect(body).toContain("1A1A1A"); // dark terminal shading
+  });
+
+  it("DOCX embeds an attached screenshot image instead of the placeholder text", async () => {
+    const screenshots: ScreenshotMap = {
+      "1:0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" }
+    };
+    const doc = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali", screenshots);
+    const buf = await Packer.toBuffer(doc);
+    const zip = new AdmZip(Buffer.from(buf));
+    const names = zip.getEntries().map((e) => e.entryName);
+    const body = zip.readAsText("word/document.xml");
+    expect(body).not.toContain("Insert screenshot: nmap scan summary");
+    expect(names.filter((n) => n.startsWith("word/media/")).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("DOCX ide-environment practical with no steps keeps the legacy expectedOutput rendering (non-regression)", async () => {
+    const doc = buildSinglePracticalDocx("Data Structures", 1, {
+      aim: "To implement a stack using arrays.",
+      expectedOutput: "Pushed: 10\nPushed: 20\nPopped: 20"
+    });
+    const buf = await Packer.toBuffer(doc);
+    const zip = new AdmZip(Buffer.from(buf));
+    const body = zip.readAsText("word/document.xml");
+    expect(body).toContain("Pushed: 10");
+    expect(body).not.toContain("1A1A1A");
   });
 
   it("DOCX with a blank roll no prints no roll text", async () => {

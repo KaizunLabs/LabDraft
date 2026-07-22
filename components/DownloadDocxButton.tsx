@@ -5,9 +5,10 @@ import { useBranding } from "@/components/BrandingContext";
 import {
   buildCombinedLabManualDocx,
   buildSinglePracticalDocx,
-  downloadDocx
+  type ScreenshotMap
 } from "@/lib/labManualDocx";
-import type { PracticalResult } from "@/lib/ai-types";
+import { downloadDocx } from "@/lib/downloadDocx";
+import { resolveEffectiveEnvironment, type PracticalEnvironment, type PracticalResult } from "@/lib/ai-types";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -17,6 +18,8 @@ type SingleProps = {
   result: PracticalResult;
   /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
   language?: string;
+  environment?: PracticalEnvironment;
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -26,6 +29,8 @@ type CombinedProps = {
   /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
   language: string;
   items: { practicalNumber: number; result: PracticalResult }[];
+  environment?: PracticalEnvironment;
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -47,19 +52,35 @@ export default function DownloadDocxButton(props: Props) {
     setError(null);
     try {
       if (props.variant === "single") {
+        const language = props.language ?? "Python";
+        const resolvedEnvironment = resolveEffectiveEnvironment(props.environment ?? "auto", language, props.subject);
         const doc = buildSinglePracticalDocx(
           props.subject,
           props.practicalNumber,
           props.result,
-          props.language ?? "Python",
-          branding
+          language,
+          branding,
+          resolvedEnvironment,
+          props.screenshots
         );
         await downloadDocx(
           doc,
           `LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.docx`
         );
       } else {
-        const doc = buildCombinedLabManualDocx(props.subject, props.language, props.items, branding);
+        const resolvedEnvironment = resolveEffectiveEnvironment(
+          props.environment ?? "auto",
+          props.language,
+          props.subject
+        );
+        const doc = buildCombinedLabManualDocx(
+          props.subject,
+          props.language,
+          props.items,
+          branding,
+          resolvedEnvironment,
+          props.screenshots
+        );
         await downloadDocx(
           doc,
           `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.docx`

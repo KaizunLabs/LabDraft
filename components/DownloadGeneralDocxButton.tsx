@@ -2,11 +2,13 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import { buildGeneralPracticalDocx, downloadDocx } from "@/lib/labManualDocx";
+import { buildCombinedGeneralManualDocx, buildGeneralPracticalDocx } from "@/lib/labManualDocx";
+import { downloadDocx } from "@/lib/downloadDocx";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { sanitizeFilePart } from "@/lib/utils";
 
-type Props = {
+type SingleProps = {
+  variant?: "single";
   subject: string;
   practicalNumber: number;
   /** The practical/experiment title — used for the document heading. */
@@ -15,14 +17,19 @@ type Props = {
   className?: string;
 };
 
-/** General Practical counterpart of DownloadDocxButton (single variant). */
-export default function DownloadGeneralDocxButton({
-  subject,
-  practicalNumber,
-  title,
-  result,
-  className = ""
-}: Props) {
+type CombinedProps = {
+  variant: "combined";
+  subject: string;
+  categoryLabel: string;
+  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
+  className?: string;
+};
+
+type Props = SingleProps | CombinedProps;
+
+/** General Practical counterpart of DownloadDocxButton — same variant prop
+ *  pattern (single vs combined) so all four download buttons share one API shape. */
+export default function DownloadGeneralDocxButton(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { branding } = useBranding();
@@ -37,11 +44,22 @@ export default function DownloadGeneralDocxButton({
     setBusy(true);
     setError(null);
     try {
-      const doc = buildGeneralPracticalDocx(subject, practicalNumber, title, result, branding);
-      await downloadDocx(
-        doc,
-        `LabDraft_${sanitizeFilePart(subject)}_Practical_${practicalNumber}.docx`
-      );
+      if (props.variant === "combined") {
+        const doc = buildCombinedGeneralManualDocx(props.subject, props.categoryLabel, props.items, branding);
+        await downloadDocx(doc, `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.docx`);
+      } else {
+        const doc = buildGeneralPracticalDocx(
+          props.subject,
+          props.practicalNumber,
+          props.title,
+          props.result,
+          branding
+        );
+        await downloadDocx(
+          doc,
+          `LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.docx`
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the DOCX. Please try again.");
     } finally {
@@ -56,9 +74,13 @@ export default function DownloadGeneralDocxButton({
         type="button"
         onClick={handleClick}
         disabled={busy}
-        className={`btn-ld-ghost w-full sm:w-auto ${className}`.trim()}
+        className={`btn-ld-ghost w-full sm:w-auto ${props.className ?? ""}`.trim()}
       >
-        {busy ? "Preparing DOCX..." : "Download as Word (DOCX)"}
+        {busy
+          ? "Preparing DOCX..."
+          : props.variant === "combined"
+            ? "Download Complete Manual as Word (DOCX)"
+            : "Download as Word (DOCX)"}
       </button>
       {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
     </Fragment>

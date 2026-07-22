@@ -5,7 +5,8 @@ import { useBranding } from "@/components/BrandingContext";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { sanitizeFilePart } from "@/lib/utils";
 
-type Props = {
+type SingleProps = {
+  variant?: "single";
   subject: string;
   practicalNumber: number;
   /** The practical/experiment title — used for the heading and index entry. */
@@ -14,24 +15,28 @@ type Props = {
   className?: string;
 };
 
+type CombinedProps = {
+  variant: "combined";
+  subject: string;
+  categoryLabel: string;
+  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
+  className?: string;
+};
+
+type Props = SingleProps | CombinedProps;
+
 /** See DownloadPdfButton.tsx for why this is setTimeout, not rAF. */
 function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** General Practical counterpart of DownloadPdfButton — same UX contract
- *  (re-entrancy ref, yield-before-build, dynamic jsPDF import). */
-export default function DownloadGeneralPdfButton({
-  subject,
-  practicalNumber,
-  title,
-  result,
-  className = ""
-}: Props) {
+/** General Practical counterpart of DownloadPdfButton — same variant prop
+ *  pattern (single vs combined) as DownloadDocxButton, so all four download
+ *  buttons share one API shape (item 4's "consistent buttons" ask). */
+export default function DownloadGeneralPdfButton(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { branding } = useBranding();
-  const filename = `LabDraft_${sanitizeFilePart(subject)}_Practical_${practicalNumber}.pdf`;
 
   // See DownloadPdfButton.tsx: `busy` state alone doesn't close the
   // re-entrancy window between a click and React's next commit; a ref does.
@@ -44,9 +49,21 @@ export default function DownloadGeneralPdfButton({
     setError(null);
     try {
       await yieldToEventLoop();
-      const { buildGeneralPracticalPdf } = await import("@/lib/labManualPdf");
-      const doc = buildGeneralPracticalPdf(subject, practicalNumber, title, result, branding);
-      doc.save(filename);
+      if (props.variant === "combined") {
+        const { buildCombinedGeneralManualPdf } = await import("@/lib/labManualPdf");
+        const doc = buildCombinedGeneralManualPdf(props.subject, props.categoryLabel, props.items, branding);
+        doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.pdf`);
+      } else {
+        const { buildGeneralPracticalPdf } = await import("@/lib/labManualPdf");
+        const doc = buildGeneralPracticalPdf(
+          props.subject,
+          props.practicalNumber,
+          props.title,
+          props.result,
+          branding
+        );
+        doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.pdf`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");
     } finally {
@@ -61,9 +78,13 @@ export default function DownloadGeneralPdfButton({
         type="button"
         onClick={handleClick}
         disabled={busy}
-        className={`btn-ld-primary w-full sm:w-auto ${className}`.trim()}
+        className={`btn-ld-primary w-full sm:w-auto ${props.className ?? ""}`.trim()}
       >
-        {busy ? "Generating PDF..." : "Download as PDF"}
+        {busy
+          ? "Generating PDF..."
+          : props.variant === "combined"
+            ? "Download Complete Manual PDF"
+            : "Download as PDF"}
       </button>
       {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
     </Fragment>

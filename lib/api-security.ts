@@ -1,4 +1,4 @@
-import { normalizeSections, type PracticalSection } from "./ai-types";
+import { normalizeSections, PRACTICAL_ENVIRONMENTS, type PracticalEnvironment, type PracticalSection } from "./ai-types";
 import {
   isKnownGeneralSubject,
   getGeneralCategory,
@@ -14,7 +14,7 @@ import {
   kvIsDuplicate,
   kvReleaseConcurrent,
   kvTryAcquireConcurrent,
-  sha1Hex
+  sha256Hex
 } from "./rate-limit-store";
 
 export { checkDailyBudget };
@@ -104,7 +104,7 @@ export function getClientIp(req: Request): string {
     req.headers.get("accept-language") ?? "",
     req.headers.get("accept-encoding") ?? ""
   ].join("|");
-  return `fp:${sha1Hex(fingerprint).slice(0, 16)}`;
+  return `fp:${sha256Hex(fingerprint).slice(0, 16)}`;
 }
 
 export type SecurityDeny = {
@@ -206,7 +206,7 @@ export async function acquireSpendAndConcurrency(ip: string): Promise<{ ok: true
 }
 
 function hashPayload(text: string): string {
-  return sha1Hex(text);
+  return sha256Hex(text);
 }
 
 export async function isDuplicateRequest(ip: string, bodyText: string): Promise<boolean> {
@@ -267,13 +267,36 @@ export function isValidUtf8Text(value: string): boolean {
 
 /**
  * Extracts a JSON object from LLM output that may be wrapped in markdown
- * fences or surrounded by prose.
+ * fences or surrounded by prose. Uses brace-depth tracking to find the
+ * outermost balanced `{…}` block, so stray braces in leading prose no
+ * longer cause a bad slice.
  */
 export function extractJson(text: string): string {
-  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "");
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
   const firstBrace = cleaned.indexOf("{");
+  if (firstBrace < 0) return cleaned;
+
+  // Walk from the first '{' tracking brace depth to find its matching '}'.
+  // Skips braces inside JSON string literals so embedded text doesn't
+  // throw off the count.
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = firstBrace; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escaped) { escaped = false; continue; }
+    if (ch === "\\") { escaped = true; continue; }
+    if (ch === '"') { inString = !inString; continue; }
+    if (inString) continue;
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return cleaned.slice(firstBrace, i + 1);
+    }
+  }
+  // Unbalanced — fall back to the old first/last strategy.
   const lastBrace = cleaned.lastIndexOf("}");
-  if (firstBrace >= 0 && lastBrace > firstBrace) return cleaned.slice(firstBrace, lastBrace + 1);
+  if (lastBrace > firstBrace) return cleaned.slice(firstBrace, lastBrace + 1);
   return cleaned;
 }
 
@@ -296,6 +319,7 @@ export type GenerateInput = {
   language: string;
   sections: PracticalSection[];
   programInputs?: string;
+  environment: PracticalEnvironment;
 };
 
 const MAX_PROGRAM_INPUTS_LENGTH = 1000;
@@ -357,9 +381,18 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
     programInputs = raw.programInputs;
   }
 
+  // Optional and defaulted, not rejected when absent/invalid — every caller
+  // that predates this field (and any malformed client value) just falls
+  // back to "auto", which resolves to today's exact behavior.
+  const environment: PracticalEnvironment =
+    typeof raw.environment === "string" &&
+    (PRACTICAL_ENVIRONMENTS as readonly string[]).includes(raw.environment)
+      ? (raw.environment as PracticalEnvironment)
+      : "auto";
+
   return {
     ok: true,
-    data: { subject, practicalNumber, aim, language, sections, programInputs }
+    data: { subject, practicalNumber, aim, language, sections, programInputs, environment }
   };
 }
 

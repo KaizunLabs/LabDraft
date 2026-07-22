@@ -2,6 +2,7 @@
 
 import ChoiceCard from "@/components/ChoiceCard";
 import { IconClipboard, IconPlus, IconUpload } from "@/components/PracticalIcons";
+import PracticalStepper from "@/components/PracticalStepper";
 import type { BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 
 export default function PracticalBulkMethodPicker({
@@ -21,11 +22,14 @@ export default function PracticalBulkMethodPicker({
         >
           ← Back
         </button>
-        <h2 className="mt-4 text-center text-xl font-bold text-ld-text sm:text-2xl">
+        <div className="mt-4">
+          <PracticalStepper current="details" />
+        </div>
+        <h2 className="text-center text-xl font-bold text-ld-text sm:text-2xl">
           How do you want to input your aims?
         </h2>
         <p className="mt-2 text-center text-sm text-ld-text2">
-          Pick one method. Subject and language apply to every practical.
+          Pick one method. The details you set next apply to every practical in this batch.
         </p>
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
           <ChoiceCard

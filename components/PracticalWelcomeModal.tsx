@@ -2,6 +2,7 @@
 
 import ChoiceCard from "@/components/ChoiceCard";
 import { IconDocument, IconLayers } from "@/components/PracticalIcons";
+import PracticalStepper from "@/components/PracticalStepper";
 
 export default function PracticalWelcomeModal({
   onChooseSingle,
@@ -13,6 +14,7 @@ export default function PracticalWelcomeModal({
   return (
     <div className="modal-backdrop-ld modal-backdrop-ld-welcome relative animate-labdraft-modal-backdrop">
       <div className="modal-panel-ld relative z-10 w-full max-w-xl p-6 animate-labdraft-modal-panel sm:p-10">
+        <PracticalStepper current="count" />
         <p className="section-kicker label-pulse-dot text-center">— LAB MANUAL GENERATOR</p>
         <h2 className="mt-2 text-center text-2xl font-bold tracking-tight text-ld-text sm:text-3xl">
           How many practicals do you want to generate?

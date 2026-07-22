@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import type { PracticalResult } from "@/lib/ai-types";
+import { resolveEffectiveEnvironment, type PracticalEnvironment, type PracticalResult } from "@/lib/ai-types";
+import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
   /** Optional cosmetic execution path drawn above every practical's Output
    *  block. Absent (toggle-off) means nothing is drawn — see labManualPdf.ts. */
   executionPath?: string;
+  environment?: PracticalEnvironment;
+  screenshots?: ScreenshotMap;
 };
 
 /** Lets one event-loop tick pass before the synchronous jsPDF build blocks
@@ -30,7 +33,9 @@ export default function DownloadCombinedLabManualButton({
   subject,
   language,
   items,
-  executionPath
+  executionPath,
+  environment = "auto",
+  screenshots
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +56,16 @@ export default function DownloadCombinedLabManualButton({
       // Dynamically imported so jsPDF (only needed once the user actually
       // downloads) doesn't bloat the initial page bundle.
       const { buildCombinedLabManualPdf } = await import("@/lib/labManualPdf");
-      const doc = buildCombinedLabManualPdf(subject, language, items, branding, executionPath);
+      const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
+      const doc = buildCombinedLabManualPdf(
+        subject,
+        language,
+        items,
+        branding,
+        executionPath,
+        resolvedEnvironment,
+        screenshots
+      );
       doc.save(filename);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");

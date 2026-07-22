@@ -12,6 +12,56 @@ export const PRACTICAL_LANGUAGES = [
 
 export type PracticalLanguage = (typeof PRACTICAL_LANGUAGES)[number];
 
+/** Where the generated practical is meant to be run/demonstrated. Controls
+ *  both the AI prompt (real terminal transcript vs. plain program output)
+ *  and the Output rendering (dark terminal block vs. light code shading) —
+ *  see getLanguagePromptHint's sibling resolveEffectiveEnvironment below.
+ *  "auto" (the default sent by every existing caller) infers from the
+ *  language string, so nothing that predates this field changes behavior. */
+export const PRACTICAL_ENVIRONMENTS = ["auto", "ide", "linux", "kali"] as const;
+export type PracticalEnvironment = (typeof PRACTICAL_ENVIRONMENTS)[number];
+
+export const ENVIRONMENT_LABELS: Record<PracticalEnvironment, string> = {
+  auto: "Auto-detect",
+  ide: "IDE / Editor (VS Code, etc.)",
+  linux: "Terminal / Shell (Linux)",
+  kali: "Terminal / Shell (Kali Linux)"
+};
+
+/** Resolves "auto" against the language/subject text so the caller never has
+ *  to special-case it — an explicit ide/linux/kali selection always wins.
+ *  Keyword-based on purpose: this only decides prompt style and rendering,
+ *  never validity, so a wrong guess is a cosmetic miss, not a broken request. */
+export function resolveEffectiveEnvironment(
+  environment: PracticalEnvironment,
+  language: string,
+  subject?: string
+): "ide" | "linux" | "kali" {
+  if (environment === "ide" || environment === "linux" || environment === "kali") return environment;
+  const haystack = `${language} ${subject ?? ""}`.toLowerCase();
+  if (/\bkali\b/.test(haystack)) return "kali";
+  if (/\b(linux|bash|shell|unix|ubuntu|debian)\b/.test(haystack)) return "linux";
+  return "ide";
+}
+
+/** True for the two environments that render as a real terminal transcript
+ *  (steps[]) instead of a single Code + Output pair. */
+export function isTerminalEnvironment(environment: "ide" | "linux" | "kali"): boolean {
+  return environment === "linux" || environment === "kali";
+}
+
+/** One "run command -> observe result" step in a terminal-environment
+ *  practical's Output section. Additive to PracticalResult — ide/auto-as-ide
+ *  practicals never populate this and keep using `expectedOutput` exactly as
+ *  before. `screenshotHint` is a short label (e.g. "nmap scan result") for
+ *  steps where a real screenshot would matter; null when a plain text
+ *  transcript is enough. */
+export type TerminalStep = {
+  command: string;
+  observation: string;
+  screenshotHint: string | null;
+};
+
 /** Sections the user can choose to generate. "aim" is always included (it is
  *  the practical's heading/title); the rest are opt-in via the SectionPicker. */
 export const PRACTICAL_SECTIONS = [
@@ -77,6 +127,10 @@ export type PracticalResult = {
   code?: string;
   expectedOutput?: string;
   conclusion?: string;
+  /** Populated instead of `expectedOutput` when the resolved environment is
+   *  "linux"/"kali" and the "output" section was requested — see
+   *  resolveEffectiveEnvironment/isTerminalEnvironment above. */
+  steps?: TerminalStep[];
 };
 
 /** Accepts any resolved language string, not just the built-in union — a

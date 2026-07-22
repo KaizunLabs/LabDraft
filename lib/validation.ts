@@ -131,6 +131,25 @@ export function validateGeneralForm(fields: GeneralFormFields): FieldErrors {
   return errors;
 }
 
+export type BulkGeneralFormFields = {
+  category: string;
+  subject: string;
+};
+
+/** The subset of General bulk-form validation that's identical across all
+ *  three input methods (category + subject) — mirrors validateBulkForm's
+ *  role for the Programming bulk form. Per-method checks (paste text
+ *  present, at least one row with a title, etc.) stay in the bulk hook. */
+export function validateBulkGeneralForm(fields: BulkGeneralFormFields): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!getGeneralCategory(fields.category)) {
+    errors.category = "Please choose a valid category.";
+  } else if (!isKnownGeneralSubject(fields.category, fields.subject)) {
+    errors.subject = "Please choose a valid subject.";
+  }
+  return errors;
+}
+
 export type BulkFormFields = {
   subject: string;
   language: string;

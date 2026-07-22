@@ -2,12 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
-import { OPTIONAL_SECTIONS, type PracticalLanguage, type PracticalResult, type PracticalSection } from "@/lib/ai-types";
+import {
+  OPTIONAL_SECTIONS,
+  resolveEffectiveEnvironment,
+  type PracticalEnvironment,
+  type PracticalLanguage,
+  type PracticalResult,
+  type PracticalSection
+} from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateBulkForm, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import { deriveLanguageSelection, resolveLanguage } from "@/lib/language";
+import type { ScreenshotAsset } from "@/lib/screenshots";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -114,6 +122,32 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     [bulkLanguage, bulkCustomLanguage]
   );
 
+  // "auto" (the default) applies to every practical in this batch, same
+  // scope as language/subject — see resolveEffectiveEnvironment (ai-types.ts).
+  const [bulkEnvironment, setBulkEnvironment] = useState<PracticalEnvironment>("auto");
+  const effectiveBulkEnvironment = useMemo(
+    () => resolveEffectiveEnvironment(bulkEnvironment, effectiveBulkLanguage, bulkSubject),
+    [bulkEnvironment, effectiveBulkLanguage, bulkSubject]
+  );
+  // Screenshot attachments shared across the whole batch, keyed by
+  // lib/screenshots.ts's screenshotSlotKey (`${practicalNumber}:${stepIndex}`)
+  // — unambiguous across every practical in the run. Session-only, like the
+  // single form's — never written into the localStorage draft.
+  const [screenshots, setScreenshots] = useState<Record<string, ScreenshotAsset>>({});
+
+  const attachScreenshot = useCallback((slotKey: string, asset: ScreenshotAsset) => {
+    setScreenshots((prev) => ({ ...prev, [slotKey]: asset }));
+  }, []);
+
+  const removeScreenshot = useCallback((slotKey: string) => {
+    setScreenshots((prev) => {
+      if (!(slotKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[slotKey];
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     setSectionsState(loadSectionPrefs());
   }, []);
@@ -199,7 +233,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
             practicalNumber: p.number,
             aim: p.aim.trim(),
             language: effectiveBulkLanguage,
-            sections: toRequestSections(sections)
+            sections: toRequestSections(sections),
+            environment: bulkEnvironment
           }),
           // Combined with a per-attempt timeout: aborts on either the run's
           // own cancel/discard signal or a hung response, whichever is first.
@@ -215,7 +250,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         return { practicalNumber: p.number, result: result.data };
       }
     },
-    [bulkSubject, effectiveBulkLanguage, sections]
+    [bulkSubject, effectiveBulkLanguage, sections, bulkEnvironment]
   );
 
   const commitResults = useCallback(
@@ -417,6 +452,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       // successful practical re-creates the draft.
       setBulkResults(null);
       setFailedItems([]);
+      setScreenshots({});
       clearDraft();
 
       await runGeneration(list, []);
@@ -551,6 +587,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setPasteText("");
     setFailedItems([]);
     setRestoredDraft(false);
+    setScreenshots({});
     clearDraft();
   }
 
@@ -559,6 +596,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkSubject("");
     setBulkLanguage("Python");
     setBulkCustomLanguage("");
+    setBulkEnvironment("auto");
     setShowExecutionPath(false);
     setExecutionPath("");
     setSubmitAttempted(false);
@@ -572,6 +610,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkProgress(null);
     setFailedItems([]);
     setRestoredDraft(false);
+    setScreenshots({});
     clearDraft();
   }
 
@@ -598,6 +637,12 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     bulkCustomLanguage,
     setBulkCustomLanguage,
     effectiveBulkLanguage,
+    bulkEnvironment,
+    setBulkEnvironment,
+    effectiveBulkEnvironment,
+    screenshots,
+    attachScreenshot,
+    removeScreenshot,
     sections,
     setSections,
     showExecutionPath,

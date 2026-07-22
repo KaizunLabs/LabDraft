@@ -1,7 +1,19 @@
 import jsPDF from "jspdf";
-import type { PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult, TerminalStep } from "@/lib/ai-types";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { Branding } from "@/lib/branding";
+import type { ScreenshotAsset } from "@/lib/screenshots";
+import { isPromptLine, stepPromptLines } from "@/lib/terminalPrompt";
+
+/** Resolved rendering environment — "auto" is always resolved away by the
+ *  caller (see lib/ai-types.ts's resolveEffectiveEnvironment) before it
+ *  reaches these builders, so this module only ever sees a concrete choice. */
+export type PdfEnvironment = "ide" | "linux" | "kali";
+
+/** Attached screenshot images, keyed by lib/screenshots.ts's screenshotSlotKey
+ *  (`${practicalNumber}:${stepIndex}`) — the same map the on-screen editor
+ *  and DOCX export read from, so what's attached is what gets embedded. */
+export type ScreenshotMap = Record<string, ScreenshotAsset>;
 
 /** A4 pt @ 72 dpi */
 const A4_W = 595.28;
@@ -504,7 +516,10 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
     ctx.doc.setFontSize(monoSize);
     let ty = y + barH + padY + monoSize * 0.75;
     for (const ln of chunkLines) {
-      if (/^\s*PS\s/.test(ln)) ctx.doc.setTextColor(255, 255, 255);
+      // Prompt/command lines render white; tool output renders terminal
+      // green. Recognizes the Windows PS prompt (default/ide sessions) plus
+      // every stepPromptLines variant (isPromptLine, lib/terminalPrompt.ts).
+      if (/^\s*PS\s/.test(ln) || isPromptLine(ln)) ctx.doc.setTextColor(255, 255, 255);
       else ctx.doc.setTextColor(0, 255, 65);
       // No maxWidth here: lines are pre-wrapped above. Passing maxWidth made
       // jsPDF re-wrap over-long lines in place, overprinting the next line.
@@ -521,6 +536,104 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
   return y;
 }
 
+/** One step's prompt + command line(s) plus its observation, as a single
+ *  session-text blob for drawTerminalBlock — jsPDF's built-in Courier font
+ *  can't render the real Kali prompt's box-drawing/CJK glyphs (they'd
+ *  silently corrupt the rest of that line), so this always requests the
+ *  ASCII-safe prompt variant; DOCX and the on-screen preview use the real one. */
+function buildStepSessionText(step: TerminalStep, environment: "linux" | "kali"): string {
+  return [...stepPromptLines(step.command, environment, true), step.observation].join("\n");
+}
+
+const SCREENSHOT_PLACEHOLDER_H = 90;
+const SCREENSHOT_MAX_H = 260;
+const SCREENSHOT_GAP_AFTER = 12;
+
+/** Pure measurement mirror of drawScreenshotSlot's height (+ trailing gap). */
+function measureScreenshotSlotHeight(asset: ScreenshotAsset | undefined, innerWidth: number): number {
+  if (!asset) return SCREENSHOT_PLACEHOLDER_H + SCREENSHOT_GAP_AFTER;
+  const scale = Math.min(1, innerWidth / asset.width);
+  return Math.min(SCREENSHOT_MAX_H, asset.height * scale) + SCREENSHOT_GAP_AFTER;
+}
+
+/**
+ * Draws either the attached screenshot image (scaled to fit the content
+ * width, capped in height) or, when none is attached yet, a dashed
+ * placeholder box labeled with the step's screenshotHint — the explicit
+ * "drop your real capture here" affordance the AI can't fabricate honestly.
+ */
+function drawScreenshotSlot(
+  ctx: LayoutCtx,
+  hint: string,
+  asset: ScreenshotAsset | undefined,
+  y: number
+): number {
+  const innerWidth = ctx.box.innerWidth;
+
+  if (asset) {
+    const scale = Math.min(1, innerWidth / asset.width);
+    const w = asset.width * scale;
+    const h = Math.min(SCREENSHOT_MAX_H, asset.height * scale);
+    if (y + h > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+    try {
+      ctx.doc.addImage(asset.dataUrl, asset.format, ctx.box.innerLeft, y, w, h, undefined, "MEDIUM");
+    } catch {
+      // A corrupt/unsupported image shouldn't sink the whole export — the
+      // slot simply stays blank rather than throwing.
+    }
+    return y + h + SCREENSHOT_GAP_AFTER;
+  }
+
+  const h = SCREENSHOT_PLACEHOLDER_H;
+  if (y + h > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+  ctx.doc.setDrawColor(180, 180, 180);
+  ctx.doc.setLineWidth(0.8);
+  ctx.doc.setLineDashPattern([3, 2], 0);
+  ctx.doc.roundedRect(ctx.box.innerLeft, y, innerWidth, h, 4, 4, "S");
+  ctx.doc.setLineDashPattern([], 0);
+  ctx.doc.setFont(FONT_SERIF, "italic");
+  ctx.doc.setFontSize(9.5);
+  ctx.doc.setTextColor(120, 120, 120);
+  ctx.doc.text(`[Insert screenshot: ${hint}]`, ctx.box.innerLeft + innerWidth / 2, y + h / 2, {
+    align: "center"
+  });
+  ctx.doc.setTextColor(0, 0, 0);
+  return y + h + SCREENSHOT_GAP_AFTER;
+}
+
+/**
+ * Draws a terminal-environment Output section as an ordered sequence of
+ * "run command -> observe result" blocks, each its own dark terminal box
+ * (drawTerminalBlock), followed by a screenshot slot when the step has a
+ * screenshotHint. Replaces the single buildTerminalSession blob used for
+ * ide/auto-as-ide practicals — see drawPracticalBody below.
+ */
+function drawStepsBlock(
+  ctx: LayoutCtx,
+  steps: TerminalStep[],
+  environment: "linux" | "kali",
+  screenshots: ScreenshotMap | undefined,
+  practicalNumber: number,
+  y: number
+): number {
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const sessionText = buildStepSessionText(step, environment);
+    const asset = screenshots?.[`${practicalNumber}:${i}`];
+
+    const stepHeight =
+      measureTerminalBlockHeight(ctx.doc, sessionText, ctx.box.innerWidth) +
+      (step.screenshotHint ? measureScreenshotSlotHeight(asset, ctx.box.innerWidth) : 0);
+    y = ensureSectionFits(ctx, y, stepHeight);
+
+    y = drawTerminalBlock(ctx, sessionText, y);
+    if (step.screenshotHint) {
+      y = drawScreenshotSlot(ctx, step.screenshotHint, asset, y);
+    }
+  }
+  return y;
+}
+
 function drawPracticalBody(
   ctx: LayoutCtx,
   practicalNumber: number,
@@ -528,7 +641,9 @@ function drawPracticalBody(
   language: string,
   result: PracticalResult,
   subject?: string,
-  executionPath?: string
+  executionPath?: string,
+  environment: PdfEnvironment = "ide",
+  screenshots?: ScreenshotMap
 ): void {
   let y = ctx.box.innerTop + 8;
 
@@ -577,7 +692,29 @@ function drawPracticalBody(
     y = drawCodeBlock(ctx, result.code, y);
   }
 
-  if (result.expectedOutput?.trim()) {
+  if (result.steps && result.steps.length > 0) {
+    // Terminal-environment practicals render as a run->observe step
+    // sequence instead of one flat Output blob — see drawStepsBlock above.
+    const execPath = executionPath?.trim();
+    y = ensureSectionFits(
+      ctx,
+      y,
+      (execPath ? measureExecutionPathHeight(ctx.doc, execPath, ctx.box.innerWidth) : 0) +
+        measureTerminalBlockHeight(ctx.doc, buildStepSessionText(result.steps[0], environment === "kali" ? "kali" : "linux"), ctx.box.innerWidth)
+    );
+    y = drawSectionLabel(ctx, "Output:", y);
+    if (execPath) {
+      y = drawExecutionPathLine(ctx, execPath, y);
+    }
+    y = drawStepsBlock(
+      ctx,
+      result.steps,
+      environment === "kali" ? "kali" : "linux",
+      screenshots,
+      practicalNumber,
+      y
+    );
+  } else if (result.expectedOutput?.trim()) {
     const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);
     const execPath = executionPath?.trim();
     // The heading, the optional execution-path chip, and the terminal block
@@ -705,10 +842,13 @@ export function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
 
 /** Cover page: title, subject, language, count. TOC entries are filled in later
  *  (after body layout) via drawTableOfContents, since page numbers aren't known yet. */
+/** Shared cover page for both combined-manual PDF builders — `metaLine`
+ *  differs per caller (Language + count for Programming, Subject category +
+ *  count for General); everything else is identical. */
 function drawCoverPage(
   ctx: LayoutCtx,
   subject: string,
-  language: string,
+  metaLine: string,
   count: number
 ): number {
   const centerX = ctx.pageW / 2;
@@ -730,7 +870,7 @@ function drawCoverPage(
 
   ctx.doc.setFont(FONT_SERIF, "normal");
   ctx.doc.setFontSize(12);
-  ctx.doc.text(`Language: ${language}   •   ${count} Practical${count !== 1 ? "s" : ""}`, centerX, y, {
+  ctx.doc.text(`${metaLine}   •   ${count} Practical${count !== 1 ? "s" : ""}`, centerX, y, {
     align: "center"
   });
   y += 18;
@@ -981,7 +1121,9 @@ export function buildSinglePracticalPdf(
   result: PracticalResult,
   language: string = "Python",
   branding?: Branding,
-  executionPath?: string
+  executionPath?: string,
+  environment: PdfEnvironment = "ide",
+  screenshots?: ScreenshotMap
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1004,7 +1146,17 @@ export function buildSinglePracticalPdf(
 
   const ctx = startPage(doc, pageW, pageH);
   const bodyStartPage = doc.getNumberOfPages();
-  drawPracticalBody(ctx, practicalNumber, `Practical - ${practicalNumber}`, language, result, subject, executionPath);
+  drawPracticalBody(
+    ctx,
+    practicalNumber,
+    `Practical - ${practicalNumber}`,
+    language,
+    result,
+    subject,
+    executionPath,
+    environment,
+    screenshots
+  );
 
   if (indexPage !== null) {
     doc.setPage(indexPage);
@@ -1111,7 +1263,9 @@ export function buildCombinedLabManualPdf(
   language: string,
   items: { practicalNumber: number; result: PracticalResult }[],
   branding?: Branding,
-  executionPath?: string
+  executionPath?: string,
+  environment: PdfEnvironment = "ide",
+  screenshots?: ScreenshotMap
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1120,7 +1274,7 @@ export function buildCombinedLabManualPdf(
   // Page 1: cover. Bodies are rendered first so the TOC/index can reference
   // real page numbers; reserved front-matter pages are back-filled afterwards.
   const coverCtx = startPage(doc, pageW, pageH);
-  const tocStartY = drawCoverPage(coverCtx, subject, language, items.length);
+  const tocStartY = drawCoverPage(coverCtx, subject, `Language: ${language}`, items.length);
 
   let certPage: number | null = null;
   let indexPage: number | null = null;
@@ -1150,7 +1304,9 @@ export function buildCombinedLabManualPdf(
       language,
       item.result,
       subject,
-      executionPath
+      executionPath,
+      environment,
+      screenshots
     );
     tocEntries.push({
       practicalNumber: item.practicalNumber,
@@ -1161,6 +1317,65 @@ export function buildCombinedLabManualPdf(
 
   if (indexPage !== null) {
     // The dedicated index page replaces the cover's inline TOC.
+    doc.setPage(indexPage);
+    drawIndexPage(coverCtx, tocEntries);
+  } else {
+    doc.setPage(1);
+    drawTableOfContents(coverCtx, tocStartY, tocEntries);
+  }
+
+  drawLogoAllPages(doc, branding, certPage);
+  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
+  return doc;
+}
+
+/** General-lab counterpart of buildCombinedLabManualPdf — identical cover/
+ *  cert/index/footer scaffolding, built from drawGeneralPracticalBody instead
+ *  of drawPracticalBody. `categoryLabel` fills the cover's meta line in
+ *  place of a programming language. */
+export function buildCombinedGeneralManualPdf(
+  subject: string,
+  categoryLabel: string,
+  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[],
+  branding?: Branding
+): jsPDF {
+  const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+
+  const coverCtx = startPage(doc, pageW, pageH);
+  const tocStartY = drawCoverPage(coverCtx, subject, `Subject category: ${categoryLabel}`, items.length);
+
+  let certPage: number | null = null;
+  let indexPage: number | null = null;
+
+  if (branding?.includeCertificate) {
+    doc.addPage();
+    const certCtx = startPage(doc, pageW, pageH);
+    drawCertificatePage(certCtx, branding, subject);
+    certPage = doc.getNumberOfPages();
+  }
+  if (branding?.includeIndex) {
+    doc.addPage();
+    startPage(doc, pageW, pageH); // border only; table back-filled after layout
+    indexPage = doc.getNumberOfPages();
+  }
+
+  const tocEntries: IndexEntry[] = [];
+
+  items.forEach((item) => {
+    doc.addPage();
+    const startPage_ = doc.getNumberOfPages();
+    const ctx = startPage(doc, pageW, pageH);
+    drawGeneralPracticalBody(ctx, item.practicalNumber, item.title, item.result, subject);
+    tocEntries.push({
+      practicalNumber: item.practicalNumber,
+      aim: item.title,
+      page: startPage_
+    });
+  });
+
+  if (indexPage !== null) {
     doc.setPage(indexPage);
     drawIndexPage(coverCtx, tocEntries);
   } else {

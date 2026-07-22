@@ -1,5 +1,10 @@
-import type { PracticalResult, PracticalSection } from "@/lib/ai-types";
-import { getLanguagePromptHint, SECTION_TO_FIELD } from "@/lib/ai-types";
+import type { PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
+import {
+  getLanguagePromptHint,
+  isTerminalEnvironment,
+  resolveEffectiveEnvironment,
+  SECTION_TO_FIELD
+} from "@/lib/ai-types";
 import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { generateParsed } from "@/lib/ai/client";
@@ -22,8 +27,10 @@ import {
 
 export const maxDuration = 60;
 
-/** Descriptions injected into the schema per section, keyed by the JSON field name. */
-const FIELD_SCHEMA_HINT: Record<keyof PracticalResult, string> = {
+/** Descriptions injected into the schema per section, keyed by the JSON field
+ *  name. Excludes `steps` — it's never a direct section->field target (see
+ *  SECTION_TO_FIELD), only synthesized in place of `expectedOutput` below. */
+const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps">, string> = {
   aim: 'string',
   theory: 'string (200-300 words)',
   algorithm: 'string (step-by-step; use numbered steps like "1. ...\\n2. ...")',
@@ -37,9 +44,42 @@ const FIELD_SCHEMA_HINT: Record<keyof PracticalResult, string> = {
   conclusion: 'string'
 };
 
-function buildResponseSchema(fields: (keyof PracticalResult)[]): string {
-  const lines = fields.map((f) => `  "${f}": ${FIELD_SCHEMA_HINT[f]}`).join(",\n");
+/** Schema entry for a terminal-environment Output section: an ordered list of
+ *  real "run command -> observe result" steps instead of one flat string. */
+const STEPS_SCHEMA_HINT =
+  'array of 3-8 objects, each: { "command": string (the exact shell command, no prompt prefix), "observation": string (the realistic tool output that command would produce), "screenshotHint": string | null (a short label like "nmap scan summary" ONLY when a real screenshot would meaningfully help, else null) }';
+
+function buildResponseSchema(fields: (keyof PracticalResult)[], useSteps: boolean): string {
+  const lines = fields
+    .map((f) =>
+      f === "expectedOutput" && useSteps
+        ? `  "steps": ${STEPS_SCHEMA_HINT}`
+        : `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<keyof PracticalResult, "steps">]}`
+    )
+    .join(",\n");
   return `{\n${lines}\n}`;
+}
+
+/** Validates the model's `steps` array for a terminal-environment Output
+ *  section. Returns null (-> one retry, see generateParsed) on anything that
+ *  doesn't hold together as a real step sequence. */
+function parseTerminalSteps(value: unknown): TerminalStep[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const steps: TerminalStep[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") return null;
+    const { command, observation, screenshotHint } = item as Record<string, unknown>;
+    if (typeof command !== "string" || typeof observation !== "string") return null;
+    const cleanCommand = command.trim();
+    const cleanObservation = observation.trim();
+    if (!cleanCommand || !cleanObservation) return null;
+    steps.push({
+      command: cleanCommand,
+      observation: cleanObservation,
+      screenshotHint: typeof screenshotHint === "string" && screenshotHint.trim() ? screenshotHint.trim() : null
+    });
+  }
+  return steps;
 }
 
 /** Normalization only improves presentation, so it must never be able to
@@ -59,12 +99,18 @@ function safeNormalizeCode(value: string, language: string): string {
  *  any extra keys the model returns are dropped. The `code` field is
  *  normalized here — the single boundary every consumer (screen, PDF, DOCX)
  *  reads through — so none of them has to cope with malformed source. */
-function makeParser(fields: (keyof PracticalResult)[], language: string) {
+function makeParser(fields: (keyof PracticalResult)[], language: string, useSteps: boolean) {
   return function parsePracticalResult(content: string): PracticalResult | null {
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
     const result: PracticalResult = {};
     for (const field of fields) {
+      if (field === "expectedOutput" && useSteps) {
+        const steps = parseTerminalSteps(parsed.steps);
+        if (steps === null) return null;
+        result.steps = steps;
+        continue;
+      }
       if (typeof parsed[field] !== "string") return null;
       const value = parsed[field] as string;
       (result[field] as string) = field === "code" ? safeNormalizeCode(value, language) : value;
@@ -113,15 +159,18 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { subject, practicalNumber, aim, language, sections, programInputs } = validated.data;
+    const { subject, practicalNumber, aim, language, sections, programInputs, environment } = validated.data;
     const languageHint = getLanguagePromptHint(language);
 
     const has = (s: PracticalSection) => sections.includes(s);
     const fields = sections.map((s) => SECTION_TO_FIELD[s]);
-    const responseSchema = buildResponseSchema(fields);
     const wantsCode = has("code");
     const wantsOutput = has("output");
     const inputLines = parseProgramInputLines(programInputs);
+
+    const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
+    const useSteps = wantsOutput && isTerminalEnvironment(resolvedEnvironment);
+    const responseSchema = buildResponseSchema(fields, useSteps);
 
     const WRITING_PERSPECTIVES = [
       "concept-first (introducing theoretical concepts and definitions before showing applications)",
@@ -154,7 +203,21 @@ export async function POST(req: Request) {
     ];
     if (has("theory")) requirements.push('The "theory" field must be 200-300 words.');
     if (wantsCode) requirements.push("The code must compile/run as appropriate for the chosen language.");
-    if (wantsOutput) {
+    if (wantsOutput && useSteps) {
+      const promptStyleHint =
+        resolvedEnvironment === "kali"
+          ? 'a real Kali Linux terminal session (the tools mentioned run on Kali by default: nmap, jadx, msfconsole/Metasploit, aircrack-ng, wireshark CLI (tshark), burpsuite, hydra, john, etc.)'
+          : 'a real Linux terminal session (generic Debian/Ubuntu-style tools and paths)';
+      requirements.push(
+        `Generate the "steps" array as ${promptStyleHint}. Each step is one command a student would actually type, immediately followed by the realistic output that exact command/tool would print — mirror the real output format of that specific tool (column layout, log-style prefixes like "[+]"/"[INFO]"/"[*]", realistic-looking IPs/hostnames/ports/hashes/timestamps) rather than a vague description.`
+      );
+      requirements.push(
+        'Sequence the steps the way a real walkthrough would (e.g. setup/target selection -> running the tool -> reading the key result), 3-8 steps total, ordered.'
+      );
+      requirements.push(
+        'Set "screenshotHint" (a short 3-6 word label of what the screenshot would show) only on steps where a real screenshot meaningfully supplements the write-up (a GUI tool, a visual scan summary, a dashboard) — every other step must have "screenshotHint": null.'
+      );
+    } else if (wantsOutput) {
       requirements.push(
         wantsCode
           ? 'The "expectedOutput" must be realistic for the code and language.'
@@ -204,7 +267,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
     const aiResult = await generateParsed(
       prompt,
       { temperature: 0.2, maxTokens: 4096 },
-      makeParser(fields, language),
+      makeParser(fields, language, useSteps),
       deadline,
       timer.mark
     );

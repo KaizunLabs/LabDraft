@@ -2,11 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
-import { OPTIONAL_SECTIONS, type PracticalLanguage, type PracticalResult, type PracticalSection } from "@/lib/ai-types";
+import {
+  OPTIONAL_SECTIONS,
+  resolveEffectiveEnvironment,
+  type PracticalEnvironment,
+  type PracticalLanguage,
+  type PracticalResult,
+  type PracticalSection
+} from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateSingleForm, type FieldErrors } from "@/lib/validation";
 import { resolveLanguage } from "@/lib/language";
+import type { ScreenshotAsset } from "@/lib/screenshots";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
 
 export function useSinglePracticalForm() {
@@ -43,6 +51,16 @@ export function useSinglePracticalForm() {
   const [showExecutionPath, setShowExecutionPath] = useState(false);
   const [executionPath, setExecutionPath] = useState("");
 
+  // "auto" (the default) infers ide/linux/kali from the language — nobody
+  // who never touches this sees any change in behavior. See
+  // resolveEffectiveEnvironment (lib/ai-types.ts).
+  const [environment, setEnvironment] = useState<PracticalEnvironment>("auto");
+  // Screenshot attachments for terminal-environment steps, keyed by
+  // lib/screenshots.ts's screenshotSlotKey. Session-only — never persisted,
+  // reset on every new generation (a new result's steps don't correspond to
+  // the previous one's slots).
+  const [screenshots, setScreenshots] = useState<Record<string, ScreenshotAsset>>({});
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PracticalResult | null>(null);
@@ -68,6 +86,27 @@ export function useSinglePracticalForm() {
     [generationMode, stack, language, customLanguage]
   );
 
+  // Resolved once here (client) using the exact same pure function the
+  // server uses, so the PDF/DOCX exports (which need a concrete ide/linux/
+  // kali, not "auto") always match what the server actually generated.
+  const effectiveEnvironment = useMemo(
+    () => resolveEffectiveEnvironment(environment, effectiveLanguage, subject),
+    [environment, effectiveLanguage, subject]
+  );
+
+  function attachScreenshot(slotKey: string, asset: ScreenshotAsset) {
+    setScreenshots((prev) => ({ ...prev, [slotKey]: asset }));
+  }
+
+  function removeScreenshot(slotKey: string) {
+    setScreenshots((prev) => {
+      if (!(slotKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[slotKey];
+      return next;
+    });
+  }
+
   // Synchronous re-entrancy guard: `loading` (state) can't close the window
   // between a click and React's next commit, so a fast double-click or a
   // script firing clicks faster than a frame could both read the same stale
@@ -89,6 +128,7 @@ export function useSinglePracticalForm() {
     setLoading(true);
     setError(null);
     setResult(null);
+    setScreenshots({});
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
@@ -103,6 +143,7 @@ export function useSinglePracticalForm() {
           aim: aim.trim(),
           language: effectiveLanguage,
           sections: toRequestSections(sections),
+          environment,
           ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {})
         }),
         signal: controller.signal
@@ -126,6 +167,7 @@ export function useSinglePracticalForm() {
     setError(null);
     setResult(null);
     setSubmitAttempted(false);
+    setScreenshots({});
   }
 
   return {
@@ -133,6 +175,12 @@ export function useSinglePracticalForm() {
     setSubject,
     practicalNumber,
     setPracticalNumber,
+    environment,
+    setEnvironment,
+    effectiveEnvironment,
+    screenshots,
+    attachScreenshot,
+    removeScreenshot,
     aim,
     setAim,
     language,

@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   Footer,
   Header,
@@ -13,9 +14,16 @@ import {
   TabStopType,
   TextRun
 } from "docx";
-import type { PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult, TerminalStep } from "@/lib/ai-types";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
+import type { ScreenshotAsset } from "@/lib/screenshots";
+import { isPromptLine, stepPromptLines } from "@/lib/terminalPrompt";
+
+/** Attached screenshot images, keyed by lib/screenshots.ts's screenshotSlotKey
+ *  (`${practicalNumber}:${stepIndex}`) — the same map the PDF exporter and
+ *  the on-screen editor read from. */
+export type ScreenshotMap = Record<string, ScreenshotAsset>;
 
 const MONO_FONT = "Courier New";
 const BODY_FONT = "Times New Roman";
@@ -104,9 +112,7 @@ function sectionLabel(text: string): Paragraph {
 }
 
 function bodyParagraphs(text: string): Paragraph[] {
-  const blocks = text.trim().split(/\r?\n/);
-  if (blocks.length === 0) return [bodyParagraph("—")];
-  return blocks.map((line) => bodyParagraph(line));
+  return text.trim().split(/\r?\n/).map((line) => bodyParagraph(line));
 }
 
 function bodyParagraph(text: string): Paragraph {
@@ -130,11 +136,107 @@ function monoParagraphs(text: string, shaded: boolean): Paragraph[] {
   );
 }
 
+const TERMINAL_BG = "1A1A1A";
+const TERMINAL_PROMPT_COLOR = "FFFFFF";
+const TERMINAL_TEXT_COLOR = "00FF41";
+
+/** Dark-terminal counterpart of monoParagraphs — used for terminal-environment
+ *  Output sections (see practicalChildren below) instead of the light-shaded
+ *  IDE code style, which stays exactly as-is for ide/auto-as-ide practicals. */
+function terminalParagraphs(lines: string[]): Paragraph[] {
+  return lines.map(
+    (line) =>
+      new Paragraph({
+        shading: { type: ShadingType.CLEAR, fill: TERMINAL_BG },
+        spacing: { after: 0 },
+        children: [
+          new TextRun({
+            text: line || " ",
+            size: 20,
+            font: MONO_FONT,
+            color: isPromptLine(line) ? TERMINAL_PROMPT_COLOR : TERMINAL_TEXT_COLOR
+          })
+        ]
+      })
+  );
+}
+
+function terminalStepParagraphs(step: TerminalStep, environment: "linux" | "kali"): Paragraph[] {
+  const lines = [...stepPromptLines(step.command, environment), ...step.observation.split(/\r?\n/)];
+  return terminalParagraphs(lines);
+}
+
+/** Bordered, italic "[Insert screenshot: ...]" placeholder — the explicit
+ *  affordance for a real capture the AI can't fabricate honestly. Replaced
+ *  by screenshotImageParagraph below once the student attaches one. */
+function screenshotPlaceholderParagraph(hint: string): Paragraph {
+  const border = { style: BorderStyle.DASHED, size: 6, color: "B4B4B4", space: 4 };
+  return new Paragraph({
+    spacing: { before: 80, after: 120 },
+    border: { top: border, bottom: border, left: border, right: border },
+    alignment: AlignmentType.CENTER,
+    children: [
+      new TextRun({ text: `[Insert screenshot: ${hint}]`, italics: true, size: 20, color: "787878", font: BODY_FONT })
+    ]
+  });
+}
+
+/** Max width kept for an embedded screenshot (docx twips-independent — this
+ *  module works in points via ImageRun's pixel-equivalent sizing). Height is
+ *  derived from the source aspect ratio and capped so one huge capture can't
+ *  blow out a page. */
+const SCREENSHOT_MAX_W_PX = 560;
+const SCREENSHOT_MAX_H_PX = 360;
+
+function screenshotImageParagraph(asset: ScreenshotAsset): Paragraph {
+  const scale = Math.min(1, SCREENSHOT_MAX_W_PX / asset.width, SCREENSHOT_MAX_H_PX / asset.height);
+  const width = Math.max(1, Math.round(asset.width * scale));
+  const height = Math.max(1, Math.round(asset.height * scale));
+  try {
+    return new Paragraph({
+      spacing: { before: 80, after: 120 },
+      children: [
+        new ImageRun({
+          data: dataUrlToUint8Array(asset.dataUrl),
+          transformation: { width, height },
+          type: asset.format === "JPEG" ? "jpg" : "png"
+        })
+      ]
+    });
+  } catch {
+    // A corrupt image shouldn't sink the whole export — fall back to the
+    // placeholder text instead of throwing.
+    return screenshotPlaceholderParagraph("attachment could not be embedded");
+  }
+}
+
+/** Renders a terminal-environment Output section: one dark terminal block
+ *  per step, each followed by a screenshot slot (attached image or
+ *  placeholder) when the step has a screenshotHint. */
+function stepsParagraphs(
+  steps: TerminalStep[],
+  environment: "linux" | "kali",
+  practicalNumber: number,
+  screenshots?: ScreenshotMap
+): Paragraph[] {
+  const children: Paragraph[] = [];
+  steps.forEach((step, index) => {
+    children.push(...terminalStepParagraphs(step, environment));
+    if (step.screenshotHint) {
+      const asset = screenshots?.[`${practicalNumber}:${index}`];
+      children.push(asset ? screenshotImageParagraph(asset) : screenshotPlaceholderParagraph(step.screenshotHint));
+    }
+  });
+  return children;
+}
+
 function practicalChildren(
   subject: string,
   practicalNumber: number,
   language: string,
-  result: PracticalResult
+  result: PracticalResult,
+  environment: "ide" | "linux" | "kali" = "ide",
+  screenshots?: ScreenshotMap
 ): Paragraph[] {
   const aimText = (result.aim ?? "").trim();
   const children: Paragraph[] = [
@@ -177,7 +279,12 @@ function practicalChildren(
   if (result.code?.trim()) {
     children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true));
   }
-  if (result.expectedOutput?.trim()) {
+  if (result.steps && result.steps.length > 0) {
+    children.push(
+      sectionLabel("Output:"),
+      ...stepsParagraphs(result.steps, environment === "kali" ? "kali" : "linux", practicalNumber, screenshots)
+    );
+  } else if (result.expectedOutput?.trim()) {
     children.push(
       sectionLabel(`Output (${language})`),
       ...monoParagraphs(result.expectedOutput.trim(), true)
@@ -190,7 +297,10 @@ function practicalChildren(
   return children;
 }
 
-function coverChildren(subject: string, language: string, count: number): Paragraph[] {
+/** Shared cover page for both combined-manual builders — only the meta line
+ *  differs (Language + count for Programming, Subject category + count for
+ *  General), so the caller formats it and this stays a single implementation. */
+function coverChildren(subject: string, metaLine: string, count: number): Paragraph[] {
   return [
     new Paragraph({ spacing: { before: 2400 }, children: [] }),
     new Paragraph({
@@ -207,7 +317,7 @@ function coverChildren(subject: string, language: string, count: number): Paragr
       alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
-          text: `Language: ${language}   •   ${count} Practical${count !== 1 ? "s" : ""}`,
+          text: `${metaLine}   •   ${count} Practical${count !== 1 ? "s" : ""}`,
           size: 24,
           font: BODY_FONT
         })
@@ -222,13 +332,15 @@ export function buildSinglePracticalDocx(
   practicalNumber: number,
   result: PracticalResult,
   language: string = "Python",
-  branding?: Branding
+  branding?: Branding,
+  environment: "ide" | "linux" | "kali" = "ide",
+  screenshots?: ScreenshotMap
 ): Document {
   return new Document({
     sections: [
       {
         ...sectionChrome(branding),
-        children: practicalChildren(subject, practicalNumber, language, result)
+        children: practicalChildren(subject, practicalNumber, language, result, environment, screenshots)
       }
     ]
   });
@@ -302,11 +414,15 @@ export function buildCombinedLabManualDocx(
   subject: string,
   language: string,
   items: { practicalNumber: number; result: PracticalResult }[],
-  branding?: Branding
+  branding?: Branding,
+  environment: "ide" | "linux" | "kali" = "ide",
+  screenshots?: ScreenshotMap
 ): Document {
-  const children: Paragraph[] = [...coverChildren(subject, language, items.length)];
+  const children: Paragraph[] = [...coverChildren(subject, `Language: ${language}`, items.length)];
   items.forEach((item, index) => {
-    children.push(...practicalChildren(subject, item.practicalNumber, language, item.result));
+    children.push(
+      ...practicalChildren(subject, item.practicalNumber, language, item.result, environment, screenshots)
+    );
     if (index < items.length - 1) {
       children.push(new Paragraph({ children: [new PageBreak()] }));
     }
@@ -314,12 +430,25 @@ export function buildCombinedLabManualDocx(
   return new Document({ sections: [{ ...sectionChrome(branding), children }] });
 }
 
-export async function downloadDocx(doc: Document, filename: string): Promise<void> {
-  const blob = await Packer.toBlob(doc);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+/** General-lab counterpart of buildCombinedLabManualDocx — same cover +
+ *  page-break-between-practicals structure, built from generalPracticalChildren
+ *  instead of practicalChildren. `categoryLabel` (e.g. "Computer Engineering")
+ *  fills the cover's meta line in place of a programming language. */
+export function buildCombinedGeneralManualDocx(
+  subject: string,
+  categoryLabel: string,
+  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[],
+  branding?: Branding
+): Document {
+  const children: Paragraph[] = [
+    ...coverChildren(subject, `Subject category: ${categoryLabel}`, items.length)
+  ];
+  items.forEach((item, index) => {
+    children.push(...generalPracticalChildren(subject, item.practicalNumber, item.title, item.result));
+    if (index < items.length - 1) {
+      children.push(new Paragraph({ children: [new PageBreak()] }));
+    }
+  });
+  return new Document({ sections: [{ ...sectionChrome(branding), children }] });
 }
+

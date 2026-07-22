@@ -4,6 +4,7 @@ import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
 import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
+import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
@@ -50,6 +51,12 @@ export default function PracticalSingleForm({
     stack,
     setStack,
     effectiveLanguage,
+    environment,
+    setEnvironment,
+    effectiveEnvironment,
+    screenshots,
+    attachScreenshot,
+    removeScreenshot,
     showProgramInputs,
     setShowProgramInputs,
     programInputs,
@@ -242,6 +249,8 @@ export default function PracticalSingleForm({
             </label>
           ) : null}
 
+          <EnvironmentField value={environment} onChange={setEnvironment} idPrefix="single-environment" />
+
           <SectionPicker idPrefix="single" selected={sections} onChange={setSections} />
 
           <ExecutionPathField
@@ -303,7 +312,15 @@ export default function PracticalSingleForm({
 
           {result && !showStages ? (
             <div className="grid gap-4">
-              <ResultSections result={result} executionPath={activeExecutionPath} />
+              <ResultSections
+                result={result}
+                executionPath={activeExecutionPath}
+                practicalNumber={practicalNumber}
+                environment={effectiveEnvironment === "kali" ? "kali" : "linux"}
+                screenshots={screenshots}
+                onAttachScreenshot={attachScreenshot}
+                onRemoveScreenshot={removeScreenshot}
+              />
 
               <DownloadPdfButton
                 subject={subject}
@@ -311,6 +328,8 @@ export default function PracticalSingleForm({
                 result={result}
                 language={effectiveLanguage}
                 executionPath={activeExecutionPath}
+                environment={effectiveEnvironment}
+                screenshots={screenshots}
                 className="!w-full"
               />
               <DownloadDocxButton
@@ -319,6 +338,8 @@ export default function PracticalSingleForm({
                 practicalNumber={practicalNumber}
                 result={result}
                 language={effectiveLanguage}
+                environment={effectiveEnvironment}
+                screenshots={screenshots}
                 className="!w-full"
               />
             </div>
