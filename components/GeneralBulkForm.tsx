@@ -5,6 +5,7 @@ import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
+import { IconFlask } from "@/components/PracticalIcons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
@@ -75,7 +76,10 @@ export default function GeneralBulkForm({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="section-kicker">— BULK GENERATION</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
+          <h1 className="mt-2 flex items-center gap-2.5 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
+            <span className="lab-mode-badge">
+              <IconFlask className="h-5 w-5" />
+            </span>
             Generate Your General Lab Manual
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ld-text2 md:text-base">

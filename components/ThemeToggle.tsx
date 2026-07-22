@@ -48,9 +48,21 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
     const doc = document as DocumentWithVT;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Fallback: no View Transitions support, reduced motion, or a hidden tab
-    // (the browser would skip the transition anyway) — switch instantly.
-    if (!doc.startViewTransition || reducedMotion || document.visibilityState === "hidden") {
+    // WebKit (desktop Safari and — since Apple mandates it — every browser on
+    // iOS, "mobile" included) supports startViewTransition but doesn't apply
+    // our clip-path Element.animate() to the ::view-transition-new(root)
+    // pseudo-element the way Chromium/Firefox do; it silently falls back to
+    // WebKit's own default cross-fade instead. That fallback has no relation
+    // to the click point (looks like it always starts from the centre) and
+    // runs on WebKit's own timing (reads as laggier than the real 650ms
+    // reveal). Chromium/Firefox (Windows/Linux/Android) render the intended
+    // circular wipe correctly, so this fallback is WebKit-only.
+    const isWebKit = typeof navigator !== "undefined" && navigator.vendor === "Apple Computer, Inc.";
+
+    // Fallback: no View Transitions support, WebKit's broken pseudo-element
+    // animation, reduced motion, or a hidden tab (the browser would skip the
+    // transition anyway) — switch instantly rather than show a broken effect.
+    if (!doc.startViewTransition || isWebKit || reducedMotion || document.visibilityState === "hidden") {
       setTheme(next);
       applyTheme(next);
       return;

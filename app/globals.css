@@ -63,6 +63,24 @@
   --ld-grid-alpha: 0.05;
 }
 
+/* General Practical Lab: a cool teal in place of the Programming Lab's
+   terracotta coral, scoped to [data-lab-mode="general"] (set on <main> in
+   app/practical/page.tsx). Every existing --ld-accent/--ld-warm-driven class
+   (btn-ld-coral, tag-label accents, focus rings, the ambient bg glow) picks
+   this up automatically via cascade — no component-level styling needed.
+   Luminance-matched to the coral it replaces so the same contrast
+   guarantees hold (~5.2:1 white-on-accent, ~4.8:1 accent-on-paper). */
+[data-lab-mode="general"] {
+  --ld-accent: 21 115 103; /* #157367 */
+  --ld-warm: 42 138 125; /* #2a8a7d — decorative fills/tints only, never text */
+  --ld-glow-c: 92 168 156;
+}
+[data-theme="dark"] [data-lab-mode="general"] {
+  --ld-accent: 94 196 178; /* #5ec4b2 — teal lifted for dark, same relationship as the coral lift */
+  --ld-warm: 94 196 178;
+  --ld-glow-c: 90 160 148;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -133,6 +151,22 @@
   .section-kicker {
     @apply tag-label mb-3 block;
     color: rgb(var(--ld-secondary));
+  }
+
+  /* Mode badge (code brackets / flask) shown next to generator titles —
+     always reads in the current --ld-accent, so it re-tints automatically
+     alongside everything else when [data-lab-mode="general"] is active. */
+  .lab-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    flex-shrink: 0;
+    color: rgb(var(--ld-accent));
+    background: rgb(var(--ld-accent) / 0.12);
+    border: 1px solid rgb(var(--ld-accent) / 0.22);
   }
 
   /* ── Surfaces ── */

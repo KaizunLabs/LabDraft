@@ -24,9 +24,9 @@ type EntryChoice = null | "single" | "multiple";
 
 function PracticalGeneratorInner() {
   // Homepage CTAs deep-link the lab type (/practical?type=programming|general):
-  // land directly in the single-practical view with the right tab active, so
-  // nobody has to re-choose what they already clicked. No param -> the normal
-  // "Mode -> Single/Multiple" two-step flow below.
+  // that only pre-selects step 1 (Mode) so the gate is skipped — the user
+  // still goes through step 2 (Single/Multiple) themselves, same as anyone
+  // who lands on /practical directly. No param -> the normal two-step flow.
   const searchParams = useSearchParams();
   const typeParam = searchParams.get("type");
   const linkedLabType: LabType | null =
@@ -39,7 +39,7 @@ function PracticalGeneratorInner() {
   // doesn't touch entryChoice, and going back from step 2 doesn't re-ask step 1.
   const [labTypeChosen, setLabTypeChosen] = useState(Boolean(linkedLabType));
   const [labType, setLabType] = useState<LabType>(linkedLabType ?? "programming");
-  const [entryChoice, setEntryChoice] = useState<EntryChoice>(linkedLabType ? "single" : null);
+  const [entryChoice, setEntryChoice] = useState<EntryChoice>(null);
   const [bulkMethod, setBulkMethod] = useState<BulkInputMethod>(null);
 
   const singleForm = useSinglePracticalForm();
@@ -90,7 +90,10 @@ function PracticalGeneratorInner() {
 
   return (
     <BrandingProvider>
-      <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
+      <main
+        className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text"
+        data-lab-mode={labType === "general" ? "general" : undefined}
+      >
         <PageBackground variant={bgVariant} />
         <MainNavbar />
         <BrandingModal />

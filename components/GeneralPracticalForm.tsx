@@ -9,6 +9,7 @@ import GenerationProgressPanel from "@/components/GenerationProgressPanel";
 import GeneralResultSections from "@/components/GeneralResultSections";
 import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
+import { IconFlask } from "@/components/PracticalIcons";
 import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
 import {
@@ -63,7 +64,10 @@ export default function GeneralPracticalForm({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="section-kicker">— GENERAL PRACTICAL</p>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
+            <h1 className="mt-2 flex items-center gap-2.5 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
+              <span className="lab-mode-badge">
+                <IconFlask className="h-5 w-5" />
+              </span>
               General Practical Generator
             </h1>
           </div>

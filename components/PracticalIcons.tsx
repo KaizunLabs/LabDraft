@@ -60,6 +60,37 @@ export function IconUpload({ className = "" }: { className?: string }) {
   );
 }
 
+/** Programming Lab mode badge — code brackets. */
+export function IconCodeBrackets({ className = "" }: { className?: string }) {
+  return (
+    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M9 6l-5 6 5 6M15 6l5 6-5 6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** General Practical Lab mode badge — a lab flask. */
+export function IconFlask({ className = "" }: { className?: string }) {
+  return (
+    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M10 3h4M10 3v6l-5.5 9.5A1.5 1.5 0 005.8 21h12.4a1.5 1.5 0 001.3-2.5L14 9V3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M8 15h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconInput({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
