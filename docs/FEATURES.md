@@ -1,0 +1,522 @@
+# LabDraft — Features
+
+Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
+
+---
+
+## Programming Lab Manual Generation (Single)
+
+Generates a complete practical write-up (aim, theory, algorithm, code, output,
+conclusion) from a subject + aim + language, via Groq-served Llama.
+Users pick which sections to include; the prompt schema is built from that selection.
+
+Status: ✅ Working
+
+Files involved:
+- `app/api/generate/route.ts`
+- `app/practical/page.tsx`, `components/PracticalSingleForm.tsx`
+- `hooks/useSinglePracticalForm.ts`, `hooks/useGenerationStages.ts`
+- `lib/ai/client.ts`, `lib/ai-types.ts`, `lib/codeFormat.ts`
+
+Dependencies:
+- `GROQ_API_KEY`, `groq-sdk`
+
+Last Updated: 2026-07-22
+
+---
+
+## Bulk Practical Generation
+
+Generates many practicals in one session, with three input methods: paste a list,
+upload a syllabus file, or enter them one by one. Failures are isolated per practical
+and retryable without losing the rest.
+
+Status: ✅ Working
+
+Files involved:
+- `components/PracticalBulkForm.tsx`, `PracticalBulkMethodPicker.tsx`,
+  `PracticalBulkPasteEditor.tsx`, `PracticalBulkUploadEditor.tsx`, `PracticalBulkOneByOneEditor.tsx`
+- `hooks/useBulkPracticalGeneration.ts`
+- `app/api/parse-practicals/route.ts`, `app/api/parse-file/route.ts`
+
+Dependencies:
+- `/api/generate`, parse routes, `MAX_BULK_PRACTICALS` cap
+
+Last Updated: 2026-07-22
+
+---
+
+## General Practical Lab (Non-Programming)
+
+Second generator for non-programming subjects (science, engineering, commerce, etc.).
+Category → subject → per-subject section guidance drives a `{sections:[{title,content}]}`
+response. Supports both single and bulk modes. Sections the model judges worth
+illustrating carry a generated observation table or labelled diagram.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/general-practical.ts`, `app/api/generate-general/route.ts`
+- `components/GeneralPracticalForm.tsx`, `GeneralBulkForm.tsx`, `GeneralResultSections.tsx`
+- `hooks/useGeneralPracticalForm.ts`, `hooks/useBulkGeneralPracticalGeneration.ts`
+
+Dependencies:
+- `GROQ_API_KEY`
+
+Last Updated: 2026-07-22
+
+---
+
+## Environment-Aware Terminal Output
+
+When the environment resolves to Linux/Kali, the Output section becomes an ordered
+`steps[]` transcript (command → observation) rendered as a dark terminal block instead
+of a single flat output string. "auto" infers from language/subject keywords.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/ai-types.ts` (`resolveEffectiveEnvironment`, `isTerminalEnvironment`, `TerminalStep`)
+- `app/api/generate/route.ts` (`STEPS_SCHEMA_HINT`, `parseTerminalSteps`)
+- `components/EnvironmentField.tsx`, `components/ResultSections.tsx`
+
+Dependencies:
+- none beyond the generate route
+
+Last Updated: 2026-07-22
+
+---
+
+## Auto-Generated Tool-Skin Screenshots
+
+For terminal steps, the model returns tool-native structured data (terminal, nmap, jadx,
+wireshark, metasploit, burp) which is drawn client-side to a canvas as a faithful replica
+of that tool's window, and embedded in exports. Users can also upload their own screenshot.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/screenshots/spec.ts`, `lib/screenshots/render.ts`, `lib/screenshots/skins/*.ts`
+- `lib/screenshots.ts`, `components/ScreenshotSlot.tsx`, `hooks/useScreenshotMap.ts`
+
+Dependencies:
+- Browser canvas API (client-only). Screenshots are session-only, never persisted.
+
+Last Updated: 2026-07-22
+
+---
+
+## Include Code & Output Screenshots Toggle
+
+Checkbox beside the PDF/DOCX download buttons, on by default. Off strips every
+generated figure and per-step screenshot slot from the preview and both exports,
+leaving Code and Output as plain text; the rest of the document is unchanged.
+
+Status: ✅ Working
+
+Files involved:
+- `components/ScreenshotToggle.tsx`, `lib/screenshots.ts` (`stripFigures`)
+- `hooks/useScreenshotMap.ts`, `components/PracticalSingleForm.tsx`, `PracticalBulkForm.tsx`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-23
+
+---
+
+## Custom Execution Path (Embedded)
+
+The user's execution path becomes the working directory inside every generated
+terminal prompt — `PS C:\Projects\Python> python practical1.py` — across the
+on-screen preview, PDF and DOCX, for every supported language. Replaces the older
+separate path chip drawn above the output.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/terminalPrompt.ts` (`windowsPrompt`, `normalizeCwd`, `runCommandForPractical`)
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`, `components/ResultSections.tsx`
+- `components/ExecutionPathField.tsx`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-23
+
+---
+
+## General Practical Visual Identity
+
+The General Practical workflow has its own blueprint/lab look: terracotta rust accent
+(`[data-accent="rust"]`, swapped with Programming Lab's copper in Phase 2 — see Design
+System Accents below), engineering-grid field, drafting-sheet cards with a top accent
+rule and registration tick, flask-shaped mode badge, a measuring underline focus
+animation, and science line-art decoration. Entirely scoped under `[data-lab="general"]`.
+
+Status: ✅ Working
+
+Files involved:
+- `app/globals.css` (`.lab-blueprint`, `[data-lab="general"]` rules)
+- `app/practical/page.tsx`, `components/LabDecoration.tsx`
+- `components/GeneralPracticalForm.tsx`, `GeneralBulkForm.tsx`, `GeneralResultSections.tsx`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-23
+
+---
+
+## Design System Accents & Depth (Phase 2)
+
+Each of the three generators carries its own accent within `app/globals.css`'s
+`[data-accent="..."]` system: Programming Lab uses the site-wide default (Orange/
+Copper, `#B85A18` light / `#F0A063` dark — also the homepage/legal-page default, since
+Programming Lab never sets its own scope), General Practical uses terracotta rust
+(`#b34d34` / `#e08a6d`), and Code Studio uses a cool cyan/blue "Modern IDE" identity
+(`#0B7285` light / `#22D3EE` dark) — the one accent whose on-fill text color flips
+between themes, since the dark variant is too bright for white text. Shared surfaces
+(cards, panels, modals) carry a touch more resting elevation site-wide, and the
+homepage's final CTA section has a subtle top hairline and accent glow.
+
+Status: ✅ Working
+
+Files involved:
+- `app/globals.css` (`:root`/`[data-theme="dark"]` accent tokens, `[data-accent="rust"]`,
+  `[data-accent="cyan"]`, `.card-ld` shadow, `.home-cta-glass`)
+- `app/practical/page.tsx`, `app/code-studio/page.tsx` (`data-accent` attribute values)
+- `app/global-error.tsx` (hardcoded brand hex kept in sync — this page can't rely on
+  CSS custom properties resolving during a top-level crash)
+- `components/HomePageContent.tsx`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-23
+
+---
+
+## AI-Placed Figures (All Environments)
+
+Extends generated figures beyond linux/kali terminal practicals. The model decides
+whether a figure helps and which section it belongs under, then emits structured data
+for one of five new kinds: a VS Code editor window, a program-output console, a ruled
+observation table, a labelled SVG diagram, or a GUI window (Tkinter/PyGame/matplotlib).
+Figure choice is program-type aware — a simple console practical gets one console
+figure, a plotting practical gets a matplotlib window — rather than stacked screenshots. Rendered through the same
+skin → html2canvas → PNG pipeline and embedded in PDF/DOCX; each slot is replaceable
+with a real capture or removable.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/ai-types.ts` (`PracticalFigure`, widened `ScreenshotSpec`)
+- `lib/screenshots/spec.ts` (`parseFigures`, `sanitizeDiagramSvg`)
+- `lib/screenshots/skins/vscode.ts`, `lib/screenshots/skins/figure.ts` (table/diagram/gui)
+- `components/GeneratedFigures.tsx`, `hooks/useAutoFigures.ts`
+- `app/api/generate/route.ts`, `app/api/generate-general/route.ts`
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
+
+Dependencies:
+- `html2canvas`; model-authored SVG is sanitized before it is ever mounted
+
+Last Updated: 2026-07-23
+
+---
+
+## AI Gateway (Multi-Provider Architecture)
+
+Every model call in the app flows through a single gateway that owns provider routing
+and structured logging. Providers implement one contract (`AiProvider`) and normalize
+their SDK errors into a provider-neutral failure taxonomy, so retry policy stays
+provider-agnostic. Groq is currently the only registered provider; behaviour is
+identical to calling it directly.
+
+Status: ✅ Working (Groq only — additional providers are a later phase)
+
+Files involved:
+- `lib/ai/types.ts` (`AiProvider`, `ProviderFailure`, `TokenUsage`)
+- `lib/ai/gateway.ts` (registry, `route()`, `complete()`, structured logging)
+- `lib/ai/providers/groq.ts` (the only file importing `groq-sdk`)
+- `lib/ai/client.ts` (facade: retry policy + deadline budgeting; public API unchanged)
+
+Dependencies:
+- `GROQ_API_KEY`, optional `AI_MODEL` (no new environment variables)
+
+Last Updated: 2026-07-23
+
+---
+
+## PDF Export
+
+Client-side jsPDF export of a practical or a full lab manual: double-bordered pages,
+optional certificate page, optional 5-column index, per-page logo and roll number footer,
+embedded screenshots.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/labManualPdf.ts`, `components/DownloadPdfButton.tsx`, `DownloadGeneralPdfButton.tsx`,
+  `DownloadCombinedLabManualButton.tsx`
+
+Dependencies:
+- `jspdf`
+
+Last Updated: 2026-07-22
+
+---
+
+## DOCX Export
+
+Word export of the same content via the `docx` library, including branding logo and
+images. Front-matter toggles (certificate/index) are PDF-only for now.
+
+Status: 🟡 Partial — no certificate/index front matter in DOCX
+
+Files involved:
+- `lib/labManualDocx.ts`, `lib/downloadDocx.ts`
+- `components/DownloadDocxButton.tsx`, `DownloadGeneralDocxButton.tsx`
+
+Dependencies:
+- `docx`
+
+Last Updated: 2026-07-22
+
+---
+
+## Branding Panel
+
+Per-document branding stored in localStorage: institution name, roll/enrolment number,
+uploaded logo (validated, downscaled, re-encoded as a data URL), and front-matter toggles.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/branding.ts`, `components/BrandingContext.tsx`, `BrandingModal.tsx`, `BrandingButton.tsx`
+
+Dependencies:
+- localStorage; 2 MB source logo cap
+
+Last Updated: 2026-07-22
+
+---
+
+## Section Selection
+
+Checkboxes choose which sections to generate; the AI response schema is built from that
+selection, so unselected sections are never requested. Preferences persist locally.
+
+Status: ✅ Working
+
+Files involved:
+- `components/SectionPicker.tsx`, `lib/sectionPrefs.ts`, `lib/ai-types.ts` (`SECTION_TO_FIELD`)
+
+Dependencies:
+- localStorage
+
+Last Updated: 2026-07-22
+
+---
+
+## Code Studio
+
+Standalone tool with two modes: **Generate** (prompt → code + expected output) and
+**Simulate** (paste code → run it). Supports a single technology or a multi-technology
+stack, optional stdin program inputs, a fake execution path label, and a VS Code–style
+window chrome that can be captured as an image with html2canvas.
+
+Status: ✅ Working
+
+Files involved:
+- `app/code-studio/page.tsx`, `app/api/code-studio/route.ts`
+- `components/VsCodeChrome.tsx`, `TechSelect.tsx`, `TechMultiSelect.tsx`, `ExecutionPathField.tsx`
+- `lib/technologies.ts`, `lib/piston.ts`
+
+Dependencies:
+- `html2canvas`; `PISTON_URL` for real execution
+
+Last Updated: 2026-07-22
+
+---
+
+## Real Code Execution (Piston Sandbox)
+
+Simulate mode runs code in a Piston sandbox when `PISTON_URL` is configured (Python, C,
+C++, Java, Bash). Without it, output falls back to AI simulation, clearly labeled.
+
+Status: 🟡 Partial — disabled by default; public emkc.org endpoint is whitelist-only
+
+Files involved:
+- `lib/piston.ts`, `app/api/code-studio/route.ts`
+
+Dependencies:
+- `PISTON_URL`, optional `PISTON_API_KEY`
+
+Last Updated: 2026-07-22
+
+---
+
+## Syllabus File Upload & Parsing
+
+Uploads a syllabus (PDF/DOCX/XLSX/ZIP/text), extracts its text server-side, and AI-parses
+it into a list of practicals for bulk generation. Size and zip-bomb caps enforced.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/file-extractor.ts`, `app/api/parse-file/route.ts`
+- `lib/parse-practicals-prompt.ts`, `lib/parse-practicals-payload.ts`
+
+Dependencies:
+- `pdf-parse`, `mammoth`, `exceljs`, `adm-zip`
+
+Last Updated: 2026-07-22
+
+---
+
+## API Security & Abuse Control
+
+Shared preflight for every AI route: IP rate limiting (10/min, 150/hr), 3-concurrent cap,
+3-second duplicate-payload suppression, 200 KB body cap, global daily AI request budget,
+and strict input validation. Backed by Redis when configured, in-memory otherwise.
+
+Status: 🟡 Partial — in-memory only unless Upstash/KV env vars are set
+
+Files involved:
+- `lib/api-security.ts`, `lib/rate-limit-store.ts`, `lib/deadline.ts`, `lib/timing.ts`
+
+Dependencies:
+- optional `UPSTASH_REDIS_REST_URL`/`TOKEN` or Vercel KV; `AI_DAILY_REQUEST_BUDGET`
+
+Last Updated: 2026-07-22
+
+---
+
+## Theming & Motion
+
+Light/dark toggle with a circular-reveal transition from the toggle button (WebKit
+fallback included), per-page accent themes (teal for General Lab, sunset accent), animated
+background texture, custom cursor, fluid tabs, and scroll reveals.
+
+Status: ✅ Working
+
+Files involved:
+- `components/ThemeToggle.tsx`, `PageBackground.tsx`, `CustomCursor.tsx`, `FluidTabs.tsx`,
+  `RevealOnScroll.tsx`, `app/globals.css`, `tailwind.config.ts`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-22
+
+---
+
+## Guided Practical Stepper
+
+Two-step entry flow: choose lab type (Programming / General), then Single vs Multiple.
+Homepage CTAs deep-link the lab type via `/practical?type=...`, pre-selecting step 1 only.
+A welcome modal introduces the flow.
+
+Status: ✅ Working
+
+Files involved:
+- `components/PracticalStepper.tsx`, `LabTypeSelector.tsx`, `ChoiceCard.tsx`,
+  `PracticalWelcomeModal.tsx`, `app/practical/page.tsx`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-22
+
+---
+
+## Homepage, SEO & PWA
+
+Three-product homepage (Lab Manual, General Lab, Code Studio) with hero logo animation,
+stats, and tech marquee. Sitemap, robots, web manifest and canonical origin driven by
+`lib/site-config.ts`.
+
+Status: ✅ Working
+
+Files involved:
+- `app/page.tsx`, `components/HomePageContent.tsx`, `HomeHero.tsx`, `StatsSection.tsx`,
+  `TechMarquee.tsx`, `app/sitemap.ts`, `app/robots.ts`, `app/manifest.ts`, `lib/site-config.ts`
+
+Dependencies:
+- `NEXT_PUBLIC_SITE_URL` (optional override)
+
+Last Updated: 2026-07-22
+
+---
+
+## Local Usage Stats
+
+Counts practicals generated and browser sessions in localStorage/sessionStorage, shown in
+the homepage stats section. Not a server-side analytic.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/labdraft-stats.ts`, `components/SessionTracker.tsx`, `components/StatsSection.tsx`
+
+Dependencies:
+- localStorage / sessionStorage
+
+Last Updated: 2026-07-22
+
+---
+
+## Feedback Page & Email Links
+
+Category-tagged feedback form (Feedback / Bug Report / Feature Request / UI/UX Change)
+that opens Gmail's web compose in a new tab with the subject and body prefilled. Every
+contact link in the site (footer, privacy, terms) goes through the same builder. No
+backend submission — the user still presses Send in Gmail.
+
+Status: 🟡 Partial — no backend record; delivery depends on the user sending from Gmail
+
+Files involved:
+- `lib/contact.ts` (`gmailComposeUrl`, `CONTACT_EMAIL`, `EMAIL_LINK_PROPS`)
+- `app/feedback/page.tsx`, `components/FeedbackButton.tsx`, `components/SiteFooter.tsx`
+- `app/privacy/page.tsx`, `app/terms/page.tsx`
+
+Dependencies:
+- Gmail web (`mail.google.com`); opens in a new tab with `noopener noreferrer`
+
+Last Updated: 2026-07-23
+
+---
+
+## Legal Pages & Error Boundaries
+
+Privacy and Terms pages, plus 404, route-level and global error boundaries with friendly
+copy.
+
+Status: ✅ Working
+
+Files involved:
+- `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/not-found.tsx`, `app/error.tsx`,
+  `app/global-error.tsx`, `components/GenerationErrorPanel.tsx`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-22
+
+---
+
+## Dev Cache Middleware
+
+Development-only middleware that clears stale immutable-cached chunks once per dev server
+restart, so HMR isn't broken by previously cached assets. No-op in production.
+
+Status: ✅ Working
+
+Files involved:
+- `middleware.ts`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-22

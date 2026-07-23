@@ -20,6 +20,8 @@ type SingleProps = {
   language?: string;
   environment?: PracticalEnvironment;
   screenshots?: ScreenshotMap;
+  /** Custom execution path, embedded in each terminal prompt. */
+  executionPath?: string;
   className?: string;
 };
 
@@ -31,6 +33,8 @@ type CombinedProps = {
   items: { practicalNumber: number; result: PracticalResult }[];
   environment?: PracticalEnvironment;
   screenshots?: ScreenshotMap;
+  /** Custom execution path, embedded in each terminal prompt. */
+  executionPath?: string;
   className?: string;
 };
 
@@ -61,7 +65,8 @@ export default function DownloadDocxButton(props: Props) {
           language,
           branding,
           resolvedEnvironment,
-          props.screenshots
+          props.screenshots,
+          props.executionPath
         );
         await downloadDocx(
           doc,
@@ -79,7 +84,8 @@ export default function DownloadDocxButton(props: Props) {
           props.items,
           branding,
           resolvedEnvironment,
-          props.screenshots
+          props.screenshots,
+          props.executionPath
         );
         await downloadDocx(
           doc,

@@ -13,12 +13,14 @@ import GlassSelect from "@/components/GlassSelect";
 import { IconCodeBrackets } from "@/components/PracticalIcons";
 import ProgramInputsField from "@/components/ProgramInputsField";
 import ResultSections from "@/components/ResultSections";
+import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
 import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
+import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
 
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
@@ -56,6 +58,8 @@ export default function PracticalSingleForm({
     setEnvironment,
     effectiveEnvironment,
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,
@@ -84,6 +88,10 @@ export default function PracticalSingleForm({
   // so downstream consumers (ResultSections, the PDF builder) only ever need
   // to check "is this present" — never re-check the toggle themselves.
   const activeExecutionPath = showExecutionPath && executionPath.trim() ? executionPath.trim() : undefined;
+
+  // One transformed result feeds the preview and both exports, so what the
+  // student sees on screen is exactly what the document contains.
+  const exportResult = result ? (includeScreenshots ? result : stripFigures(result)) : null;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
   const { stageIndex, showStages } = useGenerationStages(phase);
@@ -317,12 +325,13 @@ export default function PracticalSingleForm({
             <GenerationErrorPanel message={error} onRetry={handleGenerate} />
           ) : null}
 
-          {result && !showStages ? (
+          {result && exportResult && !showStages ? (
             <div className="grid gap-4">
               <ResultSections
-                result={result}
+                result={exportResult}
                 executionPath={activeExecutionPath}
                 practicalNumber={practicalNumber}
+                language={effectiveLanguage}
                 environment={effectiveEnvironment === "kali" ? "kali" : "linux"}
                 screenshots={screenshots}
                 onAttachScreenshot={attachScreenshot}
@@ -332,10 +341,12 @@ export default function PracticalSingleForm({
                 onAutoFillScreenshot={autoAttachScreenshot}
               />
 
+              <ScreenshotToggle checked={includeScreenshots} onChange={setIncludeScreenshots} />
+
               <DownloadPdfButton
                 subject={subject}
                 practicalNumber={practicalNumber}
-                result={result}
+                result={exportResult}
                 language={effectiveLanguage}
                 executionPath={activeExecutionPath}
                 environment={effectiveEnvironment}
@@ -346,7 +357,7 @@ export default function PracticalSingleForm({
                 variant="single"
                 subject={subject}
                 practicalNumber={practicalNumber}
-                result={result}
+                result={exportResult}
                 language={effectiveLanguage}
                 environment={effectiveEnvironment}
                 screenshots={screenshots}

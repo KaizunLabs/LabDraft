@@ -104,9 +104,17 @@ function PracticalGeneratorInner() {
 
   return (
     <BrandingProvider>
+      {/* `data-lab` scopes the entire General Practical visual identity (the
+          blueprint field, drafting-sheet cards, flask badge and measuring
+          focus animation — all the `[data-lab="general"]` rules in
+          globals.css). Undefined for the Programming Lab, so that workflow
+          renders exactly as it always has. */}
       <main
-        className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text"
-        data-accent={labType === "general" ? "rose" : undefined}
+        className={`page-fade-in relative min-h-screen bg-ld-bg text-ld-text${
+          labType === "general" ? " lab-blueprint" : ""
+        }`}
+        data-accent={labType === "general" ? "rust" : undefined}
+        data-lab={labType === "general" ? "general" : undefined}
       >
         <PageBackground variant={bgVariant} />
         <MainNavbar />

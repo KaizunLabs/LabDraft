@@ -87,3 +87,33 @@ export async function processScreenshotFile(file: File): Promise<ScreenshotAsset
 export function screenshotSlotKey(practicalNumber: number, stepIndex: number): string {
   return `${practicalNumber}:${stepIndex}`;
 }
+
+/** Stable key for a section-anchored figure's slot. The `f` prefix keeps
+ *  figures in their own namespace so they can never collide with a step slot
+ *  in the same practical (a terminal practical can carry both). */
+export function figureSlotKey(practicalNumber: number, figureIndex: number): string {
+  return `${practicalNumber}:f${figureIndex}`;
+}
+
+/**
+ * Returns `result` with every figure anchor removed: no section figures, and
+ * no per-step `screenshotHint`. Used when "Include Code & Output Screenshots"
+ * is off.
+ *
+ * Stripping the anchors — rather than threading an `includeScreenshots` flag
+ * through every PDF/DOCX drawing function — means the exporters need no
+ * changes at all: with nothing to anchor to they emit neither an image nor
+ * the dashed "[Insert screenshot: ...]" placeholder, leaving Code and Output
+ * as plain text exactly as the rest of the document already renders them.
+ * Pure: the caller's result object is never mutated.
+ */
+export function stripFigures<T extends { steps?: { screenshotHint: string | null }[]; figures?: unknown[] }>(
+  result: T
+): T {
+  const next = { ...result } as T;
+  delete (next as { figures?: unknown[] }).figures;
+  if (next.steps) {
+    (next as { steps?: unknown[] }).steps = next.steps.map((step) => ({ ...step, screenshotHint: null }));
+  }
+  return next;
+}

@@ -12,11 +12,13 @@ import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEdito
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import ResultSections from "@/components/ResultSections";
+import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
+import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
 
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
@@ -53,6 +55,8 @@ export default function PracticalBulkForm({
     setBulkEnvironment,
     effectiveBulkEnvironment,
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,
@@ -97,6 +101,12 @@ export default function PracticalBulkForm({
   // Resolved to undefined whenever the toggle is off or the field is blank,
   // so DownloadCombinedLabManualButton only needs to check "is this present".
   const activeExecutionPath = showExecutionPath && executionPath.trim() ? executionPath.trim() : undefined;
+
+  // Preview and exports share one transformed list, so the on-screen review
+  // matches the downloaded manual exactly.
+  const exportItems = (bulkResults ?? []).map((item) =>
+    includeScreenshots ? item : { ...item, result: stripFigures(item.result) }
+  );
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
@@ -387,7 +397,7 @@ export default function PracticalBulkForm({
 
           {bulkResults.some((item) => item.result.steps && item.result.steps.length > 0) ? (
             <div className="mt-4 space-y-2">
-              {bulkResults.map((item) =>
+              {exportItems.map((item) =>
                 item.result.steps && item.result.steps.length > 0 ? (
                   <details key={item.practicalNumber} className="panel-ld">
                     <summary className="cursor-pointer text-sm font-medium text-ld-text">
@@ -398,6 +408,7 @@ export default function PracticalBulkForm({
                         result={item.result}
                         executionPath={activeExecutionPath}
                         practicalNumber={item.practicalNumber}
+                        language={effectiveBulkLanguage}
                         environment={effectiveBulkEnvironment === "kali" ? "kali" : "linux"}
                         screenshots={screenshots}
                         onAttachScreenshot={attachScreenshot}
@@ -413,11 +424,15 @@ export default function PracticalBulkForm({
             </div>
           ) : null}
 
+          <div className="mt-4">
+            <ScreenshotToggle checked={includeScreenshots} onChange={setIncludeScreenshots} />
+          </div>
+
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadCombinedLabManualButton
               subject={bulkSubject}
               language={effectiveBulkLanguage}
-              items={bulkResults}
+              items={exportItems}
               executionPath={activeExecutionPath}
               environment={effectiveBulkEnvironment}
               screenshots={screenshots}
@@ -426,9 +441,10 @@ export default function PracticalBulkForm({
               variant="combined"
               subject={bulkSubject}
               language={effectiveBulkLanguage}
-              items={bulkResults}
+              items={exportItems}
               environment={effectiveBulkEnvironment}
               screenshots={screenshots}
+              executionPath={activeExecutionPath}
             />
           </div>
         </section>

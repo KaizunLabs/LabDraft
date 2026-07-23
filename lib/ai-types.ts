@@ -101,11 +101,75 @@ export type ScreenshotSpec =
   | { tool: "jadx"; className: string; packageTree: string[]; decompiledJava: string }
   | { tool: "wireshark"; filter: string; packets: WiresharkPacket[] }
   | { tool: "metasploit"; command: string; output: string }
-  | { tool: "burp"; host: string; method: string; path: string; requestRaw: string; responseRaw: string };
+  | { tool: "burp"; host: string; method: string; path: string; requestRaw: string; responseRaw: string }
+  // ── Non-terminal figure kinds. Same pipeline (spec -> skin -> html2canvas
+  // -> PNG -> export), so they need no separate plumbing; they simply widen
+  // what a "figure" can be beyond a security-tool window.
+  /** A VS Code editor window: the practical's own code, with an optional
+   *  integrated-terminal pane underneath. The IDE analogue of `terminal`. */
+  | {
+      tool: "vscode";
+      filename: string;
+      language: string;
+      code: string;
+      terminalOutput: string;
+    }
+  /** A plain program-output console (an IDE Run panel), for practicals whose
+   *  figure is "what the program printed" rather than an editor view. */
+  | { tool: "console"; title: string; command: string; stdout: string }
+  /** A ruled observation/readings table — the General Lab's primary figure
+   *  kind, and useful for programming practicals with tabulated results. */
+  | { tool: "table"; title: string; columns: string[]; rows: string[][] }
+  /** A labelled apparatus/circuit/flow diagram, authored by the model as SVG.
+   *  The markup is sanitized (see sanitizeDiagramSvg) before it is ever
+   *  mounted — model output is untrusted and SVG can carry script. */
+  | { tool: "diagram"; title: string; svg: string }
+  /** A GUI application window — the right figure for a practical whose
+   *  result is something the user SEES rather than something printed: a
+   *  Tkinter form, a PyGame frame, a matplotlib plot. The model authors the
+   *  window's contents as SVG (sanitized identically to `diagram`); the skin
+   *  supplies the OS/toolkit chrome so it reads as a real screenshot. */
+  | { tool: "gui"; title: string; app: GuiApp; svg: string };
+
+/** Which toolkit's window chrome to draw around a `gui` figure. */
+export const GUI_APPS = ["tkinter", "pygame", "matplotlib", "generic"] as const;
+export type GuiApp = (typeof GUI_APPS)[number];
 
 /** The tool discriminators, for prompt/validation reuse. */
-export const SCREENSHOT_TOOLS = ["terminal", "nmap", "jadx", "wireshark", "metasploit", "burp"] as const;
+export const SCREENSHOT_TOOLS = [
+  "terminal",
+  "nmap",
+  "jadx",
+  "wireshark",
+  "metasploit",
+  "burp",
+  "vscode",
+  "console",
+  "table",
+  "diagram",
+  "gui"
+] as const;
 export type ScreenshotTool = (typeof SCREENSHOT_TOOLS)[number];
+
+/**
+ * A figure anchored to a section rather than to a terminal step — the
+ * mechanism that lets any practical (IDE, stack, or General Lab) carry
+ * generated figures, not just linux/kali ones. The model chooses both the
+ * anchor and the kind; `caption` is the "Figure: ..." label under it.
+ *
+ * Step screenshots (TerminalStep.screenshot) are unchanged and keep their own
+ * slot namespace — figures are additive, never a replacement.
+ */
+export type PracticalFigure = {
+  /** Which section this figure belongs under. */
+  section: PracticalSection;
+  caption: string;
+  spec: ScreenshotSpec;
+};
+
+/** Upper bound on figures the model may attach to one practical, so a
+ *  generous prompt can't produce a manual that is mostly pictures. */
+export const MAX_FIGURES_PER_PRACTICAL = 4;
 
 /** Sections the user can choose to generate. "aim" is always included (it is
  *  the practical's heading/title); the rest are opt-in via the SectionPicker. */
@@ -176,6 +240,9 @@ export type PracticalResult = {
    *  "linux"/"kali" and the "output" section was requested — see
    *  resolveEffectiveEnvironment/isTerminalEnvironment above. */
   steps?: TerminalStep[];
+  /** Section-anchored figures, available in every environment. Empty/absent
+   *  when the model judged that no figure would help. */
+  figures?: PracticalFigure[];
 };
 
 /** Accepts any resolved language string, not just the built-in union — a

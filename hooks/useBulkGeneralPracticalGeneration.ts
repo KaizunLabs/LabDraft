@@ -1,5 +1,8 @@
 "use client";
 
+import { useAutoFigures, type PendingFigure } from "@/hooks/useAutoFigures";
+import { useScreenshotMap } from "@/hooks/useScreenshotMap";
+import { figureSlotKey } from "@/lib/screenshots";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import { GENERAL_CATEGORIES, type GeneralPracticalResult } from "@/lib/general-practical";
@@ -116,6 +119,16 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
   const [bulkProgress, setBulkProgress] = useState<BulkGeneralProgressState>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkResults, setBulkResults] = useState<BulkGeneralResultItem[] | null>(null);
+
+  // Section figures for the whole batch. This form never renders results on
+  // screen, so the auto-render pass below is the only thing that fills them.
+  const {
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
+    autoAttachScreenshot,
+    resetScreenshots
+  } = useScreenshotMap();
   const [failedItems, setFailedItems] = useState<FailedBulkGeneralItem[]>([]);
   const [restoredDraft, setRestoredDraft] = useState(false);
 
@@ -441,8 +454,20 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
     clearDraft();
   }
 
+  // Figures the model attached to any generated practical, flattened into
+  // render jobs. Keyed by figureSlotKey(practicalNumber, sectionIndex) — the
+  // exact key the PDF/DOCX builders look up, so a render lands where the
+  // export expects it.
+  const pendingFigures: PendingFigure[] = (bulkResults ?? []).flatMap((item) =>
+    item.result.sections.flatMap((section, index) =>
+      section.figure ? [{ slotKey: figureSlotKey(item.practicalNumber, index), spec: section.figure.spec }] : []
+    )
+  );
+  useAutoFigures(pendingFigures, autoScreenshots, screenshots, autoAttachScreenshot);
+
   function resetAll() {
     discardActiveRun();
+    resetScreenshots();
     setBulkCategoryState(GENERAL_CATEGORIES[0].id);
     setBulkSubject(GENERAL_CATEGORIES[0].subjects[0]);
     setSubmitAttempted(false);
@@ -488,6 +513,9 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
     failedItems,
     restoredDraft,
     handleGenerateAll,
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
     retryFailed,
     cancelBulk,
     addBulkRow,

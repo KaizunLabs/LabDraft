@@ -1,14 +1,31 @@
-import Groq from "groq-sdk";
+import { complete as gatewayComplete, route } from "@/lib/ai/gateway";
+import type { AiCallOptions } from "@/lib/ai/types";
 import { remainingMs, type Deadline } from "@/lib/deadline";
 
 /**
- * Single shared AI client — Groq's API running Llama on their LPUs. All LLM
- * traffic goes through generateCompletion/generateParsed; routes never
- * construct their own client or talk to the provider directly.
+ * The app's AI entry point. Every route calls generateCompletion or
+ * generateParsed and nothing else; routes never construct a client, pick a
+ * provider, or talk to a vendor SDK.
+ *
+ * Layering (Phase 0.1):
+ *
+ *   route.ts
+ *     └─ client.ts   ← you are here: retry policy + deadline budgeting
+ *          └─ gateway.ts   provider routing + structured logging
+ *               └─ providers/*.ts   one vendor SDK call, errors normalized
+ *
+ * Retry policy lives here rather than in a provider on purpose: it is
+ * provider-agnostic, and a provider that retried internally would silently
+ * stack attempts past the route's execution budget. Providers report
+ * normalized failures (see lib/ai/types.ts) and this loop decides what a
+ * given failure class is worth.
  */
 
-/** Override via AI_MODEL to use a different Groq-served model. */
-export const AI_MODEL = process.env.AI_MODEL || "llama-3.3-70b-versatile";
+export type { AiCallOptions };
+
+/** The model the active provider will use. Retained as a named export for
+ *  backwards compatibility; the gateway is the source of truth. */
+export const AI_MODEL = route().model;
 
 /** Hard ceiling on any single completion call even if more of the route's
  *  budget remains — a call that hasn't returned by then won't. In practice
@@ -24,8 +41,18 @@ const MIN_VIABLE_CALL_MS = 10_000;
  *  serializing/writing the route's own JSON reply after the call returns. */
 const RESPONSE_MARGIN_MS = 1_500;
 
-/** Pause before retrying a transient (non-timeout) provider error. */
+/** Pause before retrying a transient (non-timeout, non-rate-limit) provider
+ *  error such as a 5xx or a network blip. */
 const PRE_RETRY_SLEEP_MS = 400;
+
+/** Fallback pause before retrying a 429 when the provider's response carried
+ *  no `retry-after` — long enough to give a per-minute limit a real chance to
+ *  clear, unlike the 400ms used for generic transient errors. */
+const RATE_LIMIT_RETRY_MS = 3_000;
+/** Upper bound on how long we'll honor a `retry-after` for — a
+ *  provider-suggested wait longer than this has no realistic chance of
+ *  finishing inside the route's own execution budget anyway. */
+const MAX_RATE_LIMIT_RETRY_MS = 15_000;
 
 /** Derives this attempt's per-call timeout from what's actually left on the
  *  clock, instead of a fixed constant. Returns null when there isn't enough
@@ -36,26 +63,6 @@ function callTimeoutFor(deadline: Deadline): number | null {
   if (budget < MIN_VIABLE_CALL_MS) return null;
   return Math.min(budget, MAX_SINGLE_CALL_MS);
 }
-
-let client: Groq | null = null;
-
-function getClient(): Groq {
-  if (!client) {
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) {
-      throw new Error("Missing GROQ_API_KEY environment variable");
-    }
-    client = new Groq({
-      apiKey,
-      // generateParsed does its own single retry; SDK retries on top of it
-      // would silently stack attempts past the route's 60s budget.
-      maxRetries: 0
-    });
-  }
-  return client;
-}
-
-export type AiCallOptions = { temperature?: number; maxTokens?: number };
 
 type AiResult = { ok: true; content: string } | { ok: false; timedOut: boolean };
 
@@ -71,48 +78,54 @@ export async function generateCompletion(
   onMark?: TimingMark
 ): Promise<AiResult> {
   // Providers intermittently shed load with instant 429/503 errors — retry
-  // those once after a short pause. Timeouts are never retried, and every
-  // attempt's timeout is derived from whatever's actually left on the clock
-  // rather than a fixed value, so a retry here can never push the total past
-  // the route's execution budget.
+  // those once after a pause. Timeouts and permanent failures (bad request,
+  // auth, ...) are never retried, and every attempt's timeout is derived from
+  // whatever's actually left on the clock rather than a fixed value, so a
+  // retry here can never push the total past the route's execution budget.
   for (let attempt = 0; attempt < 2; attempt++) {
     const callTimeout = callTimeoutFor(deadline);
     if (callTimeout === null) {
       return { ok: false, timedOut: true };
     }
     onMark?.("ai_request_start");
-    try {
-      // Low temperature + tight top_p: lab manuals are structured JSON-mode
-      // output, so determinism beats variety (uniqueness comes from the
-      // prompt-level randomization in the generate route, not sampling).
-      const completion = await getClient().chat.completions.create(
-        {
-          model: AI_MODEL,
-          messages: [{ role: "user", content: prompt }],
-          temperature: opts?.temperature ?? 0.2,
-          top_p: 0.9,
-          max_tokens: opts?.maxTokens ?? 4096,
-          stream: false
-        },
-        { timeout: callTimeout }
-      );
-      onMark?.("ai_response");
-      return { ok: true, content: completion.choices[0]?.message?.content ?? "" };
-    } catch (err) {
-      onMark?.("ai_response");
-      const timedOut =
-        err instanceof Groq.APIConnectionTimeoutError ||
-        (err instanceof Error && err.name === "AbortError");
-      console.error("[LabDraft API] AI request failed:", err instanceof Error ? err.message : err);
-      if (timedOut) return { ok: false, timedOut: true };
-      if (attempt === 0) {
-        // Only worth pausing-then-retrying if there's still enough budget
-        // left afterward for another real attempt.
-        if (remainingMs(deadline) - PRE_RETRY_SLEEP_MS < MIN_VIABLE_CALL_MS) {
-          return { ok: false, timedOut: true };
-        }
-        await new Promise((r) => setTimeout(r, PRE_RETRY_SLEEP_MS));
+
+    const result = await gatewayComplete(
+      {
+        prompt,
+        temperature: opts?.temperature ?? 0.2,
+        maxTokens: opts?.maxTokens ?? 4096,
+        timeoutMs: callTimeout
+      },
+      { attempt: attempt + 1 }
+    );
+    onMark?.("ai_response");
+
+    if (result.ok) {
+      return { ok: true, content: result.content };
+    }
+
+    const failure = result.failure;
+    if (failure.kind === "timeout") return { ok: false, timedOut: true };
+    // A permanent failure (bad request/auth/etc.) can't succeed on a second
+    // try — failing fast here is what stops the app from silently doubling
+    // its request count against the provider for an error retrying can't fix.
+    if (failure.kind === "permanent") return { ok: false, timedOut: false };
+
+    if (attempt === 0) {
+      // Rate limits get their own, longer wait — 400ms is nowhere near
+      // enough for a per-minute limit to clear — and honor the provider's
+      // own `retry-after` when it sent one, capped so a suggested wait
+      // can't eat the whole remaining budget by itself.
+      const pause =
+        failure.kind === "rate_limit"
+          ? Math.min(failure.retryAfterMs ?? RATE_LIMIT_RETRY_MS, MAX_RATE_LIMIT_RETRY_MS)
+          : PRE_RETRY_SLEEP_MS;
+      // Only worth pausing-then-retrying if there's still enough budget
+      // left afterward for another real attempt.
+      if (remainingMs(deadline) - pause < MIN_VIABLE_CALL_MS) {
+        return { ok: false, timedOut: true };
       }
+      await new Promise((r) => setTimeout(r, pause));
     }
   }
   return { ok: false, timedOut: false };

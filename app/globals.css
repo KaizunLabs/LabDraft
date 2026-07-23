@@ -15,11 +15,15 @@
   --ld-text: 30 36 41; /* ink */
   --ld-text2: 90 98 107;
   --ld-muted: 154 161 169;
-  /* Primary accent: terracotta coral. Deeper than the decorative --ld-warm so
-     small text clears WCAG AA on paper (4.82:1) and white-on-coral hits 5.21:1. */
-  --ld-accent: 179 77 52; /* #b34d34 */
+  /* Primary accent: engineering copper. Site-wide default (homepage, legal
+     pages, footer) AND the Programming Lab's identity — it's the one page
+     that never sets its own `data-accent`, relying on this default, so its
+     "Orange/Copper" theme is set here rather than via a scope of its own.
+     Phase 2 swapped this with the General Practical scope's old burnt-orange
+     (see [data-accent="rust"] below) rather than introducing a third hue. */
+  --ld-accent: 184 90 24; /* #B85A18 — white label text at 4.65:1 */
   --ld-secondary: 74 85 96; /* #4a5560 graphite — eyebrows, links, quiet badges */
-  --ld-warm: 194 94 66; /* #c25e42 — decorative fills/tints only, never text */
+  --ld-warm: 194 97 31; /* #C2611F — decorative fills/tints only, never text */
 
   --ld-btn-primary-bg: 30 36 41;
   --ld-btn-primary-fg: 255 255 255;
@@ -29,7 +33,7 @@
   --ld-shadow: 30 36 41; /* shadow tint */
   --ld-glow-a: 220 220 220; /* ambient glow: light grey */
   --ld-glow-b: 120 128 136; /* ambient glow: graphite */
-  --ld-glow-c: 176 106 78; /* ambient glow: terracotta */
+  --ld-glow-c: 214 132 68; /* ambient glow: copper */
   --ld-glow-alpha: 0.22;
   --ld-grid-line: 74 85 96; /* graphite pencil grid */
   --ld-grid-alpha: 0.06;
@@ -45,9 +49,9 @@
   --ld-text: 231 235 239;
   --ld-text2: 154 164 174;
   --ld-muted: 107 117 128;
-  --ld-accent: 224 138 109; /* #e08a6d — coral lifted for dark (7.18:1) */
+  --ld-accent: 240 160 99; /* #F0A063 — copper lifted for dark (8.86:1) */
   --ld-secondary: 139 149 161; /* #8b95a1 graphite (6.18:1) */
-  --ld-warm: 224 138 109;
+  --ld-warm: 240 160 99;
 
   --ld-btn-primary-bg: 231 235 239;
   --ld-btn-primary-fg: 15 18 22;
@@ -57,23 +61,27 @@
   --ld-shadow: 0 0 0;
   --ld-glow-a: 100 100 110; /* light grey in dark mode */
   --ld-glow-b: 110 120 130;
-  --ld-glow-c: 190 120 90;
+  --ld-glow-c: 216 146 92;
   --ld-glow-alpha: 0.2;
   --ld-grid-line: 139 149 161;
   --ld-grid-alpha: 0.05;
 }
 
-/* ── Sunset accent system ──────────────────────────────────────────
+/* ── Section accent system ─────────────────────────────────────────
    Every app section shares one set of accent variables and re-tints them
    through a single scoped block (data-accent on the section root), so
    buttons, focus rings, active step pills, the ambient bg glow, icon
    badges and links all shift together with zero per-component hex.
 
    --ld-on-accent is the text color that sits on an accent-FILLED surface
-   (btn-ld-coral). White reads on coral and rose; amber (#F4B740) is too
-   light for white (~1.8:1), so amber flips it to near-black — that pairing
-   clears WCAG AA comfortably (~10:1). The default below (Programming /
-   Lab Manual) keeps the established terracotta brand untouched. */
+   (btn-ld-coral — the class name predates the Phase 2 copper/rust swap and
+   was left as-is since it's just a class identifier, not a color claim).
+   White reads on both the root/Programming Lab copper and the General
+   Practical rust in both themes; Code Studio's cool cyan is the one scope
+   where the fill is sometimes too light for white (the bright dark-mode
+   cyan, ~1.8:1), so its dark variant flips to near-black — see its own block
+   below for the per-mode reasoning. The default below (root / Programming
+   Lab) is the site-wide fallback, not just this one page's setting. */
 :root {
   --ld-on-accent: 255 255 255;
 }
@@ -81,30 +89,45 @@
   --ld-on-accent: 255 255 255;
 }
 
-/* General Practical — warm rose (replaces the former sea-green/teal). */
-[data-accent="rose"] {
-  --ld-accent: 242 103 142; /* #F2678E */
-  --ld-warm: 242 103 142;
-  --ld-glow-c: 226 120 150;
+/* General Practical — terracotta rust. Was the site's original root/coral
+   accent; Phase 2 moved that hue here (and moved the former General
+   Practical copper up to root/Programming Lab — see :root above) rather than
+   introducing a third warm hue into the same sunset family. Still
+   unmistakably distinct from Programming Lab's copper and Code Studio's cool
+   cyan. Paired with the blueprint treatment below (.lab-* classes) this is
+   what makes the General Practical workflow read as its own space at a
+   glance. Attribute value renamed rose -> rust to match (app/practical/page.tsx). */
+[data-accent="rust"] {
+  --ld-accent: 179 77 52; /* #b34d34 — white label text at 5.21:1 */
+  --ld-warm: 194 94 66;
+  --ld-glow-c: 176 106 78;
   --ld-on-accent: 255 255 255;
 }
-[data-theme="dark"] [data-accent="rose"] {
-  --ld-accent: 244 130 163; /* #F482A3 — rose lifted for dark, matching the coral lift's relationship */
-  --ld-warm: 244 130 163;
-  --ld-glow-c: 200 120 145;
+[data-theme="dark"] [data-accent="rust"] {
+  --ld-accent: 224 138 109; /* #e08a6d — rust lifted for dark (7.18:1) */
+  --ld-warm: 224 138 109;
+  --ld-glow-c: 190 120 90;
 }
 
-/* Code Studio — golden amber. Dark foreground on accent fills (see above). */
-[data-accent="amber"] {
-  --ld-accent: 244 183 64; /* #F4B740 */
-  --ld-warm: 244 183 64;
-  --ld-glow-c: 224 168 92;
-  --ld-on-accent: 26 26 26;
+/* Code Studio — cool cyan/blue, a "Modern IDE" identity distinct from the
+   Lab Manual/General Practical's warm sunset family entirely. Text color
+   flips between modes (unlike coral/rust, which stay white in both): the
+   light-mode fill is dark enough for white text (5.59:1) but too dark for
+   readable black text, while the dark-mode fill is deliberately bright
+   (a vivid IDE-cyan pop) which only works with dark text (9.63:1) — bright
+   text on it would fail outright, the same reason amber (this scope's former
+   color) always used dark text. Attribute value renamed amber -> cyan to
+   match (app/code-studio/page.tsx). */
+[data-accent="cyan"] {
+  --ld-accent: 11 114 133; /* #0B7285 */
+  --ld-warm: 11 114 133;
+  --ld-glow-c: 61 148 168;
+  --ld-on-accent: 255 255 255;
 }
-[data-theme="dark"] [data-accent="amber"] {
-  --ld-accent: 244 183 64;
-  --ld-warm: 244 183 64;
-  --ld-glow-c: 200 160 96;
+[data-theme="dark"] [data-accent="cyan"] {
+  --ld-accent: 34 211 238; /* #22D3EE — bright IDE cyan for dark mode */
+  --ld-warm: 34 211 238;
+  --ld-glow-c: 90 196 216;
   --ld-on-accent: 26 26 26;
 }
 
@@ -196,6 +219,160 @@
     border: 1px solid rgb(var(--ld-accent) / 0.22);
   }
 
+  /* ── General Practical identity ────────────────────────────────────
+     Everything below is scoped under [data-lab="general"], applied to the
+     General Practical workflow root only. Nothing here can reach the
+     Programming Lab, Code Studio, or any other page — this is a purely
+     additive layer over the shared component classes, so the two generators
+     keep identical structure and behavior while reading as different rooms.
+     The metaphor is lab blueprint paper: a fine engineering grid, corner
+     registration ticks, and a warm amber wash. */
+
+  /* Blueprint field behind the workflow: a fine grid, a warmer radial wash
+     than the site default, and a subtle repeating "graph paper" rhythm. */
+  .lab-blueprint {
+    position: relative;
+  }
+  .lab-blueprint::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      linear-gradient(rgb(var(--ld-accent) / 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--ld-accent) / 0.055) 1px, transparent 1px),
+      linear-gradient(rgb(var(--ld-accent) / 0.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--ld-accent) / 0.028) 1px, transparent 1px);
+    background-size:
+      96px 96px,
+      96px 96px,
+      24px 24px,
+      24px 24px;
+    /* Fades out toward the edges so the grid never fights the page chrome. */
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, #000 35%, transparent 100%);
+  }
+  .lab-blueprint > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Warm amber wash sitting above the grid — the "slightly warmer orange
+     gradient" that separates this workflow from the Lab Manual's cooler
+     neutral field. */
+  .lab-blueprint::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(60% 45% at 12% 0%, rgb(var(--ld-warm) / 0.09), transparent 70%),
+      radial-gradient(50% 40% at 92% 12%, rgb(var(--ld-accent) / 0.07), transparent 72%);
+  }
+
+  /* Card treatment: a drafting sheet rather than a soft app card. Square-ish
+     corners, an accent rule along the top edge, and registration ticks in the
+     corners. Layered on top of .card-ld so padding/shadow/transition are
+     inherited unchanged. */
+  [data-lab="general"] .card-ld,
+  [data-lab="general"] .panel-ld {
+    border-radius: 8px;
+  }
+  [data-lab="general"] .card-ld {
+    border-color: rgb(var(--ld-accent) / 0.2);
+    background:
+      linear-gradient(rgb(var(--ld-warm) / 0.028), rgb(var(--ld-warm) / 0.028)),
+      rgb(var(--ld-surface));
+  }
+  /* Top accent rule — the "drafting sheet header" line. */
+  [data-lab="general"] .card-ld::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--ld-accent) / 0.85),
+      rgb(var(--ld-warm) / 0.35) 55%,
+      transparent
+    );
+  }
+  /* Registration tick in the top-right corner, like a plotted sheet. */
+  [data-lab="general"] .card-ld::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 10px;
+    height: 10px;
+    border-top: 1.5px solid rgb(var(--ld-accent) / 0.45);
+    border-right: 1.5px solid rgb(var(--ld-accent) / 0.45);
+    pointer-events: none;
+  }
+  [data-lab="general"] .card-ld:not(.card-ld-static):hover {
+    border-color: rgb(var(--ld-accent) / 0.45);
+  }
+
+  /* Section eyebrow gets a drawn leader line, echoing a dimension callout. */
+  [data-lab="general"] .section-kicker {
+    color: rgb(var(--ld-accent));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  [data-lab="general"] .section-kicker::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgb(var(--ld-accent) / 0.4), transparent);
+  }
+
+  /* Mode badge becomes a rounded "flask bottle" silhouette rather than the
+     Programming Lab's square-ish tile. */
+  [data-lab="general"] .lab-mode-badge {
+    border-radius: 50% 50% 40% 40% / 60% 60% 40% 40%;
+    background: linear-gradient(160deg, rgb(var(--ld-accent) / 0.2), rgb(var(--ld-warm) / 0.1));
+    border-color: rgb(var(--ld-accent) / 0.4);
+  }
+
+  /* Input focus: instead of the shared soft ring, the field draws a measuring
+     underline out from the centre — a "taking a reading" motion. */
+  [data-lab="general"] .input-ld,
+  [data-lab="general"] .select-ld {
+    border-radius: 8px;
+    background:
+      linear-gradient(rgb(var(--ld-warm) / 0.02), rgb(var(--ld-warm) / 0.02)),
+      rgb(var(--ld-surface));
+  }
+  [data-lab="general"] .input-ld:focus,
+  [data-lab="general"] .select-ld:focus {
+    border-color: rgb(var(--ld-accent));
+    box-shadow:
+      0 0 0 3px rgb(var(--ld-accent) / 0.12),
+      inset 0 -2px 0 0 rgb(var(--ld-accent) / 0.55);
+  }
+  [data-lab="general"] .input-ld:focus {
+    animation: lab-field-focus 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes lab-field-focus {
+    from {
+      box-shadow:
+        0 0 0 0 rgb(var(--ld-accent) / 0.28),
+        inset 0 -2px 0 0 rgb(var(--ld-accent) / 0);
+    }
+  }
+
+  /* Result sections read as specimen cards: the shared inset accent bar is
+     replaced by a full left rule plus a faint ruled-paper backdrop. */
+  [data-lab="general"] .lab-result-card {
+    border-left: 3px solid rgb(var(--ld-accent) / 0.55);
+  }
+
   /* ── Surfaces ── */
   .card-ld,
   .choice-card,
@@ -207,9 +384,14 @@
     background: rgb(var(--ld-surface));
     border: 1px solid rgb(var(--ld-border));
     border-radius: 14px;
+    /* Phase 2: a touch more resting elevation site-wide — every surface that
+       shares this rule (all three generators, modals, panels) reads as a
+       slightly more premium, lifted-off-the-page surface even before hover,
+       instead of only gaining depth on interaction. Small enough not to
+       change any layout math (no size/position change, shadow only). */
     box-shadow:
-      0 1px 2px rgb(var(--ld-shadow) / 0.04),
-      0 4px 16px rgb(var(--ld-shadow) / 0.05);
+      0 1px 2px rgb(var(--ld-shadow) / 0.05),
+      0 6px 20px rgb(var(--ld-shadow) / 0.07);
   }
 
   .card-ld {
@@ -541,6 +723,40 @@
     background: rgb(var(--ld-surface));
   }
 
+  /* Homepage final-CTA section only (see HomePageContent.tsx) — layered
+     alongside .section-glass-ld rather than edited into it, so this stays
+     scoped to the one place it's used instead of every full-bleed section
+     that classname might ever apply to. A soft top hairline reads as a
+     deliberate section break (the "depth"/"hierarchy" ask for the landing
+     page) instead of the CTA just trailing off the marquee above it, and a
+     quiet radial glow behind the button draws the eye to the page's single
+     most important action without adding any new markup. */
+  .home-cta-glass {
+    position: relative;
+  }
+  .home-cta-glass::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: min(720px, 84%);
+    height: 1px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, rgb(var(--ld-border-focus) / 0.7), transparent);
+  }
+  .home-cta-glass::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 620px;
+    max-width: 90vw;
+    height: 340px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse at center, rgb(var(--ld-accent) / 0.1), transparent 70%);
+    pointer-events: none;
+  }
+
   /* ── Modals ── */
   .modal-backdrop-ld {
     position: fixed;
@@ -745,7 +961,13 @@
     line-height: 1.65;
     color: #e6eaee;
     background: #14171b;
-    caret-color: #e08a6d;
+    /* Code Studio's cool-cyan identity, not the site's warm accent — this
+       editor is a fixed-dark "fake IDE" surface regardless of [data-theme],
+       so it uses the scope's dark-mode cyan value directly rather than
+       var(--ld-accent) (which would still read as the page's *light*-mode
+       teal here, since this element itself is never touched by the theme
+       toggle). */
+    caret-color: #22d3ee;
     outline: none;
   }
   .ide-editor-textarea::placeholder {

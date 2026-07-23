@@ -55,10 +55,12 @@ describe("Show Execution Path — enabled", () => {
     const doc = buildCombinedLabManualPdf("Data Structures", "Java", items, undefined, EXEC_PATH);
     const all = Array.from({ length: doc.getNumberOfPages() }, (_, i) => pageText(doc, i + 1)).join("\n");
     const occurrences = all.split(EXEC_PATH).length - 1;
-    expect(occurrences).toBe(2); // once per practical
+    // Two prompts per practical now carry the path — the one running the
+    // command and the trailing idle prompt — so two practicals give four.
+    expect(occurrences).toBe(4);
   });
 
-  it("is placed immediately before the output — never drawn when there is no Output section", () => {
+  it("is never drawn when there is no Output section", () => {
     const noOutput: PracticalResult = { aim: "No output field.", code: "int x = 1;" };
     const doc = buildSinglePracticalPdf("Data Structures", 1, noOutput, "Java", undefined, EXEC_PATH);
     // No expectedOutput -> nothing for the path to precede -> nothing drawn.
@@ -80,10 +82,51 @@ describe("Show Execution Path — enabled", () => {
     expect(text).toContain('System.out.println');
   });
 
-  it("a long custom path still fits without throwing (wraps within its own chip)", () => {
+  it("a long custom path still fits without throwing", () => {
     const longPath = "C:UsersA Very Long User NameDocumentsProjectsJavaExercisesSemester2LabWork".repeat(2);
     expect(() =>
       buildSinglePracticalPdf("Data Structures", 1, result, "Java", undefined, longPath)
     ).not.toThrow();
+  });
+});
+
+describe("Custom execution path is embedded in the prompt, not a separate block", () => {
+  it("replaces the default desktop path in the PS prompt", () => {
+    const doc = buildSinglePracticalPdf("Data Structures", 1, result, "Java", undefined, EXEC_PATH);
+    const text = pageText(doc, 1);
+    expect(text).toContain(`PS ${EXEC_PATH}>`);
+    // The hardcoded default must be gone entirely once a custom path is set.
+    expect(text).not.toContain("Student");
+  });
+
+  it("keeps the default path when no custom path is given", () => {
+    const doc = buildSinglePracticalPdf("Data Structures", 1, result, "Java");
+    expect(pageText(doc, 1)).toContain("Student");
+  });
+
+  it("puts the run command on the same line as the prompt", () => {
+    const doc = buildSinglePracticalPdf("Data Structures", 1, result, "Java", undefined, EXEC_PATH);
+    const text = pageText(doc, 1);
+    // `javac practical1.java; java practical1` is the Java run command.
+    expect(text).toContain(`PS ${EXEC_PATH}> javac`);
+  });
+
+  it("applies to every supported language", () => {
+    for (const [language, expected] of [
+      ["Python", "python practical1.py"],
+      ["Java", "javac practical1.java"],
+      ["SQL", "sqlite3 lab.db"],
+      ["HTML/CSS", "start practical1.html"]
+    ] as const) {
+      const doc = buildSinglePracticalPdf("Subject", 1, result, language, undefined, EXEC_PATH);
+      const text = pageText(doc, 1);
+      expect(text, language).toContain(`PS ${EXEC_PATH}>`);
+      expect(text, language).toContain(expected);
+    }
+  });
+
+  it("normalizes a trailing separator so the prompt has exactly one", () => {
+    const doc = buildSinglePracticalPdf("Subject", 1, result, "Python", undefined, `${EXEC_PATH}/`);
+    expect(pageText(doc, 1)).toContain(`PS ${EXEC_PATH}>`);
   });
 });

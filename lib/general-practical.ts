@@ -5,6 +5,7 @@
  * validation (lib/api-security.ts) all read from this file — adding a new
  * category or subject is a change here and nowhere else.
  */
+import type { ScreenshotSpec } from "./ai-types";
 
 /** Which generator the user is in. "programming" is the pre-existing Lab
  *  Manual Generator, kept exactly as it was; "general" is the Phase 2
@@ -121,6 +122,16 @@ export function getSectionHint(subject: string): readonly string[] {
 export type GeneralPracticalSection = {
   title: string;
   content: string;
+  /** An optional generated figure for this section — an observation table or
+   *  a labelled diagram. The model decides which sections warrant one (most
+   *  carry none), so the figure travels with its section rather than in a
+   *  separate anchored list the way programming practicals do. */
+  figure?: GeneralPracticalFigure;
+};
+
+export type GeneralPracticalFigure = {
+  caption: string;
+  spec: ScreenshotSpec;
 };
 
 export type GeneralPracticalResult = {
@@ -132,6 +143,9 @@ export type GeneralPracticalResult = {
 export const MIN_GENERAL_SECTIONS = 2;
 export const MAX_GENERAL_SECTIONS = 12;
 export const MAX_GENERAL_SECTION_TITLE = 80;
+/** Upper bound on generated figures across a whole general practical, so a
+ *  permissive prompt can't turn a write-up into a picture book. */
+export const MAX_GENERAL_FIGURES = 3;
 
 /** Input-field caps, mirrored by client validation (lib/validation.ts) and
  *  server validation (lib/api-security.ts). */

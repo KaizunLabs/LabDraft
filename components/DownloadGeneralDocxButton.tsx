@@ -5,6 +5,7 @@ import { useBranding } from "@/components/BrandingContext";
 import { buildCombinedGeneralManualDocx, buildGeneralPracticalDocx } from "@/lib/labManualDocx";
 import { downloadDocx } from "@/lib/downloadDocx";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
+import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -14,6 +15,8 @@ type SingleProps = {
   /** The practical/experiment title — used for the document heading. */
   title: string;
   result: GeneralPracticalResult;
+  /** Generated/attached figures for this practical, keyed by figureSlotKey. */
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -22,6 +25,7 @@ type CombinedProps = {
   subject: string;
   categoryLabel: string;
   items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -45,7 +49,7 @@ export default function DownloadGeneralDocxButton(props: Props) {
     setError(null);
     try {
       if (props.variant === "combined") {
-        const doc = buildCombinedGeneralManualDocx(props.subject, props.categoryLabel, props.items, branding);
+        const doc = buildCombinedGeneralManualDocx(props.subject, props.categoryLabel, props.items, branding, props.screenshots);
         await downloadDocx(doc, `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.docx`);
       } else {
         const doc = buildGeneralPracticalDocx(
@@ -53,7 +57,8 @@ export default function DownloadGeneralDocxButton(props: Props) {
           props.practicalNumber,
           props.title,
           props.result,
-          branding
+          branding,
+          props.screenshots
         );
         await downloadDocx(
           doc,

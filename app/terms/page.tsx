@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import MainNavbar from "@/components/MainNavbar";
+import { CONTACT_EMAIL, EMAIL_LINK_PROPS, gmailComposeUrl } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Terms of Service"
@@ -89,8 +90,12 @@ export default function TermsPage() {
             <h2 className="mb-2 text-base font-semibold text-ld-text">9. Contact</h2>
             <p>
               For questions about these terms, contact us at{" "}
-              <a href="mailto:kaizunlabs.ofc@gmail.com" className="text-ld-text underline">
-                kaizunlabs.ofc@gmail.com
+              <a
+                href={gmailComposeUrl()}
+                {...EMAIL_LINK_PROPS}
+                className="text-ld-text underline"
+              >
+                {CONTACT_EMAIL}
               </a>
               .
             </p>

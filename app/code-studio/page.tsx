@@ -74,8 +74,19 @@ export default function CodeStudioPage() {
   const simulateTerminalRef = useRef<HTMLDivElement | null>(null);
   const generateOutputRef = useRef<HTMLDivElement | null>(null);
 
+  // Synchronous re-entrancy guard: `isLoading` (state) can't close the window
+  // between a click and React's next commit, so a fast double-click/tap can
+  // fire the handler twice before the button's `disabled` prop actually takes
+  // effect, sending two requests to /api/code-studio for one click. A ref
+  // mutates immediately, closing that window regardless of render timing —
+  // same pattern used by useSinglePracticalForm/useBulkPracticalGeneration/
+  // DownloadPdfButton. One ref covers both actions below since only one of
+  // them can ever be in flight at a time (they share `isLoading`).
+  const inFlightRef = useRef(false);
+
   async function runSimulation() {
-    if (!canRunSimulation) return;
+    if (inFlightRef.current || !canRunSimulation) return;
+    inFlightRef.current = true;
     setIsLoading(true);
     setError(null);
     setSimulateOutput("");
@@ -105,12 +116,14 @@ export default function CodeStudioPage() {
       setSimulateOutputReady(false);
       setSimulateEngine(null);
     } finally {
+      inFlightRef.current = false;
       setIsLoading(false);
     }
   }
 
   async function generateCode() {
-    if (!canGenerateCode) return;
+    if (inFlightRef.current || !canGenerateCode) return;
+    inFlightRef.current = true;
     setIsLoading(true);
     setError(null);
     setGenerateResult(null);
@@ -137,6 +150,7 @@ export default function CodeStudioPage() {
       setError(e instanceof Error ? e.message : "Failed to generate code.");
       setGenerateOutputReady(false);
     } finally {
+      inFlightRef.current = false;
       setIsLoading(false);
     }
   }
@@ -169,7 +183,7 @@ export default function CodeStudioPage() {
 
 
   return (
-    <main className="relative min-h-screen text-ld-text" data-accent="amber">
+    <main className="relative min-h-screen text-ld-text" data-accent="cyan">
       <PageBackground variant="code-studio" />
       <MainNavbar />
 

@@ -14,7 +14,7 @@ import {
   TabStopType,
   TextRun
 } from "docx";
-import type { PracticalResult, TerminalStep } from "@/lib/ai-types";
+import type { PracticalFigure, PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
 import type { ScreenshotAsset } from "@/lib/screenshots";
@@ -161,8 +161,15 @@ function terminalParagraphs(lines: string[]): Paragraph[] {
   );
 }
 
-function terminalStepParagraphs(step: TerminalStep, environment: "linux" | "kali"): Paragraph[] {
-  const lines = [...stepPromptLines(step.command, environment), ...step.observation.split(/\r?\n/)];
+function terminalStepParagraphs(
+  step: TerminalStep,
+  environment: "linux" | "kali",
+  cwd?: string
+): Paragraph[] {
+  const lines = [
+    ...stepPromptLines(step.command, environment, false, cwd),
+    ...step.observation.split(/\r?\n/)
+  ];
   return terminalParagraphs(lines);
 }
 
@@ -228,11 +235,12 @@ function stepsParagraphs(
   steps: TerminalStep[],
   environment: "linux" | "kali",
   practicalNumber: number,
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  cwd?: string
 ): Paragraph[] {
   const children: Paragraph[] = [];
   steps.forEach((step, index) => {
-    children.push(...terminalStepParagraphs(step, environment));
+    children.push(...terminalStepParagraphs(step, environment, cwd));
     if (step.screenshotHint) {
       const asset = screenshots?.[`${practicalNumber}:${index}`];
       if (asset) {
@@ -245,13 +253,37 @@ function stepsParagraphs(
   return children;
 }
 
+/** Section-anchored figures for one section (see PracticalFigure), rendered
+ *  exactly like a step's screenshot slot — attached image + caption, or the
+ *  dashed placeholder when nothing has been rendered/attached yet. */
+function figureParagraphs(
+  figures: PracticalFigure[] | undefined,
+  section: PracticalSection,
+  practicalNumber: number,
+  screenshots?: ScreenshotMap
+): Paragraph[] {
+  if (!figures?.length) return [];
+  const children: Paragraph[] = [];
+  figures.forEach((figure, index) => {
+    if (figure.section !== section) return;
+    const asset = screenshots?.[`${practicalNumber}:f${index}`];
+    if (asset) {
+      children.push(screenshotImageParagraph(asset), screenshotCaptionParagraph(figure.caption));
+    } else {
+      children.push(screenshotPlaceholderParagraph(figure.caption));
+    }
+  });
+  return children;
+}
+
 function practicalChildren(
   subject: string,
   practicalNumber: number,
   language: string,
   result: PracticalResult,
   environment: "ide" | "linux" | "kali" = "ide",
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  executionPath?: string
 ): Paragraph[] {
   const aimText = (result.aim ?? "").trim();
   const children: Paragraph[] = [
@@ -282,31 +314,50 @@ function practicalChildren(
     })
   ];
 
+  const figuresFor = (section: PracticalSection) =>
+    figureParagraphs(result.figures, section, practicalNumber, screenshots);
+
   if (aimText) {
-    children.push(sectionLabel("Aim"), ...bodyParagraphs(aimText));
+    children.push(sectionLabel("Aim"), ...bodyParagraphs(aimText), ...figuresFor("aim"));
   }
   if (result.theory?.trim()) {
-    children.push(sectionLabel("Theory"), ...bodyParagraphs(result.theory.trim()));
+    children.push(sectionLabel("Theory"), ...bodyParagraphs(result.theory.trim()), ...figuresFor("theory"));
   }
   if (result.algorithm?.trim()) {
-    children.push(sectionLabel("Algorithm"), ...bodyParagraphs(result.algorithm.trim()));
+    children.push(
+      sectionLabel("Algorithm"),
+      ...bodyParagraphs(result.algorithm.trim()),
+      ...figuresFor("algorithm")
+    );
   }
   if (result.code?.trim()) {
-    children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true));
+    children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true), ...figuresFor("code"));
   }
   if (result.steps && result.steps.length > 0) {
     children.push(
       sectionLabel("Output:"),
-      ...stepsParagraphs(result.steps, environment === "kali" ? "kali" : "linux", practicalNumber, screenshots)
+      ...stepsParagraphs(
+        result.steps,
+        environment === "kali" ? "kali" : "linux",
+        practicalNumber,
+        screenshots,
+        executionPath?.trim()
+      ),
+      ...figuresFor("output")
     );
   } else if (result.expectedOutput?.trim()) {
     children.push(
       sectionLabel(`Output (${language})`),
-      ...monoParagraphs(result.expectedOutput.trim(), true)
+      ...monoParagraphs(result.expectedOutput.trim(), true),
+      ...figuresFor("output")
     );
   }
   if (result.conclusion?.trim()) {
-    children.push(sectionLabel("Conclusion"), ...bodyParagraphs(result.conclusion.trim()));
+    children.push(
+      sectionLabel("Conclusion"),
+      ...bodyParagraphs(result.conclusion.trim()),
+      ...figuresFor("conclusion")
+    );
   }
 
   return children;
@@ -349,13 +400,22 @@ export function buildSinglePracticalDocx(
   language: string = "Python",
   branding?: Branding,
   environment: "ide" | "linux" | "kali" = "ide",
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  executionPath?: string
 ): Document {
   return new Document({
     sections: [
       {
         ...sectionChrome(branding),
-        children: practicalChildren(subject, practicalNumber, language, result, environment, screenshots)
+        children: practicalChildren(
+          subject,
+          practicalNumber,
+          language,
+          result,
+          environment,
+          screenshots,
+          executionPath
+        )
       }
     ]
   });
@@ -368,7 +428,8 @@ function generalPracticalChildren(
   subject: string,
   practicalNumber: number,
   title: string,
-  result: GeneralPracticalResult
+  result: GeneralPracticalResult,
+  screenshots?: ScreenshotMap
 ): Paragraph[] {
   const titleText = title.trim();
   const children: Paragraph[] = [
@@ -399,11 +460,21 @@ function generalPracticalChildren(
     })
   ];
 
-  for (const section of result.sections) {
+  result.sections.forEach((section, index) => {
     const text = section.content.trim();
-    if (!text) continue;
+    if (!text) return;
     children.push(sectionLabel(section.title), ...bodyParagraphs(text));
-  }
+    // A general practical's figure travels with its section, so the slot key
+    // is the section index (see GeneralPracticalSection.figure).
+    if (section.figure) {
+      const asset = screenshots?.[`${practicalNumber}:f${index}`];
+      if (asset) {
+        children.push(screenshotImageParagraph(asset), screenshotCaptionParagraph(section.figure.caption));
+      } else {
+        children.push(screenshotPlaceholderParagraph(section.figure.caption));
+      }
+    }
+  });
 
   return children;
 }
@@ -413,13 +484,14 @@ export function buildGeneralPracticalDocx(
   practicalNumber: number,
   title: string,
   result: GeneralPracticalResult,
-  branding?: Branding
+  branding?: Branding,
+  screenshots?: ScreenshotMap
 ): Document {
   return new Document({
     sections: [
       {
         ...sectionChrome(branding),
-        children: generalPracticalChildren(subject, practicalNumber, title, result)
+        children: generalPracticalChildren(subject, practicalNumber, title, result, screenshots)
       }
     ]
   });
@@ -431,12 +503,21 @@ export function buildCombinedLabManualDocx(
   items: { practicalNumber: number; result: PracticalResult }[],
   branding?: Branding,
   environment: "ide" | "linux" | "kali" = "ide",
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  executionPath?: string
 ): Document {
   const children: Paragraph[] = [...coverChildren(subject, `Language: ${language}`, items.length)];
   items.forEach((item, index) => {
     children.push(
-      ...practicalChildren(subject, item.practicalNumber, language, item.result, environment, screenshots)
+      ...practicalChildren(
+        subject,
+        item.practicalNumber,
+        language,
+        item.result,
+        environment,
+        screenshots,
+        executionPath
+      )
     );
     if (index < items.length - 1) {
       children.push(new Paragraph({ children: [new PageBreak()] }));
@@ -453,13 +534,16 @@ export function buildCombinedGeneralManualDocx(
   subject: string,
   categoryLabel: string,
   items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[],
-  branding?: Branding
+  branding?: Branding,
+  screenshots?: ScreenshotMap
 ): Document {
   const children: Paragraph[] = [
     ...coverChildren(subject, `Subject category: ${categoryLabel}`, items.length)
   ];
   items.forEach((item, index) => {
-    children.push(...generalPracticalChildren(subject, item.practicalNumber, item.title, item.result));
+    children.push(
+      ...generalPracticalChildren(subject, item.practicalNumber, item.title, item.result, screenshots)
+    );
     if (index < items.length - 1) {
       children.push(new Paragraph({ children: [new PageBreak()] }));
     }

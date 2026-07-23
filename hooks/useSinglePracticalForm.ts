@@ -11,7 +11,12 @@ import {
   type PracticalSection
 } from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
-import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
+import {
+  CLIENT_FETCH_TIMEOUT_MS,
+  friendlyFetchErrorMessage,
+  postWithRateLimitRetry,
+  readApiResponse
+} from "@/lib/api-client";
 import { validateSingleForm, type FieldErrors } from "@/lib/validation";
 import { resolveLanguage } from "@/lib/language";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
@@ -61,6 +66,8 @@ export function useSinglePracticalForm() {
   // user uploads share one map (see useScreenshotMap).
   const {
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,
@@ -129,10 +136,12 @@ export function useSinglePracticalForm() {
     const timeoutId = setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
 
     try {
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      // Retries once/twice with backoff on a 429 instead of failing outright
+      // on a transient rate limit — bulk generation already does this; a
+      // single generation had no equivalent until now.
+      const res = await postWithRateLimitRetry(
+        "/api/generate",
+        {
           subject: subject.trim(),
           practicalNumber,
           aim: aim.trim(),
@@ -140,9 +149,9 @@ export function useSinglePracticalForm() {
           sections: toRequestSections(sections),
           environment,
           ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {})
-        }),
-        signal: controller.signal
-      });
+        },
+        controller.signal
+      );
 
       const result = await readApiResponse<PracticalResult>(res, "Generation failed. Please try again.");
       if (!result.ok) throw new Error(result.error);
@@ -174,6 +183,8 @@ export function useSinglePracticalForm() {
     setEnvironment,
     effectiveEnvironment,
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,

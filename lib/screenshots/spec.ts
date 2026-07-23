@@ -6,11 +6,17 @@
  * null), never thrown, so a schema slip degrades to the terminal fallback
  * instead of failing the whole generation.
  */
-import type {
-  NmapPort,
-  ScreenshotSpec,
-  TerminalStep,
-  WiresharkPacket
+import {
+  GUI_APPS,
+  MAX_FIGURES_PER_PRACTICAL,
+  PRACTICAL_SECTIONS,
+  type GuiApp,
+  type NmapPort,
+  type PracticalFigure,
+  type PracticalSection,
+  type ScreenshotSpec,
+  type TerminalStep,
+  type WiresharkPacket
 } from "@/lib/ai-types";
 
 function str(v: unknown): string | null {
@@ -61,6 +67,70 @@ function parseWiresharkPackets(v: unknown): WiresharkPacket[] | null {
     });
   }
   return packets.length > 0 ? packets : null;
+}
+
+function parseTableRows(v: unknown, columnCount: number): string[][] | null {
+  if (!Array.isArray(v) || v.length === 0) return null;
+  const rows: string[][] = [];
+  for (const item of v) {
+    if (!Array.isArray(item)) continue;
+    // Normalize ragged rows to the header width so the skin never renders a
+    // torn table: short rows are padded, long ones truncated.
+    const cells: string[] = [];
+    for (let i = 0; i < columnCount; i++) {
+      const cell = item[i];
+      cells.push(typeof cell === "string" ? cell.trim() : typeof cell === "number" ? String(cell) : "");
+    }
+    rows.push(cells);
+  }
+  return rows.length > 0 ? rows : null;
+}
+
+/** Elements that can execute script or pull in remote content. Stripped whole
+ *  (tag plus contents) before a model-authored diagram is mounted. */
+const SVG_FORBIDDEN_TAGS = ["script", "foreignObject", "iframe", "image", "use", "a", "animate", "set", "handler"];
+
+/**
+ * Reduces model-authored SVG to inert drawing markup.
+ *
+ * The diagram skin mounts this into the live document so html2canvas can
+ * rasterize it, which makes the markup a genuine XSS sink: SVG can carry
+ * <script>, event-handler attributes, and javascript: / external URLs. This is
+ * a strict allowlist-shaped strip rather than a parser — it runs identically
+ * on the server (route validation) and the client (render), and anything it
+ * cannot make safe returns null so the figure is simply dropped.
+ */
+export function sanitizeDiagramSvg(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let svg = raw.trim();
+  if (!svg) return null;
+
+  // Must be a single <svg> root; anything else isn't a diagram.
+  if (!/^<svg[\s>]/i.test(svg) || !/<\/svg>\s*$/i.test(svg)) return null;
+
+  // Comments and CDATA first — they can hide the patterns matched below.
+  svg = svg.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+
+  for (const tag of SVG_FORBIDDEN_TAGS) {
+    svg = svg.replace(new RegExp(`<${tag}\\b[\\s\\S]*?<\\/${tag}\\s*>`, "gi"), "");
+    svg = svg.replace(new RegExp(`<${tag}\\b[^>]*/?>`, "gi"), "");
+  }
+
+  // Event handlers (onload=, onclick=, ...) in either quoting style or bare.
+  svg = svg.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  // Any attribute whose value reaches outside the document.
+  svg = svg.replace(
+    /\s(?:href|xlink:href|src|from|to|values|style)\s*=\s*(?:"[^"]*(?:javascript:|data:text\/html|url\s*\()[^"]*"|'[^']*(?:javascript:|data:text\/html|url\s*\()[^']*')/gi,
+    ""
+  );
+
+  // If anything script-ish survived the passes above, refuse the figure
+  // outright rather than mounting markup we no longer fully understand.
+  if (/<script|javascript:|on[a-z]+\s*=/i.test(svg)) return null;
+  // A diagram with no drawing primitives left isn't worth a slot.
+  if (!/<(path|rect|circle|line|polyline|polygon|ellipse|text|g|defs|marker)\b/i.test(svg)) return null;
+
+  return svg;
 }
 
 /** Validates a raw `screenshot` object from model output into a ScreenshotSpec,
@@ -122,9 +192,76 @@ export function parseScreenshotSpec(raw: unknown): ScreenshotSpec | null {
         responseRaw
       };
     }
+    case "vscode": {
+      const code = str(r.code);
+      if (!code || !code.trim()) return null;
+      return {
+        tool: "vscode",
+        filename: reqStr(r.filename) ?? "main.txt",
+        language: reqStr(r.language) ?? "",
+        code,
+        terminalOutput: str(r.terminalOutput) ?? ""
+      };
+    }
+    case "console": {
+      const stdout = str(r.stdout);
+      if (stdout === null || !stdout.trim()) return null;
+      return {
+        tool: "console",
+        title: reqStr(r.title) ?? "Output",
+        command: reqStr(r.command) ?? "",
+        stdout
+      };
+    }
+    case "table": {
+      const columns = Array.isArray(r.columns)
+        ? r.columns.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim())
+        : [];
+      if (columns.length === 0) return null;
+      const rows = parseTableRows(r.rows, columns.length);
+      if (!rows) return null;
+      return { tool: "table", title: reqStr(r.title) ?? "", columns, rows };
+    }
+    case "diagram": {
+      const svg = sanitizeDiagramSvg(r.svg);
+      if (!svg) return null;
+      return { tool: "diagram", title: reqStr(r.title) ?? "", svg };
+    }
+    case "gui": {
+      // Same sanitizer as `diagram`: the contents are model-authored SVG and
+      // are mounted live, so they get the identical strict treatment.
+      const svg = sanitizeDiagramSvg(r.svg);
+      if (!svg) return null;
+      const app = (GUI_APPS as readonly string[]).includes(String(r.app)) ? (r.app as GuiApp) : "generic";
+      return { tool: "gui", title: reqStr(r.title) ?? "Application", app, svg };
+    }
     default:
       return null;
   }
+}
+
+/**
+ * Validates the model's section-anchored `figures` array. Every entry must
+ * name a real section and carry a spec that survives parseScreenshotSpec;
+ * anything else is dropped individually, so one bad figure never costs the
+ * others (or the practical). Capped at MAX_FIGURES_PER_PRACTICAL.
+ */
+export function parseFigures(raw: unknown): PracticalFigure[] {
+  if (!Array.isArray(raw)) return [];
+  const figures: PracticalFigure[] = [];
+  for (const item of raw) {
+    if (figures.length >= MAX_FIGURES_PER_PRACTICAL) break;
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const section = typeof r.section === "string" ? r.section.trim().toLowerCase() : "";
+    if (!(PRACTICAL_SECTIONS as readonly string[]).includes(section)) continue;
+    const spec = parseScreenshotSpec(r.spec ?? r.screenshot);
+    if (!spec) continue;
+    const caption = reqStr(r.caption);
+    if (!caption) continue;
+    figures.push({ section: section as PracticalSection, caption, spec });
+  }
+  return figures;
 }
 
 /** Fallback spec when a step has a screenshotHint but no (valid) structured

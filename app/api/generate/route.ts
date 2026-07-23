@@ -2,12 +2,13 @@ import type { PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-t
 import {
   getLanguagePromptHint,
   isTerminalEnvironment,
+  MAX_FIGURES_PER_PRACTICAL,
   resolveEffectiveEnvironment,
   SECTION_TO_FIELD
 } from "@/lib/ai-types";
 import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
-import { parseScreenshotSpec } from "@/lib/screenshots/spec";
+import { parseFigures, parseScreenshotSpec } from "@/lib/screenshots/spec";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
 import { startTimer } from "@/lib/timing";
@@ -31,7 +32,7 @@ export const maxDuration = 60;
 /** Descriptions injected into the schema per section, keyed by the JSON field
  *  name. Excludes `steps` — it's never a direct section->field target (see
  *  SECTION_TO_FIELD), only synthesized in place of `expectedOutput` below. */
-const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps">, string> = {
+const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps" | "figures">, string> = {
   aim: 'string',
   theory: 'string (200-300 words)',
   algorithm: 'string (step-by-step; use numbered steps like "1. ...\\n2. ...")',
@@ -52,15 +53,26 @@ const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps">, string>
 const STEPS_SCHEMA_HINT =
   'array of 3-8 objects, each: { "command": string (the exact shell command, no prompt prefix), "observation": string (the realistic tool output that command would produce), "screenshotHint": string | null (a short label like "nmap scan summary" ONLY when a real screenshot would meaningfully help, else null), "screenshot": object | null (REQUIRED whenever screenshotHint is set; tool-native structured data matching ONE of these shapes: {"tool":"terminal","variant":"kali"|"linux","command":string,"stdout":string} | {"tool":"nmap","target":string,"startedAt":string,"elapsed":string,"ports":[{"port":number,"state":string,"service":string,"version":string}]} | {"tool":"jadx","className":string,"packageTree":[string],"decompiledJava":string} | {"tool":"wireshark","filter":string,"packets":[{"no":number,"time":string,"src":string,"dst":string,"proto":string,"length":number,"info":string}]} | {"tool":"metasploit","command":string,"output":string} | {"tool":"burp","host":string,"method":string,"path":string,"requestRaw":string,"responseRaw":string}) }';
 
-function buildResponseSchema(fields: (keyof PracticalResult)[], useSteps: boolean): string {
-  const lines = fields
-    .map((f) =>
-      f === "expectedOutput" && useSteps
-        ? `  "steps": ${STEPS_SCHEMA_HINT}`
-        : `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<keyof PracticalResult, "steps">]}`
-    )
-    .join(",\n");
-  return `{\n${lines}\n}`;
+/** Schema entry for section-anchored figures — the mechanism that lets a
+ *  practical in ANY environment carry generated figures, not just linux/kali
+ *  ones. The model picks both the anchor section and the figure kind; the
+ *  five non-security kinds below (vscode/console/table/diagram/gui) are what
+ *  make this useful to an IDE or non-programming practical. */
+const FIGURES_SCHEMA_HINT =
+  'array of 0-4 objects (omit or use [] when no figure would genuinely help), each: { "section": one of "theory"|"algorithm"|"code"|"output"|"conclusion" (which section the figure belongs under; MUST be a section you were asked to generate), "caption": string (a short "Figure: ..." label, 3-8 words), "spec": object (ONE of: {"tool":"vscode","filename":string,"language":string,"code":string (the practical\'s own code, verbatim),"terminalOutput":string (what the integrated terminal shows when it runs, or "")} | {"tool":"console","title":string,"command":string (the run command, or ""),"stdout":string} | {"tool":"table","title":string,"columns":[string],"rows":[[string]]} | {"tool":"diagram","title":string,"svg":string (a self-contained <svg>...</svg>, viewBox set, no scripts, no external refs, plain shapes + <text> labels only)} | {"tool":"gui","title":string,"app":"tkinter"|"pygame"|"matplotlib"|"generic","svg":string (the window CONTENTS as a self-contained <svg>...</svg>; the window frame/title bar is added for you)}) }';
+
+function buildResponseSchema(
+  fields: (keyof PracticalResult)[],
+  useSteps: boolean,
+  useFigures: boolean
+): string {
+  const lines = fields.map((f) =>
+    f === "expectedOutput" && useSteps
+      ? `  "steps": ${STEPS_SCHEMA_HINT}`
+      : `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<keyof PracticalResult, "steps" | "figures">]}`
+  );
+  if (useFigures) lines.push(`  "figures": ${FIGURES_SCHEMA_HINT}`);
+  return `{\n${lines.join(",\n")}\n}`;
 }
 
 /** Validates the model's `steps` array for a terminal-environment Output
@@ -109,7 +121,12 @@ function safeNormalizeCode(value: string, language: string): string {
  *  any extra keys the model returns are dropped. The `code` field is
  *  normalized here — the single boundary every consumer (screen, PDF, DOCX)
  *  reads through — so none of them has to cope with malformed source. */
-function makeParser(fields: (keyof PracticalResult)[], language: string, useSteps: boolean) {
+function makeParser(
+  fields: (keyof PracticalResult)[],
+  language: string,
+  useSteps: boolean,
+  requestedSections: PracticalSection[]
+) {
   return function parsePracticalResult(content: string): PracticalResult | null {
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
@@ -125,6 +142,13 @@ function makeParser(fields: (keyof PracticalResult)[], language: string, useStep
       const value = parsed[field] as string;
       (result[field] as string) = field === "code" ? safeNormalizeCode(value, language) : value;
     }
+    // Figures are strictly additive: a malformed or absent `figures` array
+    // costs the figures only, never the practical (unlike `steps`, which is
+    // the Output section itself and so must parse or retry). Anchors to
+    // sections the user didn't ask for are dropped — the section they point
+    // at won't be rendered, so the figure would have nowhere to live.
+    const figures = parseFigures(parsed.figures).filter((f) => requestedSections.includes(f.section));
+    if (figures.length > 0) result.figures = figures;
     return result;
   };
 }
@@ -180,7 +204,12 @@ export async function POST(req: Request) {
 
     const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
     const useSteps = wantsOutput && isTerminalEnvironment(resolvedEnvironment);
-    const responseSchema = buildResponseSchema(fields, useSteps);
+    // Figures are offered in every environment. In a terminal practical the
+    // per-step screenshots already carry the tool windows, so figures there
+    // are for the things steps can't express (a summary table, a topology
+    // diagram) — the prompt below says so explicitly.
+    const useFigures = sections.some((s) => s !== "aim");
+    const responseSchema = buildResponseSchema(fields, useSteps, useFigures);
 
     const WRITING_PERSPECTIVES = [
       "concept-first (introducing theoretical concepts and definitions before showing applications)",
@@ -242,6 +271,58 @@ export async function POST(req: Request) {
         );
       }
     }
+    if (useFigures) {
+      // Placement is the model's decision — it is the only party that knows
+      // what the practical actually contains. These rules constrain WHICH
+      // kind fits WHERE, not whether to include one at all.
+      const figureOptions: string[] = [];
+      if (wantsCode) {
+        figureOptions.push(
+          '"vscode" anchored to the "code" section — the practical\'s own code shown in the editor, copied verbatim from the "code" field (do not invent different code)'
+        );
+      }
+      if (wantsOutput && !useSteps) {
+        figureOptions.push(
+          '"console" anchored to the "output" section — the program\'s run output exactly as it appears in the "expectedOutput" field'
+        );
+      }
+      figureOptions.push(
+        '"table" anchored to "output", "theory" or "algorithm" — a comparison, complexity, test-case or readings table, when the practical genuinely has tabular data'
+      );
+      figureOptions.push(
+        '"diagram" anchored to "theory" or "algorithm" — a labelled flowchart, architecture or circuit sketch as clean SVG (viewBox, plain shapes and <text> labels, no scripts, no external images, readable at ~700px wide)'
+      );
+      if (wantsOutput) {
+        figureOptions.push(
+          '"gui" anchored to the "output" section — a real application window for programs whose result is SEEN rather than printed. Set "app" to "tkinter" (form/widget windows), "pygame" (game frames), "matplotlib" (plots and charts) or "generic", and draw the window CONTENTS as SVG (the window frame, title bar and matplotlib toolbar are added for you — do not draw them yourself)'
+        );
+      }
+
+      requirements.push(
+        `Decide for yourself whether any figures would genuinely help a reader of THIS practical, and where each one belongs — you know what this write-up contains, so you choose the anchor section. Include between 0 and ${MAX_FIGURES_PER_PRACTICAL} entries in "figures". Available kinds: ${figureOptions.join(
+          "; "
+        )}.`
+      );
+      // The single most common failure mode is stacking an editor shot, a
+      // console shot and a diagram onto a five-line practical. These rules
+      // tie the figure to what the program actually IS.
+      requirements.push(
+        'CHOOSE THE FIGURE THAT MATCHES THE PROGRAM TYPE, and include only that one for the Output section — never a pile of screenshots. A plain console program that just prints text (calculator, addition, hello world, sorting, string manipulation, file I/O): ONE "console" figure, or no figure at all if the Output text alone is already clear. A Tkinter/GUI program: ONE "gui" figure with app "tkinter". A PyGame program: ONE "gui" figure with app "pygame". A matplotlib/seaborn/data-science plotting program: ONE "gui" figure with app "matplotlib" showing the actual plot (axes, ticks, labelled series). A networking/scanning/shell program: a terminal-style figure. Never combine "vscode" and "console" for the same simple program — for a basic console practical the code is already printed in the Code section, so an editor screenshot of it adds nothing.'
+      );
+      requirements.push(
+        'Prefer no figure over a filler one: only add a figure that shows something the prose cannot. Never add two figures of the same kind to the same section, and never anchor a figure to a section you were not asked to generate. A short, simple practical should end up with zero or one figure — reserve two or more for practicals that genuinely have a diagram AND a distinct visual result.'
+      );
+      // Quality floor for SVG figures: without this the model emits three
+      // grey boxes and an arrow and calls it a circuit diagram.
+      requirements.push(
+        'Any SVG you author ("diagram" or "gui") must be genuinely informative, never a placeholder. Draw the real thing with correct conventional symbols and label every part you mention in the prose: circuits use standard symbols (resistor zig-zag or IEC rectangle, battery long/short plates, capacitor parallel plates, ground, meters as circles marked A/V) wired as a closed circuit; flowcharts use correct shapes (oval terminator, rectangle process, diamond decision with labelled Yes/No branches, parallelogram I/O) connected by arrows with a marker head; plots draw real axes with tick marks, axis labels with units, and a plotted series whose shape matches the described data; GUI windows draw the actual widgets in a sensible layout (labelled entry fields, buttons with text, output area). Use a viewBox, keep strokes >= 1.5 and font-size >= 11 so it stays readable when scaled, and never emit an empty box, a lone rectangle, or shapes with no text labels.'
+      );
+      if (useSteps) {
+        requirements.push(
+          'This practical already renders a screenshot per terminal step, so use "figures" ONLY for things those steps cannot show (e.g. a summary table of findings, or a network/topology diagram) — never to repeat a command that is already a step.'
+        );
+      }
+    }
     requirements.push(
       `Make this manual unique and write it with a "${perspective}" perspective. Use unique sentence structures and academic wording so it does not look identical to other generated manuals for the same aim.`
     );
@@ -280,7 +361,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
     const aiResult = await generateParsed(
       prompt,
       { temperature: 0.2, maxTokens: 4096 },
-      makeParser(fields, language, useSteps),
+          makeParser(fields, language, useSteps, sections),
       deadline,
       timer.mark
     );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import MainNavbar from "@/components/MainNavbar";
+import { CONTACT_EMAIL, EMAIL_LINK_PROPS, gmailComposeUrl } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Privacy Policy"
@@ -88,8 +89,12 @@ export default function PrivacyPage() {
             <h2 className="mb-2 text-base font-semibold text-ld-text">7. Contact</h2>
             <p>
               For privacy-related questions, contact us at{" "}
-              <a href="mailto:kaizunlabs.ofc@gmail.com" className="text-ld-text underline">
-                kaizunlabs.ofc@gmail.com
+              <a
+                href={gmailComposeUrl()}
+                {...EMAIL_LINK_PROPS}
+                className="text-ld-text underline"
+              >
+                {CONTACT_EMAIL}
               </a>
               .
             </p>

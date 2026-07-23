@@ -9,9 +9,21 @@ import { renderJadxSkin } from "./jadx";
 import { renderWiresharkSkin } from "./wireshark";
 import { renderBurpSkin } from "./burp";
 import { renderMetasploitSkin, renderTerminalSkin } from "./terminal";
+import { renderConsoleSkin, renderVsCodeSkin } from "./vscode";
+import { renderDiagramSkin, renderGuiSkin, renderTableSkin } from "./figure";
 
 export function buildSkinHtml(spec: ScreenshotSpec): { html: string; width: number } {
   switch (spec.tool) {
+    case "vscode":
+      return renderVsCodeSkin(spec);
+    case "console":
+      return renderConsoleSkin(spec);
+    case "table":
+      return renderTableSkin(spec);
+    case "diagram":
+      return renderDiagramSkin(spec);
+    case "gui":
+      return renderGuiSkin(spec);
     case "nmap":
       return renderNmapSkin(spec);
     case "jadx":

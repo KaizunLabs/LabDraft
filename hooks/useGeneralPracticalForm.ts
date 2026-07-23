@@ -3,8 +3,14 @@
 import { useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import { GENERAL_CATEGORIES, type GeneralPracticalResult } from "@/lib/general-practical";
-import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
+import {
+  CLIENT_FETCH_TIMEOUT_MS,
+  friendlyFetchErrorMessage,
+  postWithRateLimitRetry,
+  readApiResponse
+} from "@/lib/api-client";
 import { validateGeneralForm, type FieldErrors } from "@/lib/validation";
+import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 
 /** Mirrors useSinglePracticalForm's structure/contracts (re-entrancy ref,
  *  submitAttempted gating, resetOutput) for the General Practical Lab. */
@@ -25,6 +31,19 @@ export function useGeneralPracticalForm() {
       setSubject(next.subjects[0]);
     }
   }
+
+  // Figure slots for AI-attached section figures (tables/diagrams), keyed by
+  // lib/screenshots.ts's figureSlotKey. Session-only and reset on every new
+  // generation — same contract as the programming form's screenshot map.
+  const {
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
+    attachScreenshot,
+    autoAttachScreenshot,
+    removeScreenshot,
+    resetScreenshots
+  } = useScreenshotMap();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,24 +70,27 @@ export function useGeneralPracticalForm() {
     setLoading(true);
     setError(null);
     setResult(null);
+    resetScreenshots();
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
 
     try {
-      const res = await fetch("/api/generate-general", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      // Retries once/twice with backoff on a 429 instead of failing outright
+      // on a transient rate limit — matches the bulk general hook, which
+      // already retries mid-run; a single generation had no equivalent.
+      const res = await postWithRateLimitRetry(
+        "/api/generate-general",
+        {
           category,
           subject,
           practicalNumber,
           title: title.trim(),
           ...(aim.trim() ? { aim: aim.trim() } : {}),
           ...(instructions.trim() ? { instructions: instructions.trim() } : {})
-        }),
-        signal: controller.signal
-      });
+        },
+        controller.signal
+      );
 
       const parsed = await readApiResponse<GeneralPracticalResult>(res, "Generation failed. Please try again.");
       if (!parsed.ok) throw new Error(parsed.error);
@@ -88,6 +110,7 @@ export function useGeneralPracticalForm() {
     setError(null);
     setResult(null);
     setSubmitAttempted(false);
+    resetScreenshots();
   }
 
   return {
@@ -110,7 +133,13 @@ export function useGeneralPracticalForm() {
     fieldErrors,
     submitAttempted,
     handleGenerate,
-    resetOutput
+    resetOutput,
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
+    attachScreenshot,
+    autoAttachScreenshot,
+    removeScreenshot
   };
 }
 

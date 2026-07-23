@@ -19,6 +19,13 @@ type Source = "auto" | "user";
 export function useScreenshotMap() {
   const [screenshots, setScreenshots] = useState<Record<string, ScreenshotAsset>>({});
   const [autoScreenshots, setAutoState] = useState(true);
+  /** "Include Code & Output Screenshots" — the export-level switch. ON (the
+   *  default) is today's behavior. OFF suppresses figures everywhere: no
+   *  auto-render, no on-screen slots, and no dashed placeholders in the PDF/
+   *  DOCX, leaving Code and Output as plain text. Distinct from
+   *  `autoScreenshots`, which only governs whether a slot is FILLED
+   *  automatically vs left for the student to attach. */
+  const [includeScreenshots, setIncludeScreenshots] = useState(true);
   const sourcesRef = useRef<Record<string, Source>>({});
 
   const attachScreenshot = useCallback((slotKey: string, asset: ScreenshotAsset) => {
@@ -67,6 +74,8 @@ export function useScreenshotMap() {
 
   return {
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,

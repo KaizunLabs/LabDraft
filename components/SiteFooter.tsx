@@ -1,6 +1,7 @@
 import Link from "next/link";
 import LabDraftLogo from "@/components/LabDraftLogo";
 import { APP_VERSION_LABEL } from "@/lib/app-version";
+import { CONTACT_EMAIL, EMAIL_LINK_PROPS, gmailComposeUrl } from "@/lib/contact";
 
 export default function SiteFooter() {
   return (
@@ -39,28 +40,32 @@ export default function SiteFooter() {
             <p className="tag-label mb-4 block">Connect</p>
             <nav className="flex flex-col gap-3 text-sm font-medium text-ld-text2">
               <a
-                href="mailto:kaizunlabs.ofc@gmail.com?subject=LabDraft%20—%20Contact"
+                href={gmailComposeUrl({ subject: "LabDraft — Contact" })}
+                {...EMAIL_LINK_PROPS}
                 className="transition-colors hover:text-ld-text"
               >
                 Contact Us
               </a>
               <a
-                href="mailto:kaizunlabs.ofc@gmail.com?subject=LabDraft%20—%20Bug%20Report"
+                href={gmailComposeUrl({ subject: "LabDraft — Bug Report" })}
+                {...EMAIL_LINK_PROPS}
                 className="transition-colors hover:text-ld-text"
               >
                 Report a Bug
               </a>
               <a
-                href="mailto:kaizunlabs.ofc@gmail.com?subject=LabDraft%20—%20Feature%20Request"
+                href={gmailComposeUrl({ subject: "LabDraft — Feature Request" })}
+                {...EMAIL_LINK_PROPS}
                 className="transition-colors hover:text-ld-text"
               >
                 Request a Feature
               </a>
               <a
-                href="mailto:kaizunlabs.ofc@gmail.com"
+                href={gmailComposeUrl()}
+                {...EMAIL_LINK_PROPS}
                 className="break-all transition-colors hover:text-ld-text"
               >
-                kaizunlabs.ofc@gmail.com
+                {CONTACT_EMAIL}
               </a>
             </nav>
           </div>

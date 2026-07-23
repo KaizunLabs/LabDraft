@@ -5,6 +5,7 @@ import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
+import LabDecoration from "@/components/LabDecoration";
 import { IconFlask } from "@/components/PracticalIcons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
@@ -58,7 +59,8 @@ export default function GeneralBulkForm({
     removeBulkRow,
     updateBulkRow,
     onFileChange,
-    editParsedAimsInOneByOne
+    editParsedAimsInOneByOne,
+    screenshots
   } = bulk;
 
   function handleEditParsedAims() {
@@ -114,8 +116,9 @@ export default function GeneralBulkForm({
         <BrandingButton className="sm:shrink-0" />
       </div>
 
-      <section className="card-ld card-ld-static hover:!translate-y-0">
-        <div className="grid gap-4">
+      <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
+        <LabDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
+        <div className="relative grid gap-4">
           <div className="block">
             <span className="tag-label mb-2 block">General Practical Category</span>
             <FluidTabs
@@ -256,12 +259,14 @@ export default function GeneralBulkForm({
               subject={bulkSubject}
               categoryLabel={categoryLabel}
               items={bulkResults}
+              screenshots={screenshots}
             />
             <DownloadGeneralDocxButton
               variant="combined"
               subject={bulkSubject}
               categoryLabel={categoryLabel}
               items={bulkResults}
+              screenshots={screenshots}
             />
           </div>
         </section>

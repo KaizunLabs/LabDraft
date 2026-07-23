@@ -150,6 +150,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   // tool-skin captures and user uploads share one map (see useScreenshotMap).
   const {
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,
@@ -669,6 +671,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkEnvironment,
     effectiveBulkEnvironment,
     screenshots,
+    includeScreenshots,
+    setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
     attachScreenshot,

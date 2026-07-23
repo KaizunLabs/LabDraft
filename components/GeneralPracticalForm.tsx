@@ -9,6 +9,7 @@ import GenerationProgressPanel from "@/components/GenerationProgressPanel";
 import GeneralResultSections from "@/components/GeneralResultSections";
 import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
+import LabDecoration from "@/components/LabDecoration";
 import { IconFlask } from "@/components/PracticalIcons";
 import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
@@ -48,7 +49,13 @@ export default function GeneralPracticalForm({
     canGenerate,
     fieldErrors,
     submitAttempted,
-    handleGenerate
+    handleGenerate,
+    screenshots,
+    autoScreenshots,
+    setAutoScreenshots,
+    attachScreenshot,
+    autoAttachScreenshot,
+    removeScreenshot
   } = form;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
@@ -60,8 +67,9 @@ export default function GeneralPracticalForm({
 
   return (
     <div className="relative z-[1] mx-auto mt-6 max-w-4xl space-y-6 animate-labdraft-fade-up">
-      <section className="card-ld card-ld-static hover:!translate-y-0">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
+        <LabDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="section-kicker">— GENERAL PRACTICAL</p>
             <h1 className="mt-2 flex items-center gap-2.5 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
@@ -241,13 +249,23 @@ export default function GeneralPracticalForm({
 
           {result && !showStages ? (
             <div className="grid gap-4">
-              <GeneralResultSections result={result} />
+              <GeneralResultSections
+                result={result}
+                practicalNumber={practicalNumber}
+                screenshots={screenshots}
+                autoScreenshots={autoScreenshots}
+                onToggleAutoScreenshots={setAutoScreenshots}
+                onAttachScreenshot={attachScreenshot}
+                onAutoFillScreenshot={autoAttachScreenshot}
+                onRemoveScreenshot={removeScreenshot}
+              />
 
               <DownloadGeneralPdfButton
                 subject={subject}
                 practicalNumber={practicalNumber}
                 title={title.trim()}
                 result={result}
+                screenshots={screenshots}
                 className="!w-full"
               />
               <DownloadGeneralDocxButton
@@ -255,6 +273,7 @@ export default function GeneralPracticalForm({
                 practicalNumber={practicalNumber}
                 title={title.trim()}
                 result={result}
+                screenshots={screenshots}
                 className="!w-full"
               />
             </div>

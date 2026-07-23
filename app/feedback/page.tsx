@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import MainNavbar from "@/components/MainNavbar";
-
-const FEEDBACK_EMAIL = "kaizunlabs.ofc@gmail.com";
+import { CONTACT_EMAIL, gmailComposeUrl } from "@/lib/contact";
 
 type Category = "Feedback" | "Bug Report" | "Feature Request" | "UI/UX Change";
 
@@ -24,8 +23,9 @@ export default function FeedbackPage() {
     const body = [name.trim() ? `From: ${name.trim()}` : null, "", message.trim()]
       .filter((line) => line !== null)
       .join("\n");
-    const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    window.location.href = mailto;
+    // Opened in a new tab rather than navigated to, so the user's typed
+    // feedback is still here if they come back or Gmail asks them to sign in.
+    window.open(gmailComposeUrl({ subject, body }), "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -35,8 +35,8 @@ export default function FeedbackPage() {
         <p className="section-kicker">— FEEDBACK</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Send us your feedback</h1>
         <p className="mt-3 text-sm leading-relaxed text-ld-text2">
-          Bugs, feature requests, or anything about the UI you&apos;d like changed — this opens your
-          email client with a message addressed to us. We read every one.
+          Bugs, feature requests, or anything about the UI you&apos;d like changed — this opens
+          Gmail in a new tab with the message ready to send. We read every one.
         </p>
 
         <div className="card-ld card-ld-static mt-8">
@@ -83,7 +83,7 @@ export default function FeedbackPage() {
             Send Feedback
           </button>
           <p className="mt-3 text-center text-xs text-ld-text2">
-            Opens your default email app, addressed to {FEEDBACK_EMAIL}.
+            Opens Gmail in a new tab, addressed to {CONTACT_EMAIL}.
           </p>
         </div>
       </div>

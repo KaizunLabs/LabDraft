@@ -28,7 +28,7 @@ export default function GlobalError({
               fontWeight: 600,
               letterSpacing: "0.12em",
               textTransform: "uppercase",
-              color: "#b34d34"
+              color: "#B85A18"
             }}
           >
             — CRITICAL ERROR

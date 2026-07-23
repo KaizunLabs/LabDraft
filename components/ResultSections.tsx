@@ -1,22 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { PracticalResult } from "@/lib/ai-types";
+import type { PracticalResult, PracticalSection } from "@/lib/ai-types";
+import GeneratedFigures, { type FigureItem } from "@/components/GeneratedFigures";
 import ScreenshotSlot from "@/components/ScreenshotSlot";
 import type { ScreenshotAsset } from "@/lib/screenshots";
-import { screenshotSlotKey } from "@/lib/screenshots";
+import { figureSlotKey, screenshotSlotKey } from "@/lib/screenshots";
 import { resolveStepScreenshotSpec } from "@/lib/screenshots/spec";
 import { renderSpecToPng } from "@/lib/screenshots/render";
-import { stepPromptLines } from "@/lib/terminalPrompt";
+import { runCommandForPractical, stepPromptLines, windowsPrompt } from "@/lib/terminalPrompt";
 
 type Props = {
   result: PracticalResult;
-  /** Optional cosmetic execution path, shown immediately above Expected
-   *  Output. Undefined (the toggle-off state) renders nothing here. */
+  /** Optional custom execution path. Rendered as the working directory
+   *  inside each terminal prompt (never as a separate block), so the preview
+   *  matches the PDF/DOCX exports exactly. */
   executionPath?: string;
   /** Needed to key screenshot attachments (lib/screenshots.ts's
    *  screenshotSlotKey) — only meaningful when `result.steps` is present. */
   practicalNumber?: number;
+  /** Used only to label the run command in the IDE-output preview, so it
+   *  matches what the PDF/DOCX exports show. */
+  language?: string;
   environment?: "linux" | "kali";
   screenshots?: Record<string, ScreenshotAsset>;
   onAttachScreenshot?: (slotKey: string, asset: ScreenshotAsset) => void;
@@ -29,6 +34,10 @@ type Props = {
   /** Stores an auto-rendered capture without overriding a user upload. */
   onAutoFillScreenshot?: (slotKey: string, asset: ScreenshotAsset) => void;
 };
+
+/** A FigureItem plus the section it is anchored to — the on-screen renderer
+ *  needs the anchor to place it, while GeneratedFigures does not. */
+type AnchoredFigure = FigureItem & { section: PracticalSection };
 
 function Section({
   title,
@@ -54,6 +63,7 @@ export default function ResultSections({
   result,
   executionPath,
   practicalNumber = 1,
+  language = "Python",
   environment = "linux",
   screenshots,
   onAttachScreenshot,
@@ -70,7 +80,8 @@ export default function ResultSections({
   screenshotsRef.current = screenshots;
 
   const steps = result.steps;
-  const hasScreenshotSlots = Boolean(steps?.some((s) => s.screenshotHint));
+  const hasScreenshotSlots =
+    Boolean(steps?.some((s) => s.screenshotHint)) || (result.figures?.length ?? 0) > 0;
 
   // Option D auto-generation: for each step with a screenshotHint that isn't
   // already filled (by a user upload or a prior render), render its tool-skin
@@ -100,6 +111,33 @@ export default function ResultSections({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [steps, autoScreenshots, environment, practicalNumber, onAutoFillScreenshot]);
 
+  // Section-anchored figures (available in every environment, unlike step
+  // screenshots). Indexed by the figure's position in result.figures so the
+  // slot key stays stable regardless of which section it lands under.
+  const figureItems: AnchoredFigure[] = (result.figures ?? []).map((figure, i) => ({
+    slotKey: figureSlotKey(practicalNumber, i),
+    caption: figure.caption,
+    spec: figure.spec,
+    section: figure.section
+  }));
+
+  function figuresFor(section: PracticalSection): FigureItem[] {
+    return figureItems.filter((f) => f.section === section);
+  }
+
+  function renderFigures(section: PracticalSection) {
+    return (
+      <GeneratedFigures
+        items={figuresFor(section)}
+        screenshots={screenshots}
+        autoScreenshots={autoScreenshots}
+        onAttach={onAttachScreenshot}
+        onRemove={onRemoveScreenshot}
+        onAutoFill={onAutoFillScreenshot}
+      />
+    );
+  }
+
   async function copyCode() {
     if (!result.code) return;
     try {
@@ -111,8 +149,22 @@ export default function ResultSections({
     }
   }
 
+  const showStandaloneToggle =
+    !steps?.length && figureItems.length > 0 && Boolean(onToggleAutoScreenshots);
+
   return (
     <div className="grid gap-4">
+      {showStandaloneToggle ? (
+        <label className="flex cursor-pointer items-center justify-end gap-2 text-xs text-ld-text2">
+          <input
+            type="checkbox"
+            checked={autoScreenshots}
+            onChange={(e) => onToggleAutoScreenshots?.(e.target.checked)}
+            className="h-3.5 w-3.5 accent-[rgb(var(--ld-accent))]"
+          />
+          Auto-generate figures
+        </label>
+      ) : null}
       {result.aim ? (
         <Section title="Aim">
           <p className="whitespace-pre-wrap break-words">{result.aim}</p>
@@ -122,6 +174,7 @@ export default function ResultSections({
       {result.theory ? (
         <Section title="Theory">
           <p className="whitespace-pre-wrap break-words">{result.theory}</p>
+          {renderFigures("theory")}
         </Section>
       ) : null}
 
@@ -130,6 +183,7 @@ export default function ResultSections({
           <div className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ld-text2">
             {result.algorithm}
           </div>
+          {renderFigures("algorithm")}
         </Section>
       ) : null}
 
@@ -151,6 +205,7 @@ export default function ResultSections({
               <SyntaxishCode code={result.code} />
             </code>
           </pre>
+          {renderFigures("code")}
         </Section>
       ) : null}
 
@@ -171,15 +226,10 @@ export default function ResultSections({
             ) : undefined
           }
         >
-          {executionPath ? (
-            <p className="mb-2 whitespace-pre-wrap break-words rounded-lg border border-ld-border bg-ld-elevated px-3 py-2 font-mono text-[12px] text-ld-text2">
-              {executionPath}
-            </p>
-          ) : null}
           <div className="space-y-3">
             {result.steps.map((step, i) => {
               const slotKey = screenshotSlotKey(practicalNumber, i);
-              const promptLines = stepPromptLines(step.command, environment);
+              const promptLines = stepPromptLines(step.command, environment, false, executionPath);
               return (
                 <div key={i}>
                   <pre className="code-block-dark overflow-x-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed">
@@ -206,23 +256,26 @@ export default function ResultSections({
               );
             })}
           </div>
+          {renderFigures("output")}
         </Section>
       ) : result.expectedOutput ? (
         <Section title="Expected Output">
-          {executionPath ? (
-            <p className="mb-2 whitespace-pre-wrap break-words rounded-lg border border-ld-border bg-ld-elevated px-3 py-2 font-mono text-[12px] text-ld-text2">
-              {executionPath}
-            </p>
-          ) : null}
-          <p className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ld-text2">
-            {result.expectedOutput}
-          </p>
+          <pre className="code-block-dark overflow-x-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed">
+            <code>
+              <span className="block text-white">{windowsPrompt(executionPath)} {runCommandForPractical(practicalNumber, language)}</span>
+              <span className="block whitespace-pre-wrap break-words text-[#3ddc60]">
+                {result.expectedOutput}
+              </span>
+            </code>
+          </pre>
+          {renderFigures("output")}
         </Section>
       ) : null}
 
       {result.conclusion ? (
         <Section title="Conclusion">
           <p className="whitespace-pre-wrap break-words">{result.conclusion}</p>
+          {renderFigures("conclusion")}
         </Section>
       ) : null}
     </div>

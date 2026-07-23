@@ -1,9 +1,14 @@
 import jsPDF from "jspdf";
-import type { PracticalResult, TerminalStep } from "@/lib/ai-types";
+import type { PracticalFigure, PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { Branding } from "@/lib/branding";
 import type { ScreenshotAsset } from "@/lib/screenshots";
-import { isPromptLine, stepPromptLines } from "@/lib/terminalPrompt";
+import {
+  isPromptLine,
+  runCommandForPractical,
+  stepPromptLines,
+  windowsPrompt
+} from "@/lib/terminalPrompt";
 
 /** Resolved rendering environment — "auto" is always resolved away by the
  *  caller (see lib/ai-types.ts's resolveEffectiveEnvironment) before it
@@ -109,33 +114,22 @@ function appendNumberedAlgorithmLines(raw: string): string[] {
   return lines.map((l, i) => `${i + 1}. ${l}`);
 }
 
-function runCommandForPractical(n: number, language: string): string {
-  const base = `practical${n}`;
-  switch (language) {
-    case "Python":
-      return `python ${base}.py`;
-    case "C":
-      return `gcc ${base}.c -o ${base}.exe; .\\${base}.exe`;
-    case "C++":
-      return `g++ ${base}.cpp -o ${base}.exe; .\\${base}.exe`;
-    case "Java":
-      return `javac ${base}.java; java ${base}`;
-    case "HTML/CSS":
-      return `start ${base}.html`;
-    case "SQL":
-      return `sqlite3 lab.db < ${base}.sql`;
-    default:
-      return `python ${base}.py`;
-  }
-}
-
-function buildTerminalSession(practicalNumber: number, language: string, output: string): string {
+function buildTerminalSession(
+  practicalNumber: number,
+  language: string,
+  output: string,
+  cwd?: string
+): string {
   const cmd = runCommandForPractical(practicalNumber, language);
-  const ps = "PS C:\\Users\\Student\\Desktop";
+  // The user's custom execution path becomes the prompt's working directory
+  // (windowsPrompt falls back to the default desktop path when unset), so the
+  // session reads `PS C:\Projects\Python> python practical1.py` — one coherent
+  // line, instead of a path chip contradicting a hardcoded prompt below it.
+  const ps = windowsPrompt(cwd);
   const body = output.trim() || "(no console output)";
   // "_" as the idle cursor: "█" is outside WinAnsi and prints as garbage in
   // jsPDF's built-in Courier.
-  return `${ps}> ${cmd}\n${body}\n${ps}> _`;
+  return `${ps} ${cmd}\n${body}\n${ps} _`;
 }
 
 /** Exported for direct unit testing of the pagination decision logic below —
@@ -409,58 +403,6 @@ export function measureTerminalBlockHeight(doc: jsPDF, session: string, maxW: nu
   return SECTION_HEADING_H + barH + padY * 2 + Math.max(lineH, lines.length * lineH);
 }
 
-const EXEC_PATH_FONT_SIZE = 9;
-const EXEC_PATH_LINE_H = 12;
-const EXEC_PATH_PAD_X = 10;
-const EXEC_PATH_PAD_Y = 7;
-/** Space reserved after the chip, before the terminal block that follows it. */
-const EXEC_PATH_GAP_AFTER = 8;
-
-/** Pure measurement mirror of drawExecutionPathLine's box height (+ its
- *  trailing gap), so the whole Output section — heading, execution-path
- *  chip, and terminal block together — can be kept-together as one unit. */
-export function measureExecutionPathHeight(doc: jsPDF, path: string, maxW: number): number {
-  doc.setFont(FONT_MONO, "normal");
-  doc.setFontSize(EXEC_PATH_FONT_SIZE);
-  const lines = doc.splitTextToSize(path, maxW - EXEC_PATH_PAD_X * 2) as string[];
-  return EXEC_PATH_PAD_Y * 2 + Math.max(1, lines.length) * EXEC_PATH_LINE_H + EXEC_PATH_GAP_AFTER;
-}
-
-/**
- * "Show Execution Path" — a small light chip (same visual language as the
- * Code block: light grey fill, thin border, rounded corners) in monospace,
- * drawn immediately above the terminal Output block. Purely a display
- * element: it never reads or modifies `result.code`, and is only drawn when
- * the caller supplies a non-empty path.
- */
-function drawExecutionPathLine(ctx: LayoutCtx, path: string, y: number): number {
-  const doc = ctx.doc;
-  const maxW = ctx.box.innerWidth - EXEC_PATH_PAD_X * 2;
-  doc.setFont(FONT_MONO, "normal");
-  doc.setFontSize(EXEC_PATH_FONT_SIZE);
-  const lines = doc.splitTextToSize(path, maxW) as string[];
-  const boxH = EXEC_PATH_PAD_Y * 2 + Math.max(1, lines.length) * EXEC_PATH_LINE_H;
-
-  // Same light-chip palette as drawCodeBlock, so it reads as part of the same
-  // established visual language rather than a new, unrelated style.
-  doc.setFillColor(248, 249, 250);
-  doc.setDrawColor(218, 220, 224);
-  doc.setLineWidth(0.5);
-  doc.roundedRect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, 4, 4, "FD");
-
-  // Muted grey rather than body black or terminal green/white — reads as
-  // metadata/context, distinct from both prose and real program output.
-  doc.setTextColor(90, 98, 105);
-  doc.setFont(FONT_MONO, "normal");
-  doc.setFontSize(EXEC_PATH_FONT_SIZE);
-  let ty = y + EXEC_PATH_PAD_Y + EXEC_PATH_FONT_SIZE * 0.72;
-  for (const ln of lines) {
-    doc.text(ln, ctx.box.innerLeft + EXEC_PATH_PAD_X, ty);
-    ty += EXEC_PATH_LINE_H;
-  }
-  return y + boxH + EXEC_PATH_GAP_AFTER;
-}
-
 function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
   const padX = 10;
   const padY = 10;
@@ -541,7 +483,11 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
  *  can't render the real Kali prompt's box-drawing/CJK glyphs (they'd
  *  silently corrupt the rest of that line), so this always requests the
  *  ASCII-safe prompt variant; DOCX and the on-screen preview use the real one. */
-function buildStepSessionText(step: TerminalStep, environment: "linux" | "kali"): string {
+function buildStepSessionText(
+  step: TerminalStep,
+  environment: "linux" | "kali",
+  cwd?: string
+): string {
   return [...stepPromptLines(step.command, environment, true), step.observation].join("\n");
 }
 
@@ -638,23 +584,45 @@ function drawStepsBlock(
 
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
-    const sessionText = buildStepSessionText(step, environment);
+    // The path is the prompt's working directory now, so every step's prompt
+    // already carries it — no separate chip to draw or measure per step.
+    const sessionText = buildStepSessionText(step, environment, execPath);
     const asset = screenshots?.[`${practicalNumber}:${i}`];
 
     const stepHeight =
-      (execPath ? measureExecutionPathHeight(ctx.doc, execPath, ctx.box.innerWidth) : 0) +
       measureTerminalBlockHeight(ctx.doc, sessionText, ctx.box.innerWidth) +
       (step.screenshotHint ? measureScreenshotSlotHeight(asset, ctx.box.innerWidth) : 0);
     y = ensureSectionFits(ctx, y, stepHeight);
 
-    if (execPath) {
-      y = drawExecutionPathLine(ctx, execPath, y);
-    }
     y = drawTerminalBlock(ctx, sessionText, y);
     if (step.screenshotHint) {
       y = drawScreenshotSlot(ctx, step.screenshotHint, asset, y);
     }
   }
+  return y;
+}
+
+/**
+ * Draws the section-anchored figures for one section (see PracticalFigure).
+ * Reuses drawScreenshotSlot verbatim, so a figure and a step screenshot are
+ * laid out, captioned, paginated and placeholder-ed identically — a figure is
+ * just a screenshot with a different anchor.
+ */
+function drawFiguresForSection(
+  ctx: LayoutCtx,
+  figures: PracticalFigure[] | undefined,
+  section: PracticalSection,
+  practicalNumber: number,
+  screenshots: ScreenshotMap | undefined,
+  y: number
+): number {
+  if (!figures?.length) return y;
+  figures.forEach((figure, index) => {
+    if (figure.section !== section) return;
+    const asset = screenshots?.[`${practicalNumber}:f${index}`];
+    y = ensureSectionFits(ctx, y, measureScreenshotSlotHeight(asset, ctx.box.innerWidth));
+    y = drawScreenshotSlot(ctx, figure.caption, asset, y);
+  });
   return y;
 }
 
@@ -690,11 +658,13 @@ function drawPracticalBody(
     y = drawWrappedSerif(ctx, aimText, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     y += 10;
   }
+  y = drawFiguresForSection(ctx, result.figures, "aim", practicalNumber, screenshots, y);
 
   if (result.theory?.trim()) {
     y = drawSectionLabel(ctx, "Theory", y);
     y = drawWrappedSerif(ctx, result.theory.trim(), ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     y += 10;
+    y = drawFiguresForSection(ctx, result.figures, "theory", practicalNumber, screenshots, y);
   }
 
   if (result.algorithm?.trim()) {
@@ -708,12 +678,14 @@ function drawPracticalBody(
       y = drawWrappedSerif(ctx, line, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     }
     y += 8;
+    y = drawFiguresForSection(ctx, result.figures, "algorithm", practicalNumber, screenshots, y);
   }
 
   if (result.code?.trim()) {
     y = ensureSectionFits(ctx, y, measureCodeBlockHeight(ctx.doc, result.code, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, "Code", y);
     y = drawCodeBlock(ctx, result.code, y);
+    y = drawFiguresForSection(ctx, result.figures, "code", practicalNumber, screenshots, y);
   }
 
   if (result.steps && result.steps.length > 0) {
@@ -723,8 +695,11 @@ function drawPracticalBody(
     y = ensureSectionFits(
       ctx,
       y,
-      (execPath ? measureExecutionPathHeight(ctx.doc, execPath, ctx.box.innerWidth) : 0) +
-        measureTerminalBlockHeight(ctx.doc, buildStepSessionText(result.steps[0], environment === "kali" ? "kali" : "linux"), ctx.box.innerWidth)
+      measureTerminalBlockHeight(
+        ctx.doc,
+        buildStepSessionText(result.steps[0], environment === "kali" ? "kali" : "linux", execPath),
+        ctx.box.innerWidth
+      )
     );
     y = drawSectionLabel(ctx, "Output:", y);
     y = drawStepsBlock(
@@ -736,27 +711,25 @@ function drawPracticalBody(
       y,
       execPath
     );
+    y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
   } else if (result.expectedOutput?.trim()) {
-    const terminalText = buildTerminalSession(practicalNumber, language, result.expectedOutput);
-    const execPath = executionPath?.trim();
-    // The heading, the optional execution-path chip, and the terminal block
-    // are kept together as one unit — an orphaned path line with its output
-    // pushed to the next page would be exactly the awkward split this exists
-    // to prevent.
-    const sectionHeight =
-      (execPath ? measureExecutionPathHeight(ctx.doc, execPath, ctx.box.innerWidth) : 0) +
-      measureTerminalBlockHeight(ctx.doc, terminalText, ctx.box.innerWidth);
-    y = ensureSectionFits(ctx, y, sectionHeight);
+    // The custom path lands inside the PS prompt (buildTerminalSession), so
+    // the heading and the terminal block are the only things to keep together.
+    const terminalText = buildTerminalSession(
+      practicalNumber,
+      language,
+      result.expectedOutput,
+      executionPath?.trim()
+    );
+    y = ensureSectionFits(ctx, y, measureTerminalBlockHeight(ctx.doc, terminalText, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, "Output:", y);
-    if (execPath) {
-      y = drawExecutionPathLine(ctx, execPath, y);
-    }
     y = drawTerminalBlock(ctx, terminalText, y);
+    y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
   }
 
   if (result.conclusion?.trim()) {
     y = drawSectionLabel(ctx, "Conclusion", y);
-    drawWrappedSerif(
+    y = drawWrappedSerif(
       ctx,
       result.conclusion.trim(),
       ctx.box.innerLeft,
@@ -766,6 +739,7 @@ function drawPracticalBody(
       14,
       "normal"
     );
+    drawFiguresForSection(ctx, result.figures, "conclusion", practicalNumber, screenshots, y);
   }
 }
 
@@ -1210,7 +1184,8 @@ function drawGeneralPracticalBody(
   practicalNumber: number,
   title: string,
   result: GeneralPracticalResult,
-  subject?: string
+  subject?: string,
+  screenshots?: ScreenshotMap
 ): void {
   let y = ctx.box.innerTop + 8;
 
@@ -1228,16 +1203,23 @@ function drawGeneralPracticalBody(
   y = drawWrappedSerif(ctx, heading, ctx.box.innerLeft, y, ctx.box.innerWidth, 13, 15, "bold");
   y += 10;
 
-  for (const section of result.sections) {
+  result.sections.forEach((section, index) => {
     const text = section.content.trim();
-    if (!text) continue;
+    if (!text) return;
     // Same keep-together rule as the programming sections: break early when
     // the whole section fits on a fresh page, never strand a lone heading.
     y = ensureSectionFits(ctx, y, measureSerifSectionHeight(ctx.doc, text, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, section.title, y);
     y = drawWrappedSerif(ctx, text, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     y += 10;
-  }
+    // A general practical's figure travels with its section, so the slot key
+    // is the section index (see GeneralPracticalSection.figure).
+    if (section.figure) {
+      const asset = screenshots?.[`${practicalNumber}:f${index}`];
+      y = ensureSectionFits(ctx, y, measureScreenshotSlotHeight(asset, ctx.box.innerWidth));
+      y = drawScreenshotSlot(ctx, section.figure.caption, asset, y);
+    }
+  });
 }
 
 export function buildGeneralPracticalPdf(
@@ -1245,7 +1227,8 @@ export function buildGeneralPracticalPdf(
   practicalNumber: number,
   title: string,
   result: GeneralPracticalResult,
-  branding?: Branding
+  branding?: Branding,
+  screenshots?: ScreenshotMap
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1268,7 +1251,7 @@ export function buildGeneralPracticalPdf(
 
   const ctx = startPage(doc, pageW, pageH);
   const bodyStartPage = doc.getNumberOfPages();
-  drawGeneralPracticalBody(ctx, practicalNumber, title, result, subject);
+  drawGeneralPracticalBody(ctx, practicalNumber, title, result, subject, screenshots);
 
   if (indexPage !== null) {
     doc.setPage(indexPage);
@@ -1359,7 +1342,8 @@ export function buildCombinedGeneralManualPdf(
   subject: string,
   categoryLabel: string,
   items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[],
-  branding?: Branding
+  branding?: Branding,
+  screenshots?: ScreenshotMap
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1389,7 +1373,7 @@ export function buildCombinedGeneralManualPdf(
     doc.addPage();
     const startPage_ = doc.getNumberOfPages();
     const ctx = startPage(doc, pageW, pageH);
-    drawGeneralPracticalBody(ctx, item.practicalNumber, item.title, item.result, subject);
+    drawGeneralPracticalBody(ctx, item.practicalNumber, item.title, item.result, subject, screenshots);
     tocEntries.push({
       practicalNumber: item.practicalNumber,
       aim: item.title,

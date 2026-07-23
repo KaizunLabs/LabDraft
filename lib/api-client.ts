@@ -109,3 +109,54 @@ export function friendlyFetchErrorMessage(err: unknown, fallback: string): strin
   }
   return err instanceof Error ? err.message : fallback;
 }
+
+/** Same fixed backoff schedule the bulk generation hooks already use for a
+ *  429 mid-run (10s, then 20s) — reused here so a single-practical
+ *  generation gets the identical retry behavior instead of failing outright
+ *  on a transient rate limit the way it did before. */
+const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(t);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true }
+    );
+  });
+}
+
+/**
+ * Wraps a single POST call with the app's standard 429 retry policy: on a
+ * rate-limit response, wait out `RATE_LIMIT_BACKOFFS_MS` and try again (same
+ * schedule bulk generation already relies on), up to that many extra
+ * attempts, before giving up and returning the 429 response as-is for the
+ * caller's normal error handling.
+ *
+ * `signal` should be an abortable one (e.g. from AbortController) so a
+ * component unmounting or a user cancelling mid-backoff doesn't leave an
+ * orphaned timer waiting to fire a request nobody wants anymore.
+ */
+export async function postWithRateLimitRetry(
+  url: string,
+  body: unknown,
+  signal: AbortSignal
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal
+    });
+    if (res.status === 429 && attempt < RATE_LIMIT_BACKOFFS_MS.length) {
+      await sleep(RATE_LIMIT_BACKOFFS_MS[attempt], signal);
+      continue;
+    }
+    return res;
+  }
+}

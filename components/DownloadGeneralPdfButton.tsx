@@ -3,6 +3,7 @@
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
+import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -12,6 +13,8 @@ type SingleProps = {
   /** The practical/experiment title — used for the heading and index entry. */
   title: string;
   result: GeneralPracticalResult;
+  /** Generated/attached figures for this practical, keyed by figureSlotKey. */
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -20,6 +23,7 @@ type CombinedProps = {
   subject: string;
   categoryLabel: string;
   items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
+  screenshots?: ScreenshotMap;
   className?: string;
 };
 
@@ -51,7 +55,7 @@ export default function DownloadGeneralPdfButton(props: Props) {
       await yieldToEventLoop();
       if (props.variant === "combined") {
         const { buildCombinedGeneralManualPdf } = await import("@/lib/labManualPdf");
-        const doc = buildCombinedGeneralManualPdf(props.subject, props.categoryLabel, props.items, branding);
+        const doc = buildCombinedGeneralManualPdf(props.subject, props.categoryLabel, props.items, branding, props.screenshots);
         doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.pdf`);
       } else {
         const { buildGeneralPracticalPdf } = await import("@/lib/labManualPdf");
@@ -60,7 +64,8 @@ export default function DownloadGeneralPdfButton(props: Props) {
           props.practicalNumber,
           props.title,
           props.result,
-          branding
+          branding,
+          props.screenshots
         );
         doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.pdf`);
       }

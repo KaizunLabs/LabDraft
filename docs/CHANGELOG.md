@@ -1,0 +1,110 @@
+# LabDraft — Changelog
+
+Reconstructed from git history on 2026-07-22. Versions below are retrospective
+groupings; the project has shipped continuously from `main`.
+
+## v1.0 — 2026-07-06
+
+- Initial LabDraft release: AI practical generation + PDF export
+
+## v1.1 — 2026-07-14
+
+- Security & robustness hardening pass
+- Added syllabus file upload, DOCX export, code execution, bulk generation resilience
+- UI/UX redesign: engineering-paper design system and theme
+- Added section-selection checkboxes with a dynamic prompt schema
+- Added Branding panel with per-page logo on PDF + DOCX exports
+- Added roll no. / enrolment no. in the footer of every page
+- Renamed the "SET: 0N" banner to "Practical - N"
+- Restored cross-platform custom cursor; animated hero logo with ambient glow
+- Removed all blue — coral accent + graphite secondary
+- Fixed background texture past the fold; enlarged branding logo in exports
+- Rebranded footer and pointed Connect links at the real inbox
+- Published labdraft.in everywhere; dropped the retired labdraft.app domain
+- Fixed immutable cache headers breaking HMR in dev
+
+## v1.2 — 2026-07-15 → 2026-07-16
+
+- Added middleware and Vercel Analytics
+- Added certificate + index front matter and an institution field
+- Stage 1 housekeeping: icons, input caps, byte-accurate body limit, dependency bumps
+- Stage 2 security hardening: distributed rate limits, zip-bomb caps, ReDoS fix,
+  spend guard, CSP
+- Stage 3: migrated AI transport (later returned to Groq — see Notes)
+- Stage 4: PDF double borders + 5-column Index redesign
+- Fixed PDF upload API mismatch and download-button race/loading-state bugs
+- Improved error messages, PDF formatting, and hero logo
+
+## v1.3 — 2026-07-17 → 2026-07-18
+
+- Improved Code Studio and general UI
+- Premium theme transition: circular reveal from the toggle
+- General Practical Lab — baseline
+- UI/UX polish pass: fluid motion, three-product homepage, deep-linked labs
+
+## v1.4 — 2026-07-22
+
+- Environment-aware terminal output (Linux/Kali step transcripts)
+- General Lab bulk mode
+- Fixed multi-aim parsing
+- Gated deep-links to the Single/Multiple step
+- WebKit theme-toggle fallback; teal General Lab theme
+- Auto-generated tool-skin screenshots (client-side canvas skins for terminal, nmap,
+  jadx, wireshark, metasploit, burp) + Sunset accent theme
+
+## Current (Unreleased)
+
+- Added `docs/` — FEATURES, CHANGELOG, BUGS, KNOWN_ISSUES, ROADMAP, ARCHITECTURE
+- Restyled the General Practical Lab accent from candy rose to sunset plum,
+  completing the amber → coral → plum section progression
+- Figure generation now works in every environment, not just Kali/Linux: the AI decides
+  whether a figure helps and which section it belongs under
+- Added four figure kinds — VS Code editor window, program-output console, ruled
+  observation table, and labelled SVG diagram
+- General Practical Lab sections can now carry generated tables and diagrams
+- Model-authored SVG is sanitized (scripts, event handlers and external refs stripped)
+  before it is ever mounted
+- Replaced every `mailto:` link with a Gmail web-compose link opening in a new tab, so
+  contact/feedback works on machines with no desktop mail client
+- Centralized all contact URLs in `lib/contact.ts`
+- Redesigned the General Practical workflow with its own blueprint/lab identity
+  (burnt-orange accent, drafting-sheet cards, flask badge, measuring focus animation,
+  science line-art decoration) — scoped so the Programming Lab is untouched
+- Custom execution path is now embedded inside every terminal prompt
+  (`PS C:\Projects\Python> python practical1.py`) instead of printed as a separate
+  block above the output; removed the old execution-path chip
+- Added an "Include Code & Output Screenshots" toggle beside the download buttons
+  (default ON); off removes figures and placeholders from PDF/DOCX and the preview
+- Figure selection is now program-type aware: one figure matched to the program
+  (console / GUI / plot) instead of stacked screenshots on simple practicals
+- Added a `gui` figure kind with real Tkinter / PyGame / matplotlib window chrome
+- Raised the SVG quality floor: conventional circuit, flowchart, apparatus and plot
+  symbols with mandatory labels, replacing generic placeholder shapes
+- DOCX exports now honour the custom execution path
+- Phase 0.1 AI Gateway: extracted the inline Groq SDK call into a `GroqProvider` behind a
+  new `AiProvider` contract, added an AI Gateway for provider routing and structured
+  per-call logging (provider, model, latency, token usage, success/failure), and reduced
+  `lib/ai/client.ts` to a facade owning retry policy and deadline budgeting. Provider
+  errors are now normalized (timeout / rate_limit / permanent / transient) so retry logic
+  is provider-agnostic. `groq-sdk` is imported in exactly one file. No behaviour, prompt,
+  API-route, response-format or environment-variable changes; all existing tests pass
+  unmodified.
+- Phase 1 backend stability: fixed a Code Studio re-entrancy gap (fast double-click/tap
+  could fire two Groq requests for one click), gave `generateCompletion` real
+  exponential/Retry-After-aware backoff for 429s and fail-fast handling for
+  non-retryable 4xx, and added the same 429 retry bulk generation already had to the
+  single-practical and single-general-practical flows
+- Phase 2 design system unification: swapped accents so Programming Lab (and the
+  site-wide default) is now Orange/Copper and General Practical is terracotta rust —
+  the two identities are unchanged in *kind*, just which workflow owns which hue.
+  Code Studio's accent became a cool cyan/blue ("Modern IDE" identity), replacing
+  amber. Renamed the underlying `data-accent` values (`amber`→`cyan`, `rose`→`rust`)
+  for clarity. Gave shared surfaces (cards/panels/modals) a touch more resting
+  elevation, and added a subtle top hairline + accent glow behind the homepage's
+  final CTA. No layout, generation logic, or prompt changes.
+
+## Notes
+
+- The Stage 3 commit migrated AI transport to NVIDIA/DeepSeek, but the current
+  implementation (`lib/ai/client.ts`) uses Groq with `llama-3.3-70b-versatile`.
+  The migration was evidently reverted in a later commit. **Needs Verification.**
