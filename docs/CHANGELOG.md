@@ -103,6 +103,14 @@ groupings; the project has shipped continuously from `main`.
   elevation, and added a subtle top hairline + accent glow behind the homepage's
   final CTA. No layout, generation logic, or prompt changes.
 
+- Production AI Gateway: integrated Gemini, OpenRouter and NVIDIA alongside Groq behind
+  one provider contract, with automatic failover (Groq → Gemini → OpenRouter → NVIDIA),
+  per-provider health cooldowns with automatic recovery, startup environment validation
+  that warns instead of throwing, a single `lib/ai/config.ts` controlling priority /
+  models / retries / timeouts / task routing, and structured per-attempt logging that
+  never records prompts and redacts anything key-shaped. No new dependencies, no route,
+  UI, prompt or response-schema changes.
+
 ## Notes
 
 - The Stage 3 commit migrated AI transport to NVIDIA/DeepSeek, but the current

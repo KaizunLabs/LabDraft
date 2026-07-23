@@ -112,7 +112,11 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     displayName: "NVIDIA NIM",
     priority: 4,
     apiKeyEnvVar: "NVIDIA_API_KEY",
-    model: () => process.env.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct",
+    // llama-3.1-70b rather than 3.3: the 3.3 endpoint is listed by /v1/models
+    // but hangs indefinitely on this account tier (verified — plain curl gets
+    // no response in 60s, while 3.1-70b answers in <1s). Same 70B class, so
+    // the fallback keeps comparable output quality.
+    model: () => process.env.NVIDIA_MODEL || "meta/llama-3.1-70b-instruct",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     maxTokens: 32768,
     supportsJSON: true,

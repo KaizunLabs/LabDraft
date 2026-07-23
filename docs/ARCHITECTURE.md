@@ -6,7 +6,8 @@ Last Updated: 2026-07-22
 
 - **Framework:** Next.js 14 (App Router), React 18, TypeScript 5
 - **Styling:** Tailwind CSS 3 + `app/globals.css` design tokens (engineering-paper design system, light/dark themes)
-- **AI provider:** Groq SDK (`llama-3.3-70b-versatile` by default, `AI_MODEL` overridable)
+- **AI providers:** Groq (default) -> Gemini -> OpenRouter -> NVIDIA, behind an AI Gateway
+  with automatic failover, health cooldowns and structured logging (`lib/ai/`)
 - **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio image capture)
 - **File parsing:** `pdf-parse`, `mammoth` (DOCX), `adm-zip`, `exceljs`
 - **Code execution:** Piston sandbox (optional, via `PISTON_URL`)
@@ -25,7 +26,9 @@ app/            App Router pages + API routes
   layout.tsx manifest.ts robots.ts sitemap.ts error.tsx not-found.tsx
 components/     ~50 client components (forms, steppers, exports, chrome, theming)
 hooks/          Form + generation state machines, screenshot map, stage progress
-lib/            Domain logic: AI client, prompts, validation, security, exports, screenshots
+lib/            Domain logic: prompts, validation, security, exports, screenshots
+lib/ai/         AI Gateway: config, registry, health, gateway, client
+lib/ai/providers/  One adapter per provider (groq, gemini, openrouter, nvidia)
 lib/screenshots/skins/   Canvas renderers for terminal/nmap/jadx/wireshark/burp
 tests/          Vitest unit tests
 public/         Logos, favicons, PWA icons
@@ -59,21 +62,36 @@ middleware.ts   Dev-only cache invalidation
    then delegates each individual model call to the **AI Gateway**:
 
    ```
-   route.ts
-     -> lib/ai/client.ts      retry policy + deadline budgeting (provider-agnostic)
-          -> lib/ai/gateway.ts     provider routing + structured logging
-               -> lib/ai/types.ts      the AiProvider contract
-                    -> lib/ai/providers/groq.ts   the only registered provider
-                         -> groq-sdk
+   route.ts                  never touches a provider
+     -> lib/ai/client.ts     retry policy + deadline budgeting   (HOW MANY TIMES)
+          -> lib/ai/gateway.ts    routing, failover, health, logging (WHICH PROVIDER)
+               -> lib/ai/registry.ts     provider lookup + per-task chains
+                    -> lib/ai/registry-store.ts   leaf store (breaks the import cycle)
+                    -> lib/ai/providers/*.ts      one adapter each
+                         groq.ts        (groq-sdk)
+                         gemini.ts      (REST :generateContent)
+                         openrouter.ts                           nvidia.ts      /  shared openai-compatible.ts transport
    ```
 
-   Providers perform exactly one call and never retry internally; they translate their
-   SDK's failures into a normalized `ProviderFailure` (`timeout` | `rate_limit` |
-   `permanent` | `transient`), which is what the retry loop branches on. `groq-sdk` is
-   imported in exactly one file. One retry on parse failure or transient error, hard 55s
-   call ceiling inside the route's `maxDuration = 60`.
-   The gateway emits one structured line per call:
-   `[LabDraft AI] provider=... model=... latency=...ms attempt=N status=ok|error ...`
+   Failover order: **Groq -> Gemini -> OpenRouter -> NVIDIA**, configured in
+   `lib/ai/config.ts` (the single source of truth for priority, models, retry limits,
+   timeouts, health thresholds and task routing — nothing else hardcodes these).
+
+   Providers perform exactly one call, never retry internally, and normalize their
+   transport's errors into `ProviderFailure`:
+   `timeout | rate_limit | auth | unavailable | transient | permanent`.
+   Only `permanent` (400/422 — a malformed request) blocks failover, since every
+   provider would reject it identically. An unconfigured provider (no API key) is
+   invisible to routing entirely.
+
+   Health tracking (`lib/ai/health.ts`) parks a failing provider in a cooldown so the
+   chain stops paying its cost; recovery is automatic once the cooldown elapses.
+
+   The gateway emits one structured line per provider attempt — prompts are never
+   logged, and anything key-shaped in an upstream error is redacted:
+   `[LabDraft AI] req=... task=... provider=... model=... latency=...ms attempt=N
+    fallback=N est_tokens=N status=ok|error ...`
+
 5. Response is JSON-extracted, per-field validated, code normalized (`lib/codeFormat.ts`),
    screenshot specs parsed (`lib/screenshots/spec.ts`), then returned.
 6. Concurrency slot released; `lib/timing.ts` logs stage timings.
@@ -114,7 +132,7 @@ so provider details never leak to the client.
 
 ```
 User input → client validation → /api/* → security preflight → prompt build
-   → Groq → parse/validate/normalize → JSON result
+   → AI Gateway (failover chain) → parse/validate/normalize → JSON result
    → React result state → (screenshots, branding) → jsPDF / docx → download
 ```
 

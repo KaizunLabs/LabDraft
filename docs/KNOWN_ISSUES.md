@@ -24,6 +24,22 @@ Not bugs — accepted constraints of the current design. These stay listed until
   by prompt instruction only — it cannot be validated programmatically, so diagrams
   should still be checked before submission.
 
+## AI Providers
+
+- The Gemini key's free-tier quota is currently exhausted (HTTP 429
+  `RESOURCE_EXHAUSTED` on `gemini-2.0-flash` and `-flash-lite`; `gemini-2.5-flash`
+  and `gemini-flash-latest` return 403 for this project). The integration itself is
+  correct — the gateway classifies the 429 and fails over — but Gemini will not serve
+  traffic until the quota resets or billing is enabled.
+- NVIDIA's `meta/llama-3.3-70b-instruct` is listed by `/v1/models` but hangs
+  indefinitely on this account tier (verified: no response in 60s via plain curl).
+  Config pins `meta/llama-3.1-70b-instruct` instead, which answers in under a second
+  once warm. First call after idle can still take ~20s (cold start).
+- Provider health state is in-memory and therefore per-serverless-instance, like the
+  rate-limit fallback. A cold instance re-learns health on its first request.
+- Failover consumes the route's 60s budget: if an early provider burns most of it,
+  later providers are skipped rather than started and lost to the deadline.
+
 ## Execution
 
 - Real code execution is off by default. The public emkc.org Piston API is whitelist-only

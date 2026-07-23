@@ -225,24 +225,33 @@ Last Updated: 2026-07-23
 
 ---
 
-## AI Gateway (Multi-Provider Architecture)
+## AI Gateway (Multi-Provider, Production)
 
-Every model call in the app flows through a single gateway that owns provider routing
-and structured logging. Providers implement one contract (`AiProvider`) and normalize
-their SDK errors into a provider-neutral failure taxonomy, so retry policy stays
-provider-agnostic. Groq is currently the only registered provider; behaviour is
-identical to calling it directly.
+Every model call in the app flows through one gateway; no route, hook or component
+touches a provider. Four providers are integrated behind a single contract, with
+automatic failover in priority order: **Groq → Gemini → OpenRouter → NVIDIA**.
+Unconfigured providers (no API key) are disabled automatically and the app still
+boots. Health tracking parks a failing provider in a cooldown and recovers it
+automatically. Adding a provider is a config entry plus one small file.
 
-Status: ✅ Working (Groq only — additional providers are a later phase)
+Status: ✅ Working (Groq, OpenRouter, NVIDIA live-verified; Gemini integration
+verified, but its key's free-tier quota is currently exhausted — see KNOWN_ISSUES)
 
 Files involved:
-- `lib/ai/types.ts` (`AiProvider`, `ProviderFailure`, `TokenUsage`)
-- `lib/ai/gateway.ts` (registry, `route()`, `complete()`, structured logging)
-- `lib/ai/providers/groq.ts` (the only file importing `groq-sdk`)
-- `lib/ai/client.ts` (facade: retry policy + deadline budgeting; public API unchanged)
+- `lib/ai/config.ts` — single source of truth: priority, models, retries, timeouts,
+  health thresholds, task routing
+- `lib/ai/types.ts` — `AiProvider` contract + normalized `ProviderFailure` taxonomy
+- `lib/ai/registry.ts` / `registry-store.ts` — self-registration, per-task chains
+- `lib/ai/health.ts` — success/failure counters, consecutive failures, cooldowns
+- `lib/ai/gateway.ts` — routing, failover, structured logging
+- `lib/ai/env.ts`, `instrumentation.ts` — startup validation (warns, never throws)
+- `lib/ai/providers/` — `base.ts`, `openai-compatible.ts`, `groq.ts`, `gemini.ts`,
+  `openrouter.ts`, `nvidia.ts`
+- `lib/ai/client.ts` — retry policy + deadline budgeting (public API unchanged)
 
 Dependencies:
-- `GROQ_API_KEY`, optional `AI_MODEL` (no new environment variables)
+- `GROQ_API_KEY` and/or `GEMINI_API_KEY` / `OPENROUTER_API_KEY` / `NVIDIA_API_KEY`
+- No new npm dependencies — three providers use `fetch`
 
 Last Updated: 2026-07-23
 
