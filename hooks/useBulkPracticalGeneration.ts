@@ -111,6 +111,10 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
 
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
+  // Applies to every practical in this batch — same scope as
+  // subject/language (tone/detail/style only, see the API route's bounding).
+  const [additionalInstructions, setAdditionalInstructions] = useState("");
+
   // Revealed once the user has tried to submit — same reasoning as the
   // single form: not on every keystroke, only once a submit was attempted.
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -121,9 +125,10 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         language: bulkLanguage,
         customLanguage: bulkCustomLanguage,
         generationMode,
-        stack
+        stack,
+        instructions: additionalInstructions
       }),
-    [bulkSubject, bulkLanguage, bulkCustomLanguage, generationMode, stack]
+    [bulkSubject, bulkLanguage, bulkCustomLanguage, generationMode, stack, additionalInstructions]
   );
 
   // The single language string every downstream consumer (API requests,
@@ -264,7 +269,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
             language: effectiveBulkLanguage,
             sections: toRequestSections(sections),
             environment: bulkEnvironment,
-            ...(bulk ? { bulkIndex: bulk.index, bulkTotal: bulk.total } : {})
+            ...(bulk ? { bulkIndex: bulk.index, bulkTotal: bulk.total } : {}),
+            ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
           }),
           // Combined with a per-attempt timeout: aborts on either the run's
           // own cancel/discard signal or a hung response, whichever is first.
@@ -280,7 +286,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         return { practicalNumber: p.number, result: result.data };
       }
     },
-    [bulkSubject, effectiveBulkLanguage, sections, bulkEnvironment]
+    [bulkSubject, effectiveBulkLanguage, sections, bulkEnvironment, additionalInstructions]
   );
 
   const commitResults = useCallback(
@@ -421,11 +427,14 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         language: bulkLanguage,
         customLanguage: bulkCustomLanguage,
         generationMode,
-        stack
+        stack,
+        instructions: additionalInstructions
       });
       if (Object.keys(formErrors).length > 0) {
         setSubmitAttempted(true);
-        setBulkError(formErrors.subject ?? formErrors.language ?? formErrors.customLanguage ?? formErrors.stack);
+        setBulkError(
+          formErrors.subject ?? formErrors.language ?? formErrors.customLanguage ?? formErrors.stack ?? formErrors.instructions
+        );
         return;
       }
 
@@ -648,6 +657,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setBulkEnvironment("auto");
     setShowExecutionPath(false);
     setExecutionPath("");
+    setAdditionalInstructions("");
     setSubmitAttempted(false);
     setBulkRows([{ id: newId(), practicalNumber: 1, aim: "" }]);
     setPasteText("");
@@ -707,6 +717,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
     setShowExecutionPath,
     executionPath,
     setExecutionPath,
+    additionalInstructions,
+    setAdditionalInstructions,
     fieldErrors,
     submitAttempted,
     bulkRows,

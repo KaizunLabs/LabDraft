@@ -224,6 +224,12 @@ export default function BrandingModal() {
               save this for next time (storage is full). It still applies to exports in this session.
             </div>
           ) : null}
+
+          <div className="mt-8 flex justify-end">
+            <button type="button" onClick={close} className="btn-ld-ghost !px-5 !py-2.5 !text-sm">
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

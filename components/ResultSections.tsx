@@ -49,7 +49,7 @@ function Section({
   action?: ReactNode;
 }) {
   return (
-    <section className="card-ld card-ld-static hover:!translate-y-0 !p-5 shadow-[inset_3px_0_0_0_rgb(var(--ld-accent))]">
+    <section className="card-ld card-ld-static lab-result-card hover:!translate-y-0 !p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="tag-label text-ld-accent">{title}</h2>
         {action}

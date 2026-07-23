@@ -2,8 +2,11 @@
 
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
+import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
+import EngineeringDecoration from "@/components/EngineeringDecoration";
 import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
+import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
@@ -24,7 +27,10 @@ import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies
 const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
 const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
 
-const pillTab = (active: boolean) => `pill-tab${active ? " pill-tab-active" : ""}`;
+const GENERATION_MODE_OPTIONS = [
+  { value: "single", label: "Single Technology" },
+  { value: "stack", label: "Technology Stack" }
+] as const;
 
 export default function PracticalBulkForm({
   bulkMethod,
@@ -68,6 +74,8 @@ export default function PracticalBulkForm({
     setShowExecutionPath,
     executionPath,
     setExecutionPath,
+    additionalInstructions,
+    setAdditionalInstructions,
     fieldErrors,
     submitAttempted,
     bulkRows,
@@ -152,8 +160,9 @@ export default function PracticalBulkForm({
         <BrandingButton className="sm:shrink-0" />
       </div>
 
-      <section className="card-ld card-ld-static hover:!translate-y-0">
-        <div className="grid gap-4 sm:grid-cols-2">
+      <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
+        <EngineeringDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
+        <div className="relative grid gap-4 sm:grid-cols-2">
           <label className="block sm:col-span-2">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-sm font-medium text-ld-text2">Subject name</span>
@@ -177,22 +186,12 @@ export default function PracticalBulkForm({
           </label>
           <div className="block sm:col-span-2">
             <span className="tag-label mb-2 block">Generation Mode</span>
-            <div className="pill-tab-switcher">
-              <button
-                type="button"
-                onClick={() => setGenerationMode("single")}
-                className={pillTab(generationMode === "single")}
-              >
-                Single Technology
-              </button>
-              <button
-                type="button"
-                onClick={() => setGenerationMode("stack")}
-                className={pillTab(generationMode === "stack")}
-              >
-                Technology Stack
-              </button>
-            </div>
+            <FluidTabs
+              value={generationMode}
+              onChange={setGenerationMode}
+              options={GENERATION_MODE_OPTIONS}
+              ariaLabel="Generation mode"
+            />
           </div>
 
           {generationMode === "single" ? (
@@ -274,6 +273,16 @@ export default function PracticalBulkForm({
           {showExecutionPath ? (
             <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
           ) : null}
+        </div>
+
+        <div className="mt-4">
+          <AdditionalInstructionsField
+            idPrefix="bulk-instructions"
+            value={additionalInstructions}
+            onChange={setAdditionalInstructions}
+            error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+          />
+          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
         </div>
 
         {bulkMethod === "onebyone" ? (

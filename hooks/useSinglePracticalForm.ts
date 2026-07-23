@@ -39,6 +39,9 @@ export function useSinglePracticalForm() {
   // the field is non-blank — mirrors showExecutionPath's on/off contract.
   const [showProgramInputs, setShowProgramInputs] = useState(false);
   const [programInputs, setProgramInputs] = useState("");
+  // Optional free-text notes for the AI (tone/detail/style only — never sent
+  // as commands the model must obey, see wrapUserInput in the API route).
+  const [additionalInstructions, setAdditionalInstructions] = useState("");
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
   // Restore last-used section selection after mount (avoids SSR mismatch).
@@ -86,8 +89,18 @@ export function useSinglePracticalForm() {
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const fieldErrors: FieldErrors = useMemo(
-    () => validateSingleForm({ subject, aim, language, practicalNumber, customLanguage, generationMode, stack }),
-    [subject, aim, language, practicalNumber, customLanguage, generationMode, stack]
+    () =>
+      validateSingleForm({
+        subject,
+        aim,
+        language,
+        practicalNumber,
+        customLanguage,
+        generationMode,
+        stack,
+        instructions: additionalInstructions
+      }),
+    [subject, aim, language, practicalNumber, customLanguage, generationMode, stack, additionalInstructions]
   );
   const canGenerate = Object.keys(fieldErrors).length === 0;
 
@@ -148,7 +161,8 @@ export function useSinglePracticalForm() {
           language: effectiveLanguage,
           sections: toRequestSections(sections),
           environment,
-          ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {})
+          ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {}),
+          ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
         },
         controller.signal
       );
@@ -205,6 +219,8 @@ export function useSinglePracticalForm() {
     setShowProgramInputs,
     programInputs,
     setProgramInputs,
+    additionalInstructions,
+    setAdditionalInstructions,
     sections,
     setSections,
     showExecutionPath,

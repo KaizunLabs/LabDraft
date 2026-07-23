@@ -101,10 +101,18 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
     }
   }
 
+  // Applies to every practical in this batch — same scope as category/subject.
+  const [additionalInstructions, setAdditionalInstructions] = useState("");
+
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const fieldErrors: FieldErrors = useMemo(
-    () => validateBulkGeneralForm({ category: bulkCategory, subject: bulkSubject }),
-    [bulkCategory, bulkSubject]
+    () =>
+      validateBulkGeneralForm({
+        category: bulkCategory,
+        subject: bulkSubject,
+        instructions: additionalInstructions
+      }),
+    [bulkCategory, bulkSubject, additionalInstructions]
   );
 
   const [bulkRows, setBulkRows] = useState<BulkGeneralRow[]>([{ id: newId(), practicalNumber: 1, aim: "" }]);
@@ -168,7 +176,8 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
             category: bulkCategory,
             subject: bulkSubject,
             practicalNumber: p.number,
-            title: p.title.trim()
+            title: p.title.trim(),
+            ...(additionalInstructions.trim() ? { instructions: additionalInstructions.trim() } : {})
           }),
           signal: withTimeout(signal, CLIENT_FETCH_TIMEOUT_MS)
         });
@@ -182,7 +191,7 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
         return { practicalNumber: p.number, title: p.title.trim(), result: result.data };
       }
     },
-    [bulkCategory, bulkSubject]
+    [bulkCategory, bulkSubject, additionalInstructions]
   );
 
   const commitResults = useCallback(
@@ -271,10 +280,14 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
     try {
       setBulkError(null);
 
-      const formErrors = validateBulkGeneralForm({ category: bulkCategory, subject: bulkSubject });
+      const formErrors = validateBulkGeneralForm({
+        category: bulkCategory,
+        subject: bulkSubject,
+        instructions: additionalInstructions
+      });
       if (Object.keys(formErrors).length > 0) {
         setSubmitAttempted(true);
-        setBulkError(formErrors.category ?? formErrors.subject);
+        setBulkError(formErrors.category ?? formErrors.subject ?? formErrors.instructions);
         return;
       }
 
@@ -470,6 +483,7 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
     resetScreenshots();
     setBulkCategoryState(GENERAL_CATEGORIES[0].id);
     setBulkSubject(GENERAL_CATEGORIES[0].subjects[0]);
+    setAdditionalInstructions("");
     setSubmitAttempted(false);
     setBulkRows([{ id: newId(), practicalNumber: 1, aim: "" }]);
     setPasteText("");
@@ -495,6 +509,8 @@ export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" 
     setBulkCategory,
     bulkSubject,
     setBulkSubject,
+    additionalInstructions,
+    setAdditionalInstructions,
     fieldErrors,
     submitAttempted,
     bulkRows,

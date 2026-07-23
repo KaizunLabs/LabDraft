@@ -1,4 +1,10 @@
-import { normalizeSections, PRACTICAL_ENVIRONMENTS, type PracticalEnvironment, type PracticalSection } from "./ai-types";
+import {
+  MAX_INSTRUCTIONS_LENGTH,
+  normalizeSections,
+  PRACTICAL_ENVIRONMENTS,
+  type PracticalEnvironment,
+  type PracticalSection
+} from "./ai-types";
 import {
   isKnownGeneralSubject,
   getGeneralCategory,
@@ -341,6 +347,7 @@ export type GenerateInput = {
   language: string;
   sections: PracticalSection[];
   programInputs?: string;
+  additionalInstructions?: string;
   environment: PracticalEnvironment;
   /** Position within a bulk job, used only to spread work across providers.
    *  Advisory: it can never widen quotas or bypass any guard above. */
@@ -428,6 +435,17 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
     programInputs = raw.programInputs;
   }
 
+  let additionalInstructions: string | undefined;
+  if (raw.additionalInstructions !== undefined) {
+    if (
+      typeof raw.additionalInstructions !== "string" ||
+      raw.additionalInstructions.length > MAX_INSTRUCTIONS_LENGTH
+    ) {
+      return { ok: false, status: 400, error: "Invalid input provided." };
+    }
+    additionalInstructions = raw.additionalInstructions.trim() || undefined;
+  }
+
   // Optional and defaulted, not rejected when absent/invalid — every caller
   // that predates this field (and any malformed client value) just falls
   // back to "auto", which resolves to today's exact behavior.
@@ -439,7 +457,17 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
 
   return {
     ok: true,
-    data: { subject, practicalNumber, aim, language, sections, programInputs, environment, bulk }
+    data: {
+      subject,
+      practicalNumber,
+      aim,
+      language,
+      sections,
+      programInputs,
+      additionalInstructions,
+      environment,
+      bulk
+    }
   };
 }
 
@@ -500,6 +528,7 @@ export type CodeStudioInput = {
   code?: string;
   prompt?: string;
   programInputs?: string;
+  additionalInstructions?: string;
 };
 
 export function validateCodeStudioInput(body: unknown): { ok: true; data: CodeStudioInput } | SecurityDeny {
@@ -543,6 +572,17 @@ export function validateCodeStudioInput(body: unknown): { ok: true; data: CodeSt
     programInputs = raw.programInputs;
   }
 
+  let additionalInstructions: string | undefined;
+  if (raw.additionalInstructions !== undefined) {
+    if (
+      typeof raw.additionalInstructions !== "string" ||
+      raw.additionalInstructions.length > MAX_INSTRUCTIONS_LENGTH
+    ) {
+      return { ok: false, status: 400, error: "Invalid input provided." };
+    }
+    additionalInstructions = raw.additionalInstructions.trim() || undefined;
+  }
+
   if (raw.mode === "simulate" && (!code || !code.trim())) {
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
@@ -557,7 +597,8 @@ export function validateCodeStudioInput(body: unknown): { ok: true; data: CodeSt
       language: raw.language,
       code,
       prompt,
-      programInputs
+      programInputs,
+      additionalInstructions
     }
   };
 }

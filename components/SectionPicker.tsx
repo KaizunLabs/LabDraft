@@ -1,6 +1,7 @@
 "use client";
 
 import { OPTIONAL_SECTIONS, SECTION_LABELS, type PracticalSection } from "@/lib/ai-types";
+import { toggleChipClass } from "@/lib/toggleChipClass";
 
 type Props = {
   /** Currently selected optional sections (excludes the always-on "aim"). */
@@ -65,11 +66,7 @@ export default function SectionPicker({ selected, onChange, idPrefix = "section"
             <label
               key={section}
               htmlFor={id}
-              className={`inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                isOn
-                  ? "border-ld-accent bg-ld-accent/10 text-ld-text"
-                  : "border-ld-border bg-ld-surface text-ld-text2 hover:border-ld-borderFocus"
-              }`}
+              className={toggleChipClass(isOn)}
             >
               <input
                 id={id}

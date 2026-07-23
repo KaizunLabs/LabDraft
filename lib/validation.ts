@@ -1,4 +1,4 @@
-import { PRACTICAL_LANGUAGES } from "@/lib/ai-types";
+import { MAX_INSTRUCTIONS_LENGTH, PRACTICAL_LANGUAGES } from "@/lib/ai-types";
 import {
   getGeneralCategory,
   isKnownGeneralSubject,
@@ -30,6 +30,16 @@ export function validateAim(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "Aim is required.";
   if (trimmed.length > 500) return "Aim is too long (max 500 characters).";
+  return null;
+}
+
+/** Shared bound for the optional "additional instructions for the AI" field,
+ *  offered on every generation form (Programming Lab, Code Studio — General
+ *  Practical validates its own copy against MAX_GENERAL_INSTRUCTIONS_LENGTH). */
+export function validateInstructions(value: string): string | null {
+  if (value.trim().length > MAX_INSTRUCTIONS_LENGTH) {
+    return `Additional instructions are too long (max ${MAX_INSTRUCTIONS_LENGTH} characters).`;
+  }
   return null;
 }
 
@@ -68,6 +78,7 @@ export type SingleFormFields = {
    *  this keep validating the language select exactly as before. */
   generationMode?: GenerationMode;
   stack?: string[];
+  instructions?: string;
 };
 
 /** Field key -> error message, for every field currently invalid. Empty
@@ -90,6 +101,8 @@ export function validateSingleForm(fields: SingleFormFields): FieldErrors {
     const customLanguageErr = validateCustomLanguageName(fields.language, fields.customLanguage);
     if (customLanguageErr) errors.customLanguage = customLanguageErr;
   }
+  const instructionsErr = validateInstructions(fields.instructions ?? "");
+  if (instructionsErr) errors.instructions = instructionsErr;
   return errors;
 }
 
@@ -134,6 +147,7 @@ export function validateGeneralForm(fields: GeneralFormFields): FieldErrors {
 export type BulkGeneralFormFields = {
   category: string;
   subject: string;
+  instructions?: string;
 };
 
 /** The subset of General bulk-form validation that's identical across all
@@ -147,6 +161,9 @@ export function validateBulkGeneralForm(fields: BulkGeneralFormFields): FieldErr
   } else if (!isKnownGeneralSubject(fields.category, fields.subject)) {
     errors.subject = "Please choose a valid subject.";
   }
+  if (fields.instructions !== undefined && fields.instructions.trim().length > MAX_GENERAL_INSTRUCTIONS_LENGTH) {
+    errors.instructions = `Additional instructions are too long (max ${MAX_GENERAL_INSTRUCTIONS_LENGTH} characters).`;
+  }
   return errors;
 }
 
@@ -158,6 +175,7 @@ export type BulkFormFields = {
    *  select exactly as before — same contract as SingleFormFields. */
   generationMode?: GenerationMode;
   stack?: string[];
+  instructions?: string;
 };
 
 /** The subset of bulk-form validation that's identical across all three
@@ -178,5 +196,7 @@ export function validateBulkForm(fields: BulkFormFields): FieldErrors {
     const customLanguageErr = validateCustomLanguageName(fields.language, fields.customLanguage);
     if (customLanguageErr) errors.customLanguage = customLanguageErr;
   }
+  const instructionsErr = validateInstructions(fields.instructions ?? "");
+  if (instructionsErr) errors.instructions = instructionsErr;
   return errors;
 }

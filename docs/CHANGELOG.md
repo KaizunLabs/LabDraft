@@ -119,6 +119,32 @@ groupings; the project has shipped continuously from `main`.
   retry on it, bulk work-splitting across providers' separate quotas, and a friendly
   503 "all models at capacity" state instead of a raw 502/504.
 
+## v1.0.5 — 2026-07-24
+
+Design system unification (Phase 2 continued) across Programming Lab, General
+Practical, and Code Studio, plus a small feature/UX pass. No business logic, AI
+gateway, generation pipeline, prompting, PDF generation, routing, or database changes.
+
+- Universalized General Practical's "drafting sheet" card treatment (corner radius,
+  accent-tinted border, top hairline, corner registration tick) across all three
+  modules — each keeps its own accent (copper / rust / cyan) instead of a shared color
+- Universalized the input/select "measuring underline" focus animation and the
+  result-section left accent border the same way, replacing a hardcoded per-component
+  shadow with one shared `.lab-result-card` class
+- Added an engineering-themed decorative illustration (circuit/chip/gear line art) to
+  Programming Lab's hero cards, matching General Practical's existing flask/molecule
+  decoration
+- Replaced Programming Lab's bulk-form single/stack toggle with the shared `FluidTabs`
+  control (sliding indicator, arrow-key radiogroup) it was missing
+- Deduplicated the enabled/disabled toggle-chip styling shared by the Execution Path,
+  Program Inputs, and Section Picker fields into one helper
+- Added an optional "Additional instructions for the AI" field to every generation
+  form (Programming Lab single + bulk, General Practical bulk, Code Studio) — General
+  Practical's single form already had it; it's now consistent everywhere. Bounded
+  server-side to tone/detail/style only, same data-not-instructions handling as every
+  other field, and never able to override the response schema or requested sections
+- Added a second "Close" button at the bottom of the Branding panel
+
 ## Notes
 
 - The Stage 3 commit migrated AI transport to NVIDIA/DeepSeek, but the current

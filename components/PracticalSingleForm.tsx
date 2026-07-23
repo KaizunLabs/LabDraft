@@ -1,9 +1,11 @@
 "use client";
 
+import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
 import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
+import EngineeringDecoration from "@/components/EngineeringDecoration";
 import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
@@ -69,6 +71,8 @@ export default function PracticalSingleForm({
     setShowProgramInputs,
     programInputs,
     setProgramInputs,
+    additionalInstructions,
+    setAdditionalInstructions,
     sections,
     setSections,
     showExecutionPath,
@@ -99,8 +103,9 @@ export default function PracticalSingleForm({
 
   return (
     <div className="relative z-[1] mx-auto mt-6 max-w-4xl space-y-6 animate-labdraft-fade-up">
-      <section className="card-ld card-ld-static hover:!translate-y-0">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
+        <EngineeringDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="section-kicker">— SINGLE PRACTICAL</p>
             <h1 className="mt-2 flex items-center gap-2.5 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
@@ -282,6 +287,13 @@ export default function PracticalSingleForm({
             onToggle={setShowProgramInputs}
             value={programInputs}
             onChange={setProgramInputs}
+          />
+
+          <AdditionalInstructionsField
+            idPrefix="single-instructions"
+            value={additionalInstructions}
+            onChange={setAdditionalInstructions}
+            error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
           />
 
           <button

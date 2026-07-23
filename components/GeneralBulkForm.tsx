@@ -1,5 +1,6 @@
 "use client";
 
+import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import BrandingButton from "@/components/BrandingButton";
 import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
@@ -37,6 +38,8 @@ export default function GeneralBulkForm({
     setBulkCategory,
     bulkSubject,
     setBulkSubject,
+    additionalInstructions,
+    setAdditionalInstructions,
     fieldErrors,
     submitAttempted,
     bulkRows,
@@ -145,6 +148,14 @@ export default function GeneralBulkForm({
               <p className="mt-1 text-xs text-ld-accent">{fieldErrors.subject}</p>
             ) : null}
           </div>
+
+          <AdditionalInstructionsField
+            idPrefix="bulk-general-instructions"
+            value={additionalInstructions}
+            onChange={setAdditionalInstructions}
+            error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+          />
+          <p className="-mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
         </div>
 
         {bulkMethod === "onebyone" ? (

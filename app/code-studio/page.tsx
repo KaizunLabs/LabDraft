@@ -2,6 +2,7 @@
 
 import html2canvas from "html2canvas";
 import { useMemo, useRef, useState, type RefObject } from "react";
+import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import MainNavbar from "@/components/MainNavbar";
@@ -46,6 +47,11 @@ export default function CodeStudioPage() {
   const [executionPath, setExecutionPath] = useState("");
   const activeExecutionPath =
     showExecutionPath && executionPath.trim() ? executionPath.trim() : undefined;
+
+  // Optional free-text notes for the AI, shared across both Simulate and
+  // Generate — bounded server-side to tone/detail/style, never able to
+  // override the response format (see the API route's prompt wrapping).
+  const [additionalInstructions, setAdditionalInstructions] = useState("");
 
   const [simulateInput, setSimulateInput] = useState("");
   const [simulateProgramInputs, setSimulateProgramInputs] = useState("");
@@ -100,7 +106,8 @@ export default function CodeStudioPage() {
           mode: "simulate",
           language: effectiveLanguage,
           code: simulateInput,
-          programInputs: simulateProgramInputs
+          programInputs: simulateProgramInputs,
+          ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
         })
       });
       const result = await readApiResponse<{ output?: string; engine?: "sandbox" | "ai" }>(
@@ -136,7 +143,8 @@ export default function CodeStudioPage() {
         body: JSON.stringify({
           mode: "generate",
           language: effectiveLanguage,
-          prompt: generatePrompt
+          prompt: generatePrompt,
+          ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
         })
       });
       const result = await readApiResponse<Partial<GenerateResult>>(res, "Failed to generate code.");
@@ -261,6 +269,15 @@ export default function CodeStudioPage() {
               onToggle={setShowExecutionPath}
               value={executionPath}
               onChange={setExecutionPath}
+            />
+          </div>
+
+          <div className="mt-5">
+            <AdditionalInstructionsField
+              idPrefix="code-studio-instructions"
+              value={additionalInstructions}
+              onChange={setAdditionalInstructions}
+              placeholder='e.g., "Assume Python 3.11", "Add inline comments", "Keep it beginner-friendly"...'
             />
           </div>
 

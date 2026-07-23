@@ -272,52 +272,6 @@
       radial-gradient(50% 40% at 92% 12%, rgb(var(--ld-accent) / 0.07), transparent 72%);
   }
 
-  /* Card treatment: a drafting sheet rather than a soft app card. Square-ish
-     corners, an accent rule along the top edge, and registration ticks in the
-     corners. Layered on top of .card-ld so padding/shadow/transition are
-     inherited unchanged. */
-  [data-lab="general"] .card-ld,
-  [data-lab="general"] .panel-ld {
-    border-radius: 8px;
-  }
-  [data-lab="general"] .card-ld {
-    border-color: rgb(var(--ld-accent) / 0.2);
-    background:
-      linear-gradient(rgb(var(--ld-warm) / 0.028), rgb(var(--ld-warm) / 0.028)),
-      rgb(var(--ld-surface));
-  }
-  /* Top accent rule — the "drafting sheet header" line. */
-  [data-lab="general"] .card-ld::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 14px;
-    right: 14px;
-    height: 2px;
-    border-radius: 0 0 2px 2px;
-    background: linear-gradient(
-      90deg,
-      rgb(var(--ld-accent) / 0.85),
-      rgb(var(--ld-warm) / 0.35) 55%,
-      transparent
-    );
-  }
-  /* Registration tick in the top-right corner, like a plotted sheet. */
-  [data-lab="general"] .card-ld::after {
-    content: "";
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    width: 10px;
-    height: 10px;
-    border-top: 1.5px solid rgb(var(--ld-accent) / 0.45);
-    border-right: 1.5px solid rgb(var(--ld-accent) / 0.45);
-    pointer-events: none;
-  }
-  [data-lab="general"] .card-ld:not(.card-ld-static):hover {
-    border-color: rgb(var(--ld-accent) / 0.45);
-  }
-
   /* Section eyebrow gets a drawn leader line, echoing a dimension callout. */
   [data-lab="general"] .section-kicker {
     color: rgb(var(--ld-accent));
@@ -340,37 +294,14 @@
     border-color: rgb(var(--ld-accent) / 0.4);
   }
 
-  /* Input focus: instead of the shared soft ring, the field draws a measuring
-     underline out from the centre — a "taking a reading" motion. */
+  /* General's drafting-sheet input surface: square-ish corners and a faint
+     warm-tinted background. The focus motion itself (below) is universal. */
   [data-lab="general"] .input-ld,
   [data-lab="general"] .select-ld {
     border-radius: 8px;
     background:
       linear-gradient(rgb(var(--ld-warm) / 0.02), rgb(var(--ld-warm) / 0.02)),
       rgb(var(--ld-surface));
-  }
-  [data-lab="general"] .input-ld:focus,
-  [data-lab="general"] .select-ld:focus {
-    border-color: rgb(var(--ld-accent));
-    box-shadow:
-      0 0 0 3px rgb(var(--ld-accent) / 0.12),
-      inset 0 -2px 0 0 rgb(var(--ld-accent) / 0.55);
-  }
-  [data-lab="general"] .input-ld:focus {
-    animation: lab-field-focus 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  @keyframes lab-field-focus {
-    from {
-      box-shadow:
-        0 0 0 0 rgb(var(--ld-accent) / 0.28),
-        inset 0 -2px 0 0 rgb(var(--ld-accent) / 0);
-    }
-  }
-
-  /* Result sections read as specimen cards: the shared inset accent bar is
-     replaced by a full left rule plus a faint ruled-paper backdrop. */
-  [data-lab="general"] .lab-result-card {
-    border-left: 3px solid rgb(var(--ld-accent) / 0.55);
   }
 
   /* ── Surfaces ── */
@@ -394,16 +325,53 @@
       0 6px 20px rgb(var(--ld-shadow) / 0.07);
   }
 
+  /* Card treatment: a drafting sheet rather than a soft app card. Square-ish
+     corners, an accent rule along the top edge, and registration ticks in
+     the corners. Phase 2: universal (was General-only) — every module gets
+     the same shape/border language, re-tinted in its own accent color. */
   .card-ld {
     padding: 1.5rem;
+    border-radius: 8px;
+    border-color: rgb(var(--ld-accent) / 0.2);
+    background:
+      linear-gradient(rgb(var(--ld-warm) / 0.028), rgb(var(--ld-warm) / 0.028)),
+      rgb(var(--ld-surface));
     transition:
       border-color 240ms ease,
       box-shadow 280ms ease,
       transform 280ms cubic-bezier(0.34, 1.2, 0.5, 1),
       background-color 250ms ease;
   }
+  /* Top accent rule — the "drafting sheet header" line. */
+  .card-ld::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--ld-accent) / 0.85),
+      rgb(var(--ld-warm) / 0.35) 55%,
+      transparent
+    );
+  }
+  /* Registration tick in the top-right corner, like a plotted sheet. */
+  .card-ld::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 10px;
+    height: 10px;
+    border-top: 1.5px solid rgb(var(--ld-accent) / 0.45);
+    border-right: 1.5px solid rgb(var(--ld-accent) / 0.45);
+    pointer-events: none;
+  }
   .card-ld:not(.card-ld-static):hover {
-    border-color: rgb(var(--ld-border-focus));
+    border-color: rgb(var(--ld-accent) / 0.45);
     box-shadow:
       0 2px 4px rgb(var(--ld-shadow) / 0.05),
       0 16px 40px rgb(var(--ld-shadow) / 0.12),
@@ -415,8 +383,18 @@
     transform: none;
   }
 
+  /* Result sections read as specimen cards: the shared inset accent bar is
+     replaced by a full left rule plus a faint ruled-paper backdrop. Phase 2:
+     universal (was General-only) so Programming Lab and Code Studio get the
+     same treatment in their own accent color — placed after .card-ld's own
+     border-color rule so this border-left wins on source order at equal
+     specificity (both are single-class selectors). */
+  .lab-result-card {
+    border-left: 3px solid rgb(var(--ld-accent) / 0.55);
+  }
+
   .panel-ld {
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 1rem;
     background: rgb(var(--ld-elevated));
   }
@@ -579,9 +557,22 @@
       box-shadow 200ms ease,
       background-color 250ms ease;
   }
+  /* Phase 2: universal (was General-only) "measuring underline" focus motion
+     — a ring plus an inset underline that draws outward, re-tinted per
+     module's own accent. */
   .input-ld:focus {
     border-color: rgb(var(--ld-accent));
-    box-shadow: 0 0 0 3px rgb(var(--ld-accent) / 0.14);
+    box-shadow:
+      0 0 0 3px rgb(var(--ld-accent) / 0.12),
+      inset 0 -2px 0 0 rgb(var(--ld-accent) / 0.55);
+    animation: lab-field-focus 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes lab-field-focus {
+    from {
+      box-shadow:
+        0 0 0 0 rgb(var(--ld-accent) / 0.28),
+        inset 0 -2px 0 0 rgb(var(--ld-accent) / 0);
+    }
   }
   /* Two-class selector outranks .input-ld alone (0,2,0 > 0,1,0) without
      needing !important — an !important override was observed to leave the
