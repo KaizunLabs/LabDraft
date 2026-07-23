@@ -57,9 +57,11 @@ export async function generateCompletion(
   opts: AiCallOptions | undefined,
   deadline: Deadline,
   onMark?: TimingMark,
-  task: TaskType = "default"
+  task: TaskType = "default",
+  /** Supplied by generateParsed so its parse-retries share one id. Generated
+   *  here when this function is the top-level entry point. */
+  requestId: string = newRequestId()
 ): Promise<AiResult> {
-  const requestId = newRequestId();
 
   // Each iteration is one full pass over the failover chain. Only failures
   // that a repeat could plausibly fix (rate limit, transient) are retried;
@@ -133,6 +135,12 @@ export async function generateParsed<T>(
   onMark?: TimingMark,
   task: TaskType = "default"
 ): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean }> {
+  // One id for the whole logical request. Generated here rather than per
+  // model call so that every line in the log — across parse-retries AND
+  // across failover hops — correlates back to the single user action that
+  // caused them. Previously one request produced several unrelated ids,
+  // which made a multi-provider failure impossible to reconstruct.
+  const requestId = newRequestId();
   let timedOut = false;
   for (let attempt = 0; attempt < RETRY_CONFIG.maxAttempts; attempt++) {
     if (remainingMs(deadline) < TIMEOUT_CONFIG.minViableCallMs + TIMEOUT_CONFIG.responseMarginMs) {
@@ -141,7 +149,7 @@ export async function generateParsed<T>(
       timedOut = true;
       break;
     }
-    const result = await generateCompletion(prompt, opts, deadline, onMark, task);
+    const result = await generateCompletion(prompt, opts, deadline, onMark, task, requestId);
     if (!result.ok) {
       timedOut = result.timedOut;
       if (timedOut) break;

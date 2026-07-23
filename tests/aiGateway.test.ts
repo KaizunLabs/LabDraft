@@ -548,6 +548,30 @@ describe("logging", () => {
     expect(okLine).toContain("fallback=1");
   });
 
+  it("uses ONE request id across parse-retries and failover hops", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // Two model calls: the first parses badly (forcing generateParsed to
+    // retry), the second succeeds. Both must carry the same req= id, or a
+    // multi-provider failure cannot be reconstructed from the logs.
+    groqCreate
+      .mockResolvedValueOnce({ choices: [{ message: { content: "not json" } }] })
+      .mockResolvedValueOnce({ choices: [{ message: { content: '{"ok":true}' } }] });
+    const { generateParsed } = await import("@/lib/ai/client");
+    await generateParsed(
+      "prompt",
+      {},
+      (content) => (content.startsWith("{") ? JSON.parse(content) : null),
+      Date.now() + 40_000
+    );
+    const ids = log.mock.calls
+      .map((c) => String(c[0]))
+      .filter((l) => l.includes("[LabDraft AI] req="))
+      .map((l) => /req=(\w+)/.exec(l)?.[1]);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(ids).size).toBe(1);
+  });
+
   it("never logs the prompt", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: "ok" } }] });

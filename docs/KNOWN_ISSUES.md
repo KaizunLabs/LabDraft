@@ -35,6 +35,10 @@ Not bugs — accepted constraints of the current design. These stay listed until
   indefinitely on this account tier (verified: no response in 60s via plain curl).
   Config pins `meta/llama-3.1-70b-instruct` instead, which answers in under a second
   once warm. First call after idle can still take ~20s (cold start).
+- Fallback output quality varies by provider. OpenRouter's `llama-3.3-70b-instruct` was
+  observed failing the strict JSON schema on `parse-practicals` twice in a row (returning
+  a 502) where Groq's `llama-3.3-70b-versatile` succeeded on the same prompt. Failover
+  preserves availability, not identical output quality.
 - Provider health state is in-memory and therefore per-serverless-instance, like the
   rate-limit fallback. A cold instance re-learns health on its first request.
 - Failover consumes the route's 60s budget: if an early provider burns most of it,
