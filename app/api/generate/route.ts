@@ -193,7 +193,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { subject, practicalNumber, aim, language, sections, programInputs, environment } = validated.data;
+    const { subject, practicalNumber, aim, language, sections, programInputs, environment, bulk } =
+      validated.data;
     const languageHint = getLanguagePromptHint(language);
 
     const has = (s: PracticalSection) => sections.includes(s);
@@ -360,7 +361,11 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 
     const aiResult = await generateParsed(
       prompt,
-      { temperature: 0.2, maxTokens: 4096 },
+      // `bulk` is advisory routing only: it selects which provider serves this
+      // practical so a large job draws on several providers' separate quotas.
+      // It cannot widen any limit — rate limiting, concurrency, duplicate
+      // detection and the daily budget have all already run above.
+      { temperature: 0.2, maxTokens: 4096, bulk },
           makeParser(fields, language, useSteps, sections),
       deadline,
       timer.mark
@@ -368,7 +373,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 
     if (!aiResult.ok) {
       timer.done("generate:ai_failed");
-      return aiFailureResponse(aiResult.timedOut);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
     }
 
     timer.done("generate:ok");

@@ -244,7 +244,14 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
   }, [bulkMethod, bulkRows, filePreview]);
 
   const fetchOnePractical = useCallback(
-    async (p: BulkItem, signal: AbortSignal): Promise<BulkResultItem> => {
+    async (
+      p: BulkItem,
+      signal: AbortSignal,
+      /** Position within this job. Sent so the server can spread a large
+       *  manual across providers' separate quotas instead of draining one.
+       *  Purely advisory — it cannot widen any server-side limit. */
+      bulk?: { index: number; total: number }
+    ): Promise<BulkResultItem> => {
       // Retry with backoff when the server rate-limits us mid-run.
       for (let attempt = 0; ; attempt++) {
         const res = await fetch("/api/generate", {
@@ -256,7 +263,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
             aim: p.aim.trim(),
             language: effectiveBulkLanguage,
             sections: toRequestSections(sections),
-            environment: bulkEnvironment
+            environment: bulkEnvironment,
+            ...(bulk ? { bulkIndex: bulk.index, bulkTotal: bulk.total } : {})
           }),
           // Combined with a per-attempt timeout: aborts on either the run's
           // own cancel/discard signal or a hung response, whichever is first.
@@ -311,6 +319,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       const results: BulkResultItem[] = [...existing];
       const failed: FailedBulkItem[] = [];
       let cancelled = false;
+      const jobStartedAt = performance.now();
 
       for (let i = 0; i < list.length; i++) {
         if (isStale()) return;
@@ -326,7 +335,10 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
         }
         setBulkProgress({ current: i + 1, total: list.length, phase: "generating" });
         try {
-          const item = await fetchOnePractical(list[i], controller.signal);
+          const item = await fetchOnePractical(list[i], controller.signal, {
+            index: i,
+            total: list.length
+          });
           if (isStale()) return;
           results.push(item);
           // Persist right away — this practical must survive anything that
@@ -359,6 +371,17 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
       }
 
       if (isStale()) return;
+
+      // One-line summary per bulk job. Deliberately carries NO provider names:
+      // which model served each practical is server-side information (see the
+      // gateway's per-request `[LabDraft AI]` lines, which do record it), and
+      // the client must not learn or leak it.
+      console.info(
+        `[LabDraft AI] bulk job total=${list.length} succeeded=${results.length - existing.length} ` +
+          `failed=${failed.length} elapsed=${Math.round(performance.now() - jobStartedAt)}ms` +
+          (cancelled ? " cancelled=true" : "")
+      );
+
       setFailedItems(failed);
       if (cancelled) {
         setBulkError(

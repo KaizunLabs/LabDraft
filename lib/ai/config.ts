@@ -284,5 +284,5 @@ export const HEALTH_CONFIG = {
    *  hold the JSON contract is useless for this app regardless of how
    *  healthy its transport looks. */
   malformedCooldownMs: envInt("AI_HEALTH_MALFORMED_COOLDOWN_MS", 90_000),
-  malformedThreshold: envInt("AI_HEALTH_MALFORMED_THRESHOLD", 2)
+  malformedThreshold: envInt("AI_HEALTH_MALFORMED_THRESHOLD", 1)
 } as const;

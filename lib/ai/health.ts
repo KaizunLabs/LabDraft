@@ -91,7 +91,17 @@ export function recordSuccess(id: ProviderId, latencyMs: number): void {
   health.lastLatencyMs = latencyMs;
   health.cooldownUntil = null;
   health.healthy = true;
-  health.consecutiveMalformed = 0;
+  // NOT reset here. This records TRANSPORT success, and a provider returning
+  // HTTP 200 with unparseable JSON succeeds at the transport layer every
+  // time — clearing the counter here meant such a provider could never be
+  // cooled, which is precisely the OpenRouter failure mode. Only a
+  // successfully PARSED response clears it (recordParsedSuccess).
+}
+
+/** Clears the malformed-output streak. Called only when a response actually
+ *  parsed, which is the sole evidence that the model is holding the contract. */
+export function recordParsedSuccess(id: ProviderId): void {
+  entry(id).consecutiveMalformed = 0;
 }
 
 /** Opens the breaker for `ms`, unless a longer cooldown is already running —

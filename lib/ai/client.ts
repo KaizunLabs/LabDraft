@@ -7,7 +7,8 @@ import {
   type TaskType
 } from "@/lib/ai/config";
 import { generate as gatewayGenerate } from "@/lib/ai/gateway";
-import { recordMalformedOutput, soonestRecoveryMs } from "@/lib/ai/health";
+import { pickDistributedProvider } from "@/lib/ai/distribution";
+import { recordMalformedOutput, recordParsedSuccess, soonestRecoveryMs } from "@/lib/ai/health";
 import { isRetryableSameProvider, type AiCallOptions } from "@/lib/ai/types";
 import { remainingMs, type Deadline } from "@/lib/deadline";
 
@@ -91,7 +92,15 @@ export async function generateCompletion(
         maxTokens: opts?.maxTokens ?? 4096,
         timeoutMs: callTimeout
       },
-      { attempt: attempt + 1, task, requestId, deadline }
+      {
+        attempt: attempt + 1,
+        task,
+        requestId,
+        deadline,
+        // Undefined for single generation and for small jobs — those keep
+        // the plain priority-order chain untouched.
+        preferProvider: pickDistributedProvider(opts?.bulk, task)
+      }
     );
     onMark?.("ai_response");
 
@@ -173,7 +182,12 @@ export async function generateParsed<T>(
     try {
       const parsed = parse(result.content);
       onMark?.("parsing");
-      if (parsed !== null) return { ok: true, data: parsed };
+      if (parsed !== null) {
+        // Only a parsed response proves the model is holding the JSON
+        // contract, so this — not transport success — clears the streak.
+        recordParsedSuccess(result.providerId);
+        return { ok: true, data: parsed };
+      }
     } catch {
       // Malformed model output — fall through to retry.
       onMark?.("parsing");

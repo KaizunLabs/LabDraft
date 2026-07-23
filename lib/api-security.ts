@@ -16,6 +16,7 @@ import {
   kvTryAcquireConcurrent,
   sha256Hex
 } from "./rate-limit-store";
+import { providerPoolExhausted } from "./ai/client";
 
 export { checkDailyBudget };
 
@@ -300,7 +301,28 @@ export function extractJson(text: string): string {
   return cleaned;
 }
 
-export function aiFailureResponse(timedOut: boolean): Response {
+/**
+ * Maps an AI-layer failure onto a user-facing response.
+ *
+ * The `exhausted` case exists so a capacity problem reads as a capacity
+ * problem. When every configured provider is rate-limited or cooling, a raw
+ * 502/504 tells the user nothing actionable and looks like a bug in the app;
+ * a 503 with a plain-language message (and, when we can estimate it, a
+ * "try again in ~N minutes") is honest about what is actually happening.
+ *
+ * Provider names and upstream error text are deliberately NOT included —
+ * those stay in the server logs (see the gateway's `status=exhausted` line).
+ */
+export function aiFailureResponse(timedOut: boolean, exhausted = false): Response {
+  if (exhausted) {
+    const { retryAfterMs } = providerPoolExhausted();
+    const minutes = retryAfterMs === null ? null : Math.max(1, Math.round(retryAfterMs / 60_000));
+    const when = minutes === null ? "shortly" : `in about ${minutes} minute${minutes === 1 ? "" : "s"}`;
+    return jsonError(
+      `AI generation is temporarily unavailable — all models are at capacity right now. Please try again ${when}.`,
+      503
+    );
+  }
   if (timedOut) {
     return jsonError("Request timed out. Please try again.", 504);
   }
@@ -320,6 +342,9 @@ export type GenerateInput = {
   sections: PracticalSection[];
   programInputs?: string;
   environment: PracticalEnvironment;
+  /** Position within a bulk job, used only to spread work across providers.
+   *  Advisory: it can never widen quotas or bypass any guard above. */
+  bulk?: { index: number; total: number };
 };
 
 const MAX_PROGRAM_INPUTS_LENGTH = 1000;
@@ -371,6 +396,28 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
   }
 
   // Sections are optional; when absent or malformed we default to all (back-compat).
+  // Bulk position is optional and strictly advisory — it selects which
+  // provider serves the request, never whether the request is allowed. Both
+  // values are bounded so a hostile client cannot use them to steer routing
+  // beyond the real chain length.
+  let bulk: { index: number; total: number } | undefined;
+  if (raw.bulkTotal !== undefined || raw.bulkIndex !== undefined) {
+    const index = Number(raw.bulkIndex);
+    const total = Number(raw.bulkTotal);
+    if (
+      Number.isInteger(index) &&
+      Number.isInteger(total) &&
+      index >= 0 &&
+      total >= 1 &&
+      total <= MAX_BULK_PRACTICALS &&
+      index < total
+    ) {
+      bulk = { index, total };
+    }
+    // Silently ignored when malformed: routing is a performance concern, and
+    // rejecting an otherwise-valid generation over it would be user-hostile.
+  }
+
   const sections = normalizeSections(raw.sections);
 
   let programInputs: string | undefined;
@@ -392,7 +439,7 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
 
   return {
     ok: true,
-    data: { subject, practicalNumber, aim, language, sections, programInputs, environment }
+    data: { subject, practicalNumber, aim, language, sections, programInputs, environment, bulk }
   };
 }
 

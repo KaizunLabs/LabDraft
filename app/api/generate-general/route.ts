@@ -168,7 +168,7 @@ Requirements:
 
     if (!aiResult.ok) {
       timer.done("generate_general:ai_failed");
-      return aiFailureResponse(aiResult.timedOut);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
     }
 
     timer.done("generate_general:ok");

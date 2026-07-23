@@ -556,9 +556,12 @@ describe("logging", () => {
     // Two model calls: the first parses badly (forcing generateParsed to
     // retry), the second succeeds. Both must carry the same req= id, or a
     // multi-provider failure cannot be reconstructed from the logs.
-    groqCreate
-      .mockResolvedValueOnce({ choices: [{ message: { content: "not json" } }] })
-      .mockResolvedValueOnce({ choices: [{ message: { content: '{"ok":true}' } }] });
+    //
+    // Malformed output now cools the offending provider, so the retry lands
+    // on the NEXT provider — which makes this a stronger check than before:
+    // the id has to survive a failover hop, not just a same-provider retry.
+    groqCreate.mockResolvedValue({ choices: [{ message: { content: "not json" } }] });
+    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody('{"ok":true}')) });
     const { generateParsed } = await import("@/lib/ai/client");
     await generateParsed(
       "prompt",

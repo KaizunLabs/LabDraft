@@ -128,7 +128,7 @@ export async function POST(req: Request) {
 
     if (!aiResult.ok) {
       timer.done("parse-file:ai_failed");
-      return aiFailureResponse(aiResult.timedOut);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
     }
 
     const parsed = aiResult.data;

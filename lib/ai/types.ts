@@ -16,7 +16,15 @@ import type { ProviderId, TaskType } from "@/lib/ai/config";
 
 /** Tuning knobs a caller may set per request. Both optional; the provider
  *  applies the same defaults the app has always used. */
-export type AiCallOptions = { temperature?: number; maxTokens?: number };
+export type AiCallOptions = {
+  temperature?: number;
+  maxTokens?: number;
+  /** Position of this call within a bulk job, when it belongs to one. Lets
+   *  the gateway spread a large job across providers' separate quotas
+   *  (see lib/ai/distribution.ts). Absent for single generation, which keeps
+   *  the plain priority-order chain. */
+  bulk?: { index: number; total: number };
+};
 
 /** Token accounting, when the provider reports it. Every field is optional —
  *  providers differ in what they return and some return nothing — so this is
