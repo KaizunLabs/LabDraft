@@ -1,5 +1,13 @@
-import { PROVIDERS, PROVIDER_PRIORITY, RETRY_CONFIG, TIMEOUT_CONFIG, type TaskType } from "@/lib/ai/config";
+import {
+  PROVIDERS,
+  PROVIDER_PRIORITY,
+  RETRY_CONFIG,
+  TIMEOUT_CONFIG,
+  type ProviderId,
+  type TaskType
+} from "@/lib/ai/config";
 import { generate as gatewayGenerate } from "@/lib/ai/gateway";
+import { recordMalformedOutput, soonestRecoveryMs } from "@/lib/ai/health";
 import { isRetryableSameProvider, type AiCallOptions } from "@/lib/ai/types";
 import { remainingMs, type Deadline } from "@/lib/deadline";
 
@@ -39,7 +47,9 @@ function callTimeoutFor(deadline: Deadline): number | null {
   return Math.min(budget, TIMEOUT_CONFIG.maxSingleCallMs);
 }
 
-type AiResult = { ok: true; content: string } | { ok: false; timedOut: boolean };
+type AiResult =
+  | { ok: true; content: string; providerId: ProviderId }
+  | { ok: false; timedOut: boolean; exhausted?: boolean };
 
 /** Stage-boundary callback, wired to lib/timing.ts's Timer.mark by callers.
  *  Kept as a plain function type so this module has no dependency on how (or
@@ -86,15 +96,20 @@ export async function generateCompletion(
     onMark?.("ai_response");
 
     if (result.ok) {
-      return { ok: true, content: result.content };
+      return { ok: true, content: result.content, providerId: result.providerId as ProviderId };
     }
 
     const failure = result.failure;
-    if (failure.kind === "timeout") return { ok: false, timedOut: true };
+    // `exhausted` means every configured, healthy provider declined — the
+    // signal routes use to show a friendly "all models at capacity" state
+    // rather than a raw 502/504. A malformed REQUEST (permanent) is excluded:
+    // that is our bug, not a capacity problem.
+    const exhausted = failure.kind !== "permanent";
+    if (failure.kind === "timeout") return { ok: false, timedOut: true, exhausted };
     if (!isRetryableSameProvider(failure.kind)) {
       // Auth / unavailable / permanent: every eligible provider has already
       // been tried by the gateway, and none of these improve on repetition.
-      return { ok: false, timedOut: false };
+      return { ok: false, timedOut: false, exhausted };
     }
 
     if (attempt < RETRY_CONFIG.maxAttempts - 1) {
@@ -110,12 +125,12 @@ export async function generateCompletion(
           : RETRY_CONFIG.transientPauseMs;
       // Only worth pausing then retrying if enough budget survives the pause.
       if (remainingMs(deadline) - pause < TIMEOUT_CONFIG.minViableCallMs) {
-        return { ok: false, timedOut: true };
+        return { ok: false, timedOut: true, exhausted: true };
       }
       await new Promise((r) => setTimeout(r, pause));
     }
   }
-  return { ok: false, timedOut: false };
+  return { ok: false, timedOut: false, exhausted: true };
 }
 
 /**
@@ -134,7 +149,7 @@ export async function generateParsed<T>(
   deadline: Deadline,
   onMark?: TimingMark,
   task: TaskType = "default"
-): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean }> {
+): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean; exhausted?: boolean }> {
   // One id for the whole logical request. Generated here rather than per
   // model call so that every line in the log — across parse-retries AND
   // across failover hops — correlates back to the single user action that
@@ -163,7 +178,29 @@ export async function generateParsed<T>(
       // Malformed model output — fall through to retry.
       onMark?.("parsing");
     }
-    console.error("[LabDraft API] Malformed model output (attempt", attempt + 1, ")");
+
+    // Cool the provider that produced unusable output BEFORE retrying.
+    //
+    // This is the fix for OpenRouter's free model, which returns HTTP 200
+    // with unparseable JSON: previously the retry walked the same chain and
+    // landed on the same provider, burning a second slow attempt for output
+    // it could never parse. Cooling it means the retry starts at the next
+    // healthy provider instead.
+    recordMalformedOutput(result.providerId);
+    console.error(
+      `[LabDraft API] req=${requestId} malformed output from provider=${result.providerId} ` +
+        `(attempt ${attempt + 1}) — cooling and failing over`
+    );
   }
-  return { ok: false, timedOut };
+  return { ok: false, timedOut, exhausted: true };
+}
+
+/**
+ * Whether every provider is currently unavailable, plus a rough estimate of
+ * when the first one returns. Routes use this to render the friendly
+ * "temporarily unavailable" state; it is never derived from a raw HTTP code.
+ */
+export function providerPoolExhausted(): { exhausted: boolean; retryAfterMs: number | null } {
+  const retryAfterMs = soonestRecoveryMs();
+  return { exhausted: retryAfterMs !== null, retryAfterMs };
 }

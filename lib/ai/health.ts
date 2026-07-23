@@ -36,6 +36,10 @@ export type ProviderHealth = {
   cooldownUntil: number | null;
   /** Why the breaker opened, for diagnostics. */
   lastFailureKind: ProviderFailureKind | null;
+  /** Consecutive unparseable responses. Tracked separately from transport
+   *  failures: a provider whose HTTP layer is perfectly healthy but whose
+   *  model cannot hold the JSON contract is still useless to this app. */
+  consecutiveMalformed: number;
 };
 
 function blank(id: ProviderId): ProviderHealth {
@@ -49,7 +53,8 @@ function blank(id: ProviderId): ProviderHealth {
     failureCount: 0,
     consecutiveFailures: 0,
     cooldownUntil: null,
-    lastFailureKind: null
+    lastFailureKind: null,
+    consecutiveMalformed: 0
   };
 }
 
@@ -86,9 +91,49 @@ export function recordSuccess(id: ProviderId, latencyMs: number): void {
   health.lastLatencyMs = latencyMs;
   health.cooldownUntil = null;
   health.healthy = true;
+  health.consecutiveMalformed = 0;
 }
 
-export function recordFailure(id: ProviderId, kind: ProviderFailureKind, latencyMs: number): void {
+/** Opens the breaker for `ms`, unless a longer cooldown is already running —
+ *  a burst limit arriving after a quota exhaustion must not shorten it. */
+function park(health: ProviderHealth, ms: number): void {
+  const until = Date.now() + ms;
+  health.cooldownUntil = Math.max(health.cooldownUntil ?? 0, until);
+  health.healthy = false;
+}
+
+/**
+ * Distinguishes a DAILY quota exhaustion from a burst rate limit.
+ *
+ * They arrive as the same HTTP 429 but need opposite handling: a burst limit
+ * clears in seconds, while an exhausted free tier is gone for hours. Parking
+ * the latter for only 30s meant every following request paid that provider's
+ * latency again just to be told "no" — which is precisely how the request
+ * budget got eaten before the chain could reach a provider that would work.
+ *
+ * Detection is deliberately heuristic (providers do not expose a machine
+ * -readable distinction) and errs toward the SHORT cooldown: mis-parking a
+ * healthy provider for 20 minutes is worse than re-probing a dead one.
+ */
+function looksLikeQuotaExhaustion(failure: { retryAfterMs?: number | null; message: string }): boolean {
+  // An explicit Retry-After beyond a few minutes is unambiguous.
+  if ((failure.retryAfterMs ?? 0) > 5 * 60_000) return true;
+  const text = failure.message.toLowerCase();
+  return (
+    /per\s*day|TPD|daily|quota exceeded|exceeded your current quota|resource_exhausted/i.test(
+      failure.message
+    ) || text.includes("tokens per day")
+  );
+}
+
+export function recordFailure(
+  id: ProviderId,
+  kind: ProviderFailureKind,
+  latencyMs: number,
+  /** Optional failure detail, used to tell a daily quota exhaustion apart
+   *  from a transient burst limit. */
+  detail?: { retryAfterMs?: number | null; message: string }
+): void {
   const health = entry(id);
   const now = Date.now();
   health.failureCount += 1;
@@ -101,8 +146,22 @@ export function recordFailure(id: ProviderId, kind: ProviderFailureKind, latency
   // provider has explicitly told us to back off, and burning the remaining
   // attempts against it would just deepen the limit.
   if (kind === "rate_limit") {
-    health.cooldownUntil = now + HEALTH_CONFIG.rateLimitCooldownMs;
-    health.healthy = false;
+    const quota = detail !== undefined && looksLikeQuotaExhaustion(detail);
+    // A provider-supplied Retry-After is authoritative when it is longer than
+    // our own default; capped so one absurd suggestion cannot park a provider
+    // for the rest of the process's life.
+    const suggested = Math.min(detail?.retryAfterMs ?? 0, 60 * 60_000);
+    const base = quota ? HEALTH_CONFIG.quotaCooldownMs : HEALTH_CONFIG.rateLimitCooldownMs;
+    park(health, Math.max(base, suggested));
+    return;
+  }
+
+  // A timeout is a strong signal on its own — the provider is hanging, not
+  // merely slow — so it parks immediately instead of waiting for the
+  // consecutive-failure threshold. This is what stops a hung backend from
+  // being re-tried on the next practical of a bulk job.
+  if (kind === "timeout") {
+    park(health, HEALTH_CONFIG.cooldownMs);
     return;
   }
 
@@ -111,9 +170,45 @@ export function recordFailure(id: ProviderId, kind: ProviderFailureKind, latency
   if (kind === "permanent") return;
 
   if (health.consecutiveFailures >= HEALTH_CONFIG.failureThreshold) {
-    health.cooldownUntil = now + HEALTH_CONFIG.cooldownMs;
-    health.healthy = false;
+    park(health, HEALTH_CONFIG.cooldownMs);
   }
+}
+
+/**
+ * Records that a provider returned syntactically valid transport but output
+ * this app could not parse.
+ *
+ * Handled separately from `recordFailure` because the failure is invisible at
+ * the transport layer: OpenRouter's free model returns HTTP 200 with
+ * unparseable JSON. Without this the caller would keep retrying its slowest
+ * provider for output it can never use.
+ */
+export function recordMalformedOutput(id: ProviderId): void {
+  const health = entry(id);
+  health.consecutiveMalformed += 1;
+  health.failureCount += 1;
+  health.lastFailureAt = Date.now();
+  health.lastFailureKind = "transient";
+  if (health.consecutiveMalformed >= HEALTH_CONFIG.malformedThreshold) {
+    park(health, HEALTH_CONFIG.malformedCooldownMs);
+  }
+}
+
+/**
+ * Milliseconds until the first provider comes back, or null when none are
+ * cooling. Powers the user-facing "try again in ~N minutes" hint on the
+ * all-providers-down state.
+ */
+export function soonestRecoveryMs(): number | null {
+  const now = Date.now();
+  let soonest: number | null = null;
+  for (const id of PROVIDER_IDS) {
+    const health = refresh(entry(id), now);
+    if (health.cooldownUntil === null) continue;
+    const remaining = health.cooldownUntil - now;
+    if (remaining > 0 && (soonest === null || remaining < soonest)) soonest = remaining;
+  }
+  return soonest;
 }
 
 /** True when the provider is not currently in cooldown. Does not consider

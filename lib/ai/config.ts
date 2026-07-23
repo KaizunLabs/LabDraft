@@ -43,6 +43,13 @@ function envInt(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/** Reads a boolean env override ("0"/"false"/"off" are false). */
+function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (!raw) return fallback;
+  return !["0", "false", "off", "no"].includes(raw);
+}
+
 /** Static, non-secret description of a provider. The API key itself is never
  *  stored here — only the NAME of the variable to read it from, so this
  *  object is always safe to log or serialize. */
@@ -58,6 +65,11 @@ export type ProviderConfig = {
   model: () => string;
   baseUrl: string;
   maxTokens: number;
+  /** Per-attempt timeout for THIS provider, overriding the global default.
+   *  Exists because providers differ wildly in cold-start behaviour: a single
+   *  global value is either too tight for a cold NVIDIA endpoint or too loose
+   *  to fail fast on a hung one. */
+  attemptTimeoutMs?: number;
   supportsJSON: boolean;
   supportsStreaming: boolean;
   supportsImages: boolean;
@@ -76,6 +88,7 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     model: () => process.env.GROQ_MODEL || process.env.AI_MODEL || "llama-3.3-70b-versatile",
     baseUrl: "https://api.groq.com/openai/v1",
     maxTokens: 32768,
+    attemptTimeoutMs: envInt("GROQ_ATTEMPT_TIMEOUT_MS", 13_000),
     supportsJSON: true,
     supportsStreaming: true,
     supportsImages: false,
@@ -84,11 +97,12 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   gemini: {
     id: "gemini",
     displayName: "Google Gemini",
-    priority: 2,
+    priority: 3,
     apiKeyEnvVar: "GEMINI_API_KEY",
     model: () => process.env.GEMINI_MODEL || "gemini-2.0-flash",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     maxTokens: 8192,
+    attemptTimeoutMs: envInt("GEMINI_ATTEMPT_TIMEOUT_MS", 13_000),
     supportsJSON: true,
     supportsStreaming: true,
     supportsImages: true,
@@ -97,11 +111,15 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   openrouter: {
     id: "openrouter",
     displayName: "OpenRouter",
-    priority: 3,
+    priority: 4,
     apiKeyEnvVar: "OPENROUTER_API_KEY",
     model: () => process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct",
     baseUrl: "https://openrouter.ai/api/v1",
     maxTokens: 32768,
+    // Slowest and least reliable of the four (20-50s, frequently malformed
+    // JSON), so it sits last and gets a tighter leash than its latency would
+    // suggest — a slow success here is worth less than failing over.
+    attemptTimeoutMs: envInt("OPENROUTER_ATTEMPT_TIMEOUT_MS", 15_000),
     supportsJSON: true,
     supportsStreaming: true,
     supportsImages: false,
@@ -110,7 +128,7 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   nvidia: {
     id: "nvidia",
     displayName: "NVIDIA NIM",
-    priority: 4,
+    priority: 2,
     apiKeyEnvVar: "NVIDIA_API_KEY",
     // llama-3.1-70b rather than 3.3: the 3.3 endpoint is listed by /v1/models
     // but hangs indefinitely on this account tier (verified — plain curl gets
@@ -119,6 +137,9 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     model: () => process.env.NVIDIA_MODEL || "meta/llama-3.1-70b-instruct",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     maxTokens: 32768,
+    // Measured ~20s on a cold endpoint but <1s once warm. A 13s leash would
+    // make every cold start a guaranteed failure, so this one gets longer.
+    attemptTimeoutMs: envInt("NVIDIA_ATTEMPT_TIMEOUT_MS", 25_000),
     supportsJSON: true,
     supportsStreaming: false,
     supportsImages: false,
@@ -126,11 +147,37 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   }
 };
 
-/** Global failover order, ascending by priority. A task-specific chain in
- *  TASK_ROUTING overrides this. */
-export const PROVIDER_PRIORITY: ProviderId[] = [...PROVIDER_IDS].sort(
-  (a, b) => PROVIDERS[a].priority - PROVIDERS[b].priority
-);
+/**
+ * Global failover order: fastest and most reliable first, slowest and least
+ * reliable last. Groq leads (fast, good JSON adherence), NVIDIA second (fast
+ * once warm, separate quota), Gemini third, OpenRouter last — it is both the
+ * slowest and the most likely to return unparseable JSON, so reaching it at
+ * all should mean the other three are genuinely unavailable.
+ *
+ * Overridable end-to-end with AI_PROVIDER_ORDER (comma-separated ids), so the
+ * order can be retuned in a deployment without a code change. Unknown or
+ * duplicated ids are ignored, and any provider omitted from the override is
+ * appended in priority order so it can never be silently dropped.
+ */
+function resolveProviderOrder(): ProviderId[] {
+  const byPriority = [...PROVIDER_IDS].sort((a, b) => PROVIDERS[a].priority - PROVIDERS[b].priority);
+  const raw = process.env.AI_PROVIDER_ORDER?.trim();
+  if (!raw) return byPriority;
+
+  const seen = new Set<ProviderId>();
+  const ordered: ProviderId[] = [];
+  for (const token of raw.split(",").map((t) => t.trim().toLowerCase())) {
+    const id = PROVIDER_IDS.find((candidate) => candidate === token);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  for (const id of byPriority) if (!seen.has(id)) ordered.push(id);
+  return ordered;
+}
+
+export const PROVIDER_PRIORITY: ProviderId[] = resolveProviderOrder();
 
 /**
  * Per-task provider chains. Every task deliberately points at the same
@@ -171,9 +218,48 @@ export const TIMEOUT_CONFIG = {
   minViableCallMs: envInt("AI_MIN_VIABLE_CALL_MS", 10_000),
   /** Reserved for parsing and writing the route's own JSON reply. */
   responseMarginMs: envInt("AI_RESPONSE_MARGIN_MS", 1_500),
+  /**
+   * Per-provider attempt ceiling — the change that makes the failover chain
+   * actually reachable. Previously the first provider was handed the whole
+   * remaining request budget, so one slow backend (OpenRouter at 20-50s) ate
+   * the deadline and the chain never got past it ("insufficient budget
+   * remaining to fail over"). Each provider now gets a short leash and the
+   * next one is tried immediately. Individual providers may override this
+   * (see ProviderConfig.attemptTimeoutMs).
+   */
+  providerAttemptMs: envInt("PROVIDER_ATTEMPT_TIMEOUT_MS", 13_000),
+  /** Least budget worth handing a fallback provider. Deliberately far below
+   *  minViableCallMs: once the primary has failed, a short shot at a healthy
+   *  fallback beats returning nothing. */
+  minFallbackCallMs: envInt("AI_MIN_FALLBACK_CALL_MS", 4_000),
   /** Budget for an out-of-band healthCheck() probe — deliberately short: a
    *  health probe must never compete with real traffic for the deadline. */
   healthCheckMs: envInt("AI_HEALTH_CHECK_MS", 5_000)
+} as const;
+
+/**
+ * Bulk (multi-practical) job behaviour.
+ *
+ * The tension this encodes: fanning a job out across providers draws on four
+ * separate daily quotas and runs in parallel, but different models write with
+ * different voice, so a distributed manual can read slightly inconsistently.
+ * The default therefore keeps a job on ONE model while the primary is healthy
+ * (voice consistency) and only fans out when the job is big enough that quota
+ * and speed matter more, or when the primary is already rate-limiting.
+ */
+export const BULK_CONFIG = {
+  /** At or above this many practicals, distribute across healthy providers.
+   *  Below it, every practical uses the normal priority-order chain. */
+  distributeThreshold: envInt("BULK_DISTRIBUTE_THRESHOLD", 10),
+  /** When true (default) a job stays on the top provider while it is healthy,
+   *  even at/above the threshold — trading raw throughput for a consistent
+   *  authorial voice across the manual. Distribution still kicks in the
+   *  moment that provider starts cooling. */
+  preferSingleModelWhenHealthy: envBool("PREFER_SINGLE_MODEL_WHEN_HEALTHY", true),
+  /** In-flight practicals. Clamped by the server's own MAX_CONCURRENT guard
+   *  (lib/api-security.ts) — this pool sits underneath the existing limits,
+   *  it never raises them. */
+  concurrency: envInt("BULK_CONCURRENCY", 3)
 } as const;
 
 export const HEALTH_CONFIG = {
@@ -183,6 +269,20 @@ export const HEALTH_CONFIG = {
    *  automatic: the first request after this window probes it again. */
   cooldownMs: envInt("AI_HEALTH_COOLDOWN_MS", 60_000),
   /** A rate-limited provider is parked for this long so the caller's own
-   *  retry doesn't immediately hammer the same limit again. */
-  rateLimitCooldownMs: envInt("AI_HEALTH_RATE_LIMIT_COOLDOWN_MS", 30_000)
+   *  retry doesn't immediately hammer the same limit again. Used for a
+   *  short-window (per-minute) limit. */
+  rateLimitCooldownMs: envInt("AI_HEALTH_RATE_LIMIT_COOLDOWN_MS", 30_000),
+  /**
+   * Parked much longer when the provider reports a DAILY/quota exhaustion
+   * rather than a burst limit. These are the failures that actually broke the
+   * app: a 30s cooldown on an exhausted 100k-token/day tier just means every
+   * subsequent request pays Groq's latency again to be told "no" for the next
+   * several hours. A provider's own Retry-After still wins when it sends one.
+   */
+  quotaCooldownMs: envInt("AI_HEALTH_QUOTA_COOLDOWN_MS", 20 * 60_000),
+  /** Repeated unparseable output cools a provider too — a model that cannot
+   *  hold the JSON contract is useless for this app regardless of how
+   *  healthy its transport looks. */
+  malformedCooldownMs: envInt("AI_HEALTH_MALFORMED_COOLDOWN_MS", 90_000),
+  malformedThreshold: envInt("AI_HEALTH_MALFORMED_THRESHOLD", 2)
 } as const;

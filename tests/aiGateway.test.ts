@@ -90,9 +90,11 @@ afterEach(() => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("configuration", () => {
-  it("orders the failover chain Groq -> Gemini -> OpenRouter -> NVIDIA", async () => {
+  it("orders fast+reliable first and slow/flaky last", async () => {
     const { PROVIDER_PRIORITY } = await import("@/lib/ai/config");
-    expect(PROVIDER_PRIORITY).toEqual(["groq", "gemini", "openrouter", "nvidia"]);
+    // OpenRouter is both the slowest and the likeliest to return unparseable
+    // JSON, so reaching it should mean the other three are truly unavailable.
+    expect(PROVIDER_PRIORITY).toEqual(["groq", "nvidia", "gemini", "openrouter"]);
   });
 
   it("routes every task through the same Groq-first chain (no behaviour change yet)", async () => {
@@ -124,7 +126,7 @@ describe("configuration", () => {
 describe("registry", () => {
   it("self-registers all four providers", async () => {
     const { registeredProviderIds } = await import("@/lib/ai/registry");
-    expect(registeredProviderIds()).toEqual(["groq", "gemini", "openrouter", "nvidia"]);
+    expect(registeredProviderIds()).toEqual(["groq", "nvidia", "gemini", "openrouter"]);
   });
 
   it("exposes the full metadata set for each provider", async () => {
@@ -307,15 +309,15 @@ describe("automatic failover", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("falls over to Gemini when Groq rate-limits", async () => {
+  it("falls over to the next provider when Groq rate-limits", async () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.RateLimitError(429, {}, "slow down", new Headers())
     );
-    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
+    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.ok && result.content).toBe("from gemini");
-    expect(result.providerId).toBe("gemini");
+    expect(result.ok && result.content).toBe("from nvidia");
+    expect(result.providerId).toBe("nvidia");
     expect(result.fallbackCount).toBe(1);
   });
 
@@ -323,33 +325,33 @@ describe("automatic failover", () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.AuthenticationError(401, {}, "bad key", new Headers())
     );
-    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
+    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.providerId).toBe("gemini");
+    expect(result.providerId).toBe("nvidia");
   });
 
   it("falls over on a timeout", async () => {
     groqCreate.mockRejectedValueOnce(new actualGroq.default.APIConnectionTimeoutError());
-    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
+    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.providerId).toBe("gemini");
+    expect(result.providerId).toBe("nvidia");
   });
 
-  it("walks the whole chain down to NVIDIA", async () => {
+  it("walks the whole chain down to the last provider", async () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.InternalServerError(503, {}, "down", new Headers())
     );
     mockFetchByHost({
-      gemini: () => jsonResponse({ error: "unavailable" }, 503),
-      openrouter: () => jsonResponse({ error: "rate limited" }, 429),
-      nvidia: () => jsonResponse(openAiBody("from nvidia"))
+      nvidia: () => jsonResponse({ error: "unavailable" }, 503),
+      gemini: () => jsonResponse({ error: "rate limited" }, 429),
+      openrouter: () => jsonResponse(openAiBody("from openrouter"))
     });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.ok && result.content).toBe("from nvidia");
-    expect(result.providerId).toBe("nvidia");
+    expect(result.ok && result.content).toBe("from openrouter");
+    expect(result.providerId).toBe("openrouter");
     expect(result.fallbackCount).toBe(3);
   });
 
@@ -368,15 +370,15 @@ describe("automatic failover", () => {
   });
 
   it("skips unconfigured providers entirely", async () => {
-    setKeys("GROQ_API_KEY", "NVIDIA_API_KEY");
+    setKeys("GROQ_API_KEY", "OPENROUTER_API_KEY");
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.InternalServerError(500, {}, "boom", new Headers())
     );
-    const fetchMock = mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
+    const fetchMock = mockFetchByHost({ openrouter: () => jsonResponse(openAiBody("from openrouter")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.providerId).toBe("nvidia");
-    // Gemini and OpenRouter have no key, so they were never called.
+    expect(result.providerId).toBe("openrouter");
+    // NVIDIA and Gemini have no key, so they were never called.
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -540,11 +542,11 @@ describe("logging", () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.RateLimitError(429, {}, "slow", new Headers())
     );
-    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("ok")) });
+    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("ok")) });
     const { generate } = await import("@/lib/ai/gateway");
     await generate(baseRequest, { attempt: 1 });
     const okLine = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("status=ok"))!;
-    expect(okLine).toContain("provider=gemini");
+    expect(okLine).toContain("provider=nvidia");
     expect(okLine).toContain("fallback=1");
   });
 

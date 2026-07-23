@@ -1,6 +1,6 @@
-import { TIMEOUT_CONFIG, type TaskType } from "@/lib/ai/config";
+import { PROVIDERS, TIMEOUT_CONFIG, type ProviderId, type TaskType } from "@/lib/ai/config";
 import { validateAiEnvironment } from "@/lib/ai/env";
-import { recordFailure, recordSuccess } from "@/lib/ai/health";
+import { getAllHealth, recordFailure, recordSuccess, soonestRecoveryMs } from "@/lib/ai/health";
 import "@/lib/ai/providers";
 import { getProviderMetadata, registeredProviderIds, resolveChain } from "@/lib/ai/registry";
 import { sanitizeMessage } from "@/lib/ai/providers/base";
@@ -43,6 +43,11 @@ export type GatewayCallContext = {
   /** Absolute epoch-ms deadline for the whole route. Failover past this is
    *  pointless, so it gates whether the next provider is even attempted. */
   deadline?: number;
+  /** Pin this provider to the head of the chain when it is configured and
+   *  healthy. Used by bulk distribution to spread a job across providers'
+   *  separate quotas; the rest of the chain still follows as failover, so a
+   *  pinned provider failing costs that ONE item, not the job. */
+  preferProvider?: ProviderId;
 };
 
 export type GatewayResult = ProviderResult & {
@@ -80,7 +85,31 @@ function remaining(context: GatewayCallContext): number | null {
 function budgetAllowsAnotherProvider(context: GatewayCallContext): boolean {
   const left = remaining(context);
   if (left === null) return true;
-  return left >= TIMEOUT_CONFIG.minViableCallMs + TIMEOUT_CONFIG.responseMarginMs;
+  // Deliberately a much lower bar than the FIRST attempt requires. The old
+  // gate demanded a full minViableCallMs (10s) before failing over, which —
+  // combined with the primary being handed the whole budget — is exactly why
+  // the chain kept stopping at "insufficient budget remaining to fail over"
+  // and never reached the last provider. Once the primary has already failed,
+  // a short shot at a healthy fallback strictly beats returning nothing.
+  return left >= TIMEOUT_CONFIG.minFallbackCallMs + TIMEOUT_CONFIG.responseMarginMs;
+}
+
+/**
+ * The timeout for one provider attempt.
+ *
+ * THE fix for the reported failure mode. Previously each provider was handed
+ * `min(requestTimeout, wholeRemainingBudget)`, so a single slow backend
+ * (OpenRouter at 20-50s) consumed the entire request deadline and the chain
+ * never reached the providers behind it. Now every provider gets a short,
+ * individually-tunable leash; the request deadline still applies as a hard
+ * ceiling on top.
+ */
+function attemptTimeoutFor(providerId: ProviderId, request: ProviderRequest, context: GatewayCallContext): number {
+  const perProvider = PROVIDERS[providerId].attemptTimeoutMs ?? TIMEOUT_CONFIG.providerAttemptMs;
+  const left = remaining(context);
+  const ceiling =
+    left === null ? request.timeoutMs : Math.min(request.timeoutMs, Math.max(0, left - TIMEOUT_CONFIG.responseMarginMs));
+  return Math.min(perProvider, ceiling);
 }
 
 function logAttempt(params: {
@@ -139,7 +168,15 @@ export async function generate(
   const task = context.task ?? "default";
   const requestId = context.requestId ?? newRequestId();
   const estimatedTokens = estimateTokens(request.prompt);
-  const chain = resolveChain(task);
+  let chain = resolveChain(task);
+
+  // Move a pinned provider to the front, keeping the remainder as failover.
+  // Silently ignored when that provider is unconfigured or cooling — a pin is
+  // a preference, never an override of health.
+  if (context.preferProvider) {
+    const pinned = chain.find((p) => p.id === context.preferProvider);
+    if (pinned) chain = [pinned, ...chain.filter((p) => p.id !== pinned.id)];
+  }
 
   if (chain.length === 0) {
     const failure: ProviderFailure = {
@@ -155,20 +192,16 @@ export async function generate(
 
   let lastFailure: ProviderFailure = { kind: "unavailable", message: "no provider attempted" };
   let lastProvider = chain[0];
+  /** Server-side only: which providers were tried and why each declined.
+   *  Logged on the all-down path so an operator can see the whole picture in
+   *  one line, and never returned to the client. */
+  const attempted: string[] = [];
 
   for (let index = 0; index < chain.length; index++) {
     const provider = chain[index];
     lastProvider = provider;
 
-    // Recompute the per-call timeout for each provider: an earlier failure
-    // has already consumed budget, so a later provider must not be handed
-    // the original (now unaffordable) timeout.
-    const left = remaining(context);
-    const timeoutMs =
-      left === null
-        ? request.timeoutMs
-        : Math.min(request.timeoutMs, Math.max(0, left - TIMEOUT_CONFIG.responseMarginMs));
-
+    const timeoutMs = attemptTimeoutFor(provider.id, request, context);
     const startedAt = Date.now();
     const result = await provider.generate({ ...request, timeoutMs });
     const latencyMs = Date.now() - startedAt;
@@ -195,7 +228,11 @@ export async function generate(
       };
     }
 
-    recordFailure(provider.id, result.failure.kind, latencyMs);
+    recordFailure(provider.id, result.failure.kind, latencyMs, {
+      retryAfterMs: result.failure.retryAfterMs,
+      message: result.failure.message
+    });
+    attempted.push(`${provider.id}:${result.failure.kind}`);
     lastFailure = result.failure;
 
     if (!shouldFailover(result.failure.kind)) break;
@@ -209,6 +246,15 @@ export async function generate(
     }
   }
 
+  // Every eligible provider declined. Log the full picture server-side —
+  // which providers were tried and why each one refused — so an operator can
+  // diagnose from one line. None of this reaches the user: routes map this
+  // onto a friendly "temporarily unavailable" message.
+  console.error(
+    `[LabDraft AI] req=${requestId} task=${task} status=exhausted ` +
+      `tried=${attempted.join(",") || "none"} recovery_ms=${soonestRecoveryMs() ?? "unknown"}`
+  );
+
   return {
     ok: false,
     failure: lastFailure,
@@ -216,6 +262,33 @@ export async function generate(
     model: lastProvider.model,
     fallbackCount: Math.max(0, chain.length - 1),
     requestId
+  };
+}
+
+/**
+ * Lightweight snapshot of the whole pool: which providers exist, whether they
+ * are configured, healthy, cooling and until when, plus rolling counters.
+ * Safe to serialize (no secrets) and cheap enough to expose on an
+ * admin/debug route later.
+ */
+export function getPoolStatus() {
+  const health = new Map(getAllHealth().map((h) => [h.id, h]));
+  return {
+    order: describeChain(),
+    soonestRecoveryMs: soonestRecoveryMs(),
+    providers: getProviderMetadata().map((meta) => {
+      const h = health.get(meta.id);
+      return {
+        ...meta,
+        status: h?.healthy === false ? ("cooling" as const) : ("healthy" as const),
+        cooldownUntil: h?.cooldownUntil ?? null,
+        successCount: h?.successCount ?? 0,
+        failureCount: h?.failureCount ?? 0,
+        consecutiveFailures: h?.consecutiveFailures ?? 0,
+        lastFailureKind: h?.lastFailureKind ?? null,
+        lastLatencyMs: h?.lastLatencyMs ?? null
+      };
+    })
   };
 }
 

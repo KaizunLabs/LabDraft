@@ -44,7 +44,7 @@ describe("generateCompletion retry policy", () => {
     const { generateCompletion } = await import("@/lib/ai/client");
     create.mockResolvedValueOnce({ choices: [{ message: { content: "ok" } }] });
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
-    expect(result).toEqual({ ok: true, content: "ok" });
+    expect(result).toMatchObject({ ok: true, content: "ok" });
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -53,7 +53,7 @@ describe("generateCompletion retry policy", () => {
     create.mockRejectedValueOnce(new actual.default.BadRequestError(400, {}, "bad request", new Headers()));
     const start = Date.now();
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
-    expect(result).toEqual({ ok: false, timedOut: false });
+    expect(result).toMatchObject({ ok: false, timedOut: false });
     expect(create).toHaveBeenCalledTimes(1);
     // No retry means no backoff pause either.
     expect(Date.now() - start).toBeLessThan(200);
@@ -65,7 +65,7 @@ describe("generateCompletion retry policy", () => {
       .mockRejectedValueOnce(new actual.default.InternalServerError(500, {}, "boom", new Headers()))
       .mockResolvedValueOnce({ choices: [{ message: { content: "recovered" } }] });
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
-    expect(result).toEqual({ ok: true, content: "recovered" });
+    expect(result).toMatchObject({ ok: true, content: "recovered" });
     expect(create).toHaveBeenCalledTimes(2);
   });
 
@@ -77,7 +77,7 @@ describe("generateCompletion retry policy", () => {
     const start = Date.now();
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
     const elapsed = Date.now() - start;
-    expect(result).toEqual({ ok: true, content: "recovered" });
+    expect(result).toMatchObject({ ok: true, content: "recovered" });
     expect(create).toHaveBeenCalledTimes(2);
     // Meaningfully longer than the 400ms generic pause, well under the cap.
     expect(elapsed).toBeGreaterThanOrEqual(2_500);
@@ -93,7 +93,7 @@ describe("generateCompletion retry policy", () => {
     const start = Date.now();
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
     const elapsed = Date.now() - start;
-    expect(result).toEqual({ ok: true, content: "recovered" });
+    expect(result).toMatchObject({ ok: true, content: "recovered" });
     // ~1s from the header, not the ~3s default.
     expect(elapsed).toBeGreaterThanOrEqual(900);
     expect(elapsed).toBeLessThan(2_500);
@@ -103,7 +103,7 @@ describe("generateCompletion retry policy", () => {
     const { generateCompletion } = await import("@/lib/ai/client");
     create.mockRejectedValueOnce(new actual.default.APIConnectionTimeoutError());
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
-    expect(result).toEqual({ ok: false, timedOut: true });
+    expect(result).toMatchObject({ ok: false, timedOut: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -113,7 +113,7 @@ describe("generateCompletion retry policy", () => {
     // Enough for exactly one attempt, not enough left afterward for the
     // rate-limit backoff plus a second real attempt.
     const result = await generateCompletion("prompt", {}, deadlineIn(12_000));
-    expect(result).toEqual({ ok: false, timedOut: true });
+    expect(result).toMatchObject({ ok: false, timedOut: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
 });
