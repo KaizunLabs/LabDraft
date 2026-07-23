@@ -1,0 +1,131 @@
+import { PROVIDERS } from "@/lib/ai/config";
+import {
+  classifyHttpStatus,
+  classifyThrown,
+  defineProvider,
+  parseRetryAfterMs,
+  readApiKey,
+  sanitizeMessage
+} from "@/lib/ai/providers/base";
+import { registerProvider } from "@/lib/ai/registry-store";
+import type { ProviderRequest, ProviderResult, TokenUsage } from "@/lib/ai/types";
+
+/**
+ * Google Gemini provider, via the Generative Language REST API.
+ *
+ * Gemini does not speak the OpenAI wire format — it uses
+ * `:generateContent` with `contents[].parts[]` and `generationConfig` — so it
+ * gets its own adapter rather than being forced through the shared
+ * OpenAI-compatible transport. Written against `fetch` for the same reason
+ * that transport is: one JSON POST does not justify an SDK dependency.
+ *
+ * The API key travels in the `x-goog-api-key` header rather than the `?key=`
+ * query parameter Google's docs often show — a URL-embedded credential ends
+ * up in access logs and error messages, which is exactly what the log
+ * sanitizer exists to prevent.
+ */
+
+type GeminiPart = { text?: string };
+type GeminiCandidate = { content?: { parts?: GeminiPart[] }; finishReason?: string };
+type GeminiResponse = {
+  candidates?: GeminiCandidate[];
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    totalTokenCount?: number;
+  };
+  promptFeedback?: { blockReason?: string };
+};
+
+/** Joins every text part of the first candidate. Gemini may split a single
+ *  logical answer across parts, so concatenating is required — reading only
+ *  `parts[0]` silently truncates. */
+function readContent(body: GeminiResponse): string {
+  const parts = body.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return "";
+  return parts.map((part) => part.text ?? "").join("");
+}
+
+function readUsage(body: GeminiResponse): TokenUsage | undefined {
+  const usage = body.usageMetadata;
+  if (!usage) return undefined;
+  return {
+    promptTokens: usage.promptTokenCount,
+    completionTokens: usage.candidatesTokenCount,
+    totalTokens: usage.totalTokenCount
+  };
+}
+
+async function generate(request: ProviderRequest): Promise<ProviderResult> {
+  const config = PROVIDERS.gemini;
+  const apiKey = readApiKey("gemini");
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      failure: { kind: "auth", message: `${config.apiKeyEnvVar} is not set` }
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), request.timeoutMs);
+
+  try {
+    const response = await fetch(
+      `${config.baseUrl}/models/${encodeURIComponent(config.model())}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: request.prompt }] }],
+          generationConfig: {
+            temperature: request.temperature,
+            topP: 0.9,
+            maxOutputTokens: request.maxTokens
+          }
+        }),
+        signal: controller.signal
+      }
+    );
+
+    if (!response.ok) {
+      const detail = sanitizeMessage(await response.text().catch(() => ""));
+      return {
+        ok: false,
+        failure: {
+          kind: classifyHttpStatus(response.status),
+          status: response.status,
+          retryAfterMs: parseRetryAfterMs(response.headers),
+          message: `${response.status} ${detail}`.trim()
+        }
+      };
+    }
+
+    const body = (await response.json()) as GeminiResponse;
+
+    // A safety block returns HTTP 200 with no candidates. Classified as
+    // `permanent` because it is a property of this prompt, not of Gemini —
+    // failing over would send the same blocked prompt to every other
+    // provider for the same outcome.
+    const blockReason = body.promptFeedback?.blockReason;
+    if (blockReason) {
+      return {
+        ok: false,
+        failure: { kind: "permanent", message: `blocked by safety filter (${blockReason})` }
+      };
+    }
+
+    return { ok: true, content: readContent(body), usage: readUsage(body) };
+  } catch (err) {
+    return { ok: false, failure: classifyThrown(err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const geminiProvider = defineProvider({ id: "gemini", generate });
+
+registerProvider(geminiProvider);

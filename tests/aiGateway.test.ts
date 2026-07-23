@@ -1,201 +1,575 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Locks down the Phase 0.1 AI Gateway abstraction: provider routing, the
- * normalized failure taxonomy, token-usage reporting, and the invariant that
- * a provider performs exactly one call and never retries internally.
+ * End-to-end coverage of the production AI Gateway: the real provider
+ * implementations, the registry, failover, health/cooldown, and log safety.
  *
- * Mocks `groq-sdk` the same way tests/aiClientRetry.test.ts does — the real
- * error classes are kept (so `instanceof` classification is exercised for
- * real) while the network call is replaced with a controllable mock.
+ * Deliberately exercises the REAL providers rather than fake ones — only the
+ * transports are mocked (`groq-sdk` for Groq, global `fetch` for the three
+ * HTTP providers). That way the normalized failure taxonomy, request shaping
+ * and response parsing are all genuinely under test, not stubbed past.
  */
 
-const actual = await vi.importActual<typeof import("groq-sdk")>("groq-sdk");
-const create = vi.fn();
+const actualGroq = await vi.importActual<typeof import("groq-sdk")>("groq-sdk");
+const groqCreate = vi.fn();
 
 vi.mock("groq-sdk", async () => {
   const real = await vi.importActual<typeof import("groq-sdk")>("groq-sdk");
   class MockGroq {
-    chat = { completions: { create } };
+    chat = { completions: { create: groqCreate } };
   }
+  // Copy the real error classes onto the mock so `instanceof` classification
+  // is exercised against the same classes the rejections are built from.
   for (const [key, value] of Object.entries(real.default)) {
     (MockGroq as unknown as Record<string, unknown>)[key] = value;
   }
   return { default: MockGroq };
 });
 
-process.env.GROQ_API_KEY = "test-key";
+const ALL_KEYS = ["GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "NVIDIA_API_KEY"] as const;
 
-const baseRequest = { prompt: "p", temperature: 0.2, maxTokens: 100, timeoutMs: 30_000 };
+function setKeys(...enabled: (typeof ALL_KEYS)[number][]) {
+  for (const key of ALL_KEYS) delete process.env[key];
+  for (const key of enabled) process.env[key] = `test-${key.toLowerCase()}`;
+}
 
-describe("gateway routing", () => {
-  it("registers groq and routes to it", async () => {
-    const { registeredProviderIds, route } = await import("@/lib/ai/gateway");
-    expect(registeredProviderIds()).toEqual(["groq"]);
-    expect(route().id).toBe("groq");
+/** OpenAI-shaped success body (OpenRouter + NVIDIA). */
+function openAiBody(content: string) {
+  return {
+    choices: [{ message: { content } }],
+    usage: { prompt_tokens: 7, completion_tokens: 8, total_tokens: 15 }
+  };
+}
+
+/** Gemini-shaped success body. */
+function geminiBody(content: string) {
+  return {
+    candidates: [{ content: { parts: [{ text: content }] } }],
+    usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 4, totalTokenCount: 7 }
+  };
+}
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...headers }
+  });
+}
+
+/** Routes the fetch mock by URL so each HTTP provider can be controlled
+ *  independently within a single test. */
+function mockFetchByHost(handlers: {
+  gemini?: () => Response | Promise<Response> | never;
+  openrouter?: () => Response | Promise<Response> | never;
+  nvidia?: () => Response | Promise<Response> | never;
+}) {
+  const fetchMock = vi.fn(async (url: string | URL, _init?: RequestInit) => {
+    const href = String(url);
+    if (href.includes("generativelanguage.googleapis.com") && handlers.gemini) return handlers.gemini();
+    if (href.includes("openrouter.ai") && handlers.openrouter) return handlers.openrouter();
+    if (href.includes("integrate.api.nvidia.com") && handlers.nvidia) return handlers.nvidia();
+    throw new Error(`unexpected fetch to ${href}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const baseRequest = { prompt: "hello world", temperature: 0.2, maxTokens: 128, timeoutMs: 30_000 };
+
+beforeEach(async () => {
+  groqCreate.mockReset();
+  const { resetHealth } = await import("@/lib/ai/health");
+  resetHealth();
+  setKeys(...ALL_KEYS);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("configuration", () => {
+  it("orders the failover chain Groq -> Gemini -> OpenRouter -> NVIDIA", async () => {
+    const { PROVIDER_PRIORITY } = await import("@/lib/ai/config");
+    expect(PROVIDER_PRIORITY).toEqual(["groq", "gemini", "openrouter", "nvidia"]);
   });
 
-  it("exposes the resolved model, defaulting when AI_MODEL is unset", async () => {
-    const { route } = await import("@/lib/ai/gateway");
-    expect(route().model).toBe(process.env.AI_MODEL || "llama-3.3-70b-versatile");
+  it("routes every task through the same Groq-first chain (no behaviour change yet)", async () => {
+    const { TASK_ROUTING, TASK_TYPES, PROVIDER_PRIORITY } = await import("@/lib/ai/config");
+    for (const task of TASK_TYPES) {
+      expect(TASK_ROUTING[task], task).toEqual(PROVIDER_PRIORITY);
+    }
+  });
+
+  it("honours the historical AI_MODEL override for Groq", async () => {
+    const { PROVIDERS } = await import("@/lib/ai/config");
+    const previous = process.env.AI_MODEL;
+    process.env.AI_MODEL = "legacy-model";
+    delete process.env.GROQ_MODEL;
+    expect(PROVIDERS.groq.model()).toBe("legacy-model");
+    if (previous === undefined) delete process.env.AI_MODEL;
+    else process.env.AI_MODEL = previous;
+  });
+
+  it("stores only the NAME of each API key variable, never a value", async () => {
+    const { PROVIDERS } = await import("@/lib/ai/config");
+    const serialized = JSON.stringify(PROVIDERS);
+    expect(serialized).toContain("GROQ_API_KEY");
+    expect(serialized).not.toContain("test-groq_api_key");
   });
 });
 
-describe("groq provider — normalized failures", () => {
-  beforeEach(() => create.mockReset());
+// ─────────────────────────────────────────────────────────────────────────
+describe("registry", () => {
+  it("self-registers all four providers", async () => {
+    const { registeredProviderIds } = await import("@/lib/ai/registry");
+    expect(registeredProviderIds()).toEqual(["groq", "gemini", "openrouter", "nvidia"]);
+  });
 
-  it("returns content and token usage on success", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockResolvedValueOnce({
-      choices: [{ message: { content: "hello" } }],
-      usage: { prompt_tokens: 11, completion_tokens: 22, total_tokens: 33 }
+  it("exposes the full metadata set for each provider", async () => {
+    const { getProviderMetadata } = await import("@/lib/ai/registry");
+    const groq = getProviderMetadata().find((m) => m.id === "groq")!;
+    expect(groq).toMatchObject({
+      id: "groq",
+      displayName: "Groq",
+      priority: 1,
+      enabled: true,
+      healthy: true,
+      supportsJSON: true,
+      supportsStreaming: true,
+      supportsImages: false
     });
-    const result = await groqProvider.complete(baseRequest);
+    expect(groq.maxTokens).toBeGreaterThan(0);
+    expect(groq.defaultModel).toBeTruthy();
+    expect(Array.isArray(groq.recommendedTasks)).toBe(true);
+  });
+
+  it("reports Gemini as the only image-capable provider", async () => {
+    const { getProviderMetadata } = await import("@/lib/ai/registry");
+    const imageCapable = getProviderMetadata().filter((m) => m.supportsImages).map((m) => m.id);
+    expect(imageCapable).toEqual(["gemini"]);
+  });
+
+  it("excludes unconfigured providers from the chain", async () => {
+    setKeys("GROQ_API_KEY");
+    const { resolveChain } = await import("@/lib/ai/registry");
+    expect(resolveChain().map((p) => p.id)).toEqual(["groq"]);
+  });
+
+  it("returns an empty chain when nothing is configured", async () => {
+    setKeys();
+    const { resolveChain } = await import("@/lib/ai/registry");
+    expect(resolveChain()).toEqual([]);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("providers work independently", () => {
+  it("Groq generates and reports usage", async () => {
+    const { groqProvider } = await import("@/lib/ai/providers/groq");
+    groqCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: "groq answer" } }],
+      usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 }
+    });
+    const result = await groqProvider.generate(baseRequest);
     expect(result).toEqual({
       ok: true,
-      content: "hello",
-      usage: { promptTokens: 11, completionTokens: 22, totalTokens: 33 }
+      content: "groq answer",
+      usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 }
     });
   });
 
-  it("omits usage entirely when the provider reports none", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockResolvedValueOnce({ choices: [{ message: { content: "hi" } }] });
-    const result = await groqProvider.complete(baseRequest);
-    expect(result).toEqual({ ok: true, content: "hi", usage: undefined });
+  it("Gemini generates and reports usage", async () => {
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("gemini answer")) });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    const result = await geminiProvider.generate(baseRequest);
+    expect(result).toEqual({
+      ok: true,
+      content: "gemini answer",
+      usage: { promptTokens: 3, completionTokens: 4, totalTokens: 7 }
+    });
   });
 
-  it("classifies a timeout", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockRejectedValueOnce(new actual.default.APIConnectionTimeoutError());
-    const result = await groqProvider.complete(baseRequest);
+  it("Gemini concatenates multi-part responses instead of truncating", async () => {
+    mockFetchByHost({
+      gemini: () =>
+        jsonResponse({ candidates: [{ content: { parts: [{ text: "part one " }, { text: "part two" }] } }] })
+    });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    const result = await geminiProvider.generate(baseRequest);
+    expect(result.ok && result.content).toBe("part one part two");
+  });
+
+  it("Gemini sends the key as a header, never in the URL", async () => {
+    const fetchMock = mockFetchByHost({ gemini: () => jsonResponse(geminiBody("ok")) });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    await geminiProvider.generate(baseRequest);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).not.toContain("key=");
+    expect((init!.headers as Record<string, string>)["x-goog-api-key"]).toBeTruthy();
+  });
+
+  it("Gemini treats a safety block as permanent (never worth failing over)", async () => {
+    mockFetchByHost({ gemini: () => jsonResponse({ promptFeedback: { blockReason: "SAFETY" } }) });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    const result = await geminiProvider.generate(baseRequest);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.failure.kind).toBe("timeout");
+    if (!result.ok) expect(result.failure.kind).toBe("permanent");
   });
 
-  it("classifies non-retryable 4xx as permanent", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    const permanentErrors = [
-      new actual.default.BadRequestError(400, {}, "nope", new Headers()),
-      new actual.default.AuthenticationError(401, {}, "nope", new Headers()),
-      new actual.default.PermissionDeniedError(403, {}, "nope", new Headers()),
-      new actual.default.NotFoundError(404, {}, "nope", new Headers()),
-      new actual.default.UnprocessableEntityError(422, {}, "nope", new Headers())
-    ];
-    for (const error of permanentErrors) {
-      create.mockReset();
-      create.mockRejectedValueOnce(error);
-      const result = await groqProvider.complete(baseRequest);
-      expect(result.ok, `status ${error.status}`).toBe(false);
-      if (!result.ok) {
-        expect(result.failure.kind, `status ${error.status}`).toBe("permanent");
-        expect(result.failure.status, `status ${error.status}`).toBe(error.status);
-      }
-    }
+  it("OpenRouter generates and sends its attribution headers", async () => {
+    const fetchMock = mockFetchByHost({ openrouter: () => jsonResponse(openAiBody("openrouter answer")) });
+    const { openRouterProvider } = await import("@/lib/ai/providers/openrouter");
+    const result = await openRouterProvider.generate(baseRequest);
+    expect(result.ok && result.content).toBe("openrouter answer");
+    const headers = fetchMock.mock.calls[0][1]!.headers as Record<string, string>;
+    expect(headers["HTTP-Referer"]).toBeTruthy();
+    expect(headers["X-Title"]).toBeTruthy();
+    expect(headers.Authorization).toMatch(/^Bearer /);
   });
 
-  it("classifies 429 as rate_limit and surfaces retry-after in ms", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockRejectedValueOnce(
-      new actual.default.RateLimitError(429, {}, "slow down", new Headers({ "retry-after": "2" }))
-    );
-    const result = await groqProvider.complete(baseRequest);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.failure.kind).toBe("rate_limit");
-      expect(result.failure.retryAfterMs).toBe(2000);
-    }
-  });
-
-  it("reports a null retry-after when the provider sent no header", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockRejectedValueOnce(new actual.default.RateLimitError(429, {}, "slow", new Headers()));
-    const result = await groqProvider.complete(baseRequest);
-    if (!result.ok) expect(result.failure.retryAfterMs).toBeNull();
-  });
-
-  it("classifies 5xx as transient", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockRejectedValueOnce(new actual.default.InternalServerError(500, {}, "boom", new Headers()));
-    const result = await groqProvider.complete(baseRequest);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.failure.kind).toBe("transient");
-  });
-
-  it("never throws — a raw non-SDK error still comes back normalized", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockRejectedValueOnce(new Error("socket hang up"));
-    const result = await groqProvider.complete(baseRequest);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.failure.kind).toBe("transient");
-  });
-
-  it("performs exactly one call and never retries internally", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockRejectedValueOnce(new actual.default.InternalServerError(500, {}, "boom", new Headers()));
-    await groqProvider.complete(baseRequest);
-    // Retry policy belongs to lib/ai/client.ts. A provider retrying on its own
-    // would silently stack attempts past the route's execution budget.
-    expect(create).toHaveBeenCalledTimes(1);
-  });
-
-  it("passes the caller's resolved parameters straight through to the SDK", async () => {
-    const { groqProvider } = await import("@/lib/ai/providers/groq");
-    create.mockResolvedValueOnce({ choices: [{ message: { content: "" } }] });
-    await groqProvider.complete({ prompt: "the prompt", temperature: 0.7, maxTokens: 512, timeoutMs: 1234 });
-    const [body, options] = create.mock.calls[0];
-    expect(body.messages).toEqual([{ role: "user", content: "the prompt" }]);
-    expect(body.temperature).toBe(0.7);
-    expect(body.max_tokens).toBe(512);
+  it("NVIDIA generates via the shared OpenAI-compatible transport", async () => {
+    const fetchMock = mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("nvidia answer")) });
+    const { nvidiaProvider } = await import("@/lib/ai/providers/nvidia");
+    const result = await nvidiaProvider.generate(baseRequest);
+    expect(result.ok && result.content).toBe("nvidia answer");
+    const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+    expect(body.messages).toEqual([{ role: "user", content: "hello world" }]);
+    expect(body.max_tokens).toBe(128);
     expect(body.stream).toBe(false);
-    expect(options.timeout).toBe(1234);
+  });
+
+  it("every provider exposes the same interface shape", async () => {
+    const providers = await import("@/lib/ai/providers");
+    for (const provider of Object.values(providers)) {
+      expect(typeof provider.generate, provider.id).toBe("function");
+      expect(typeof provider.healthCheck, provider.id).toBe("function");
+      expect(typeof provider.isConfigured, provider.id).toBe("function");
+      expect(typeof provider.supportsJSON, provider.id).toBe("function");
+      expect(typeof provider.supportsStreaming, provider.id).toBe("function");
+      expect(typeof provider.supportsImages, provider.id).toBe("function");
+      expect(typeof provider.getModelInfo(), provider.id).toBe("object");
+    }
   });
 });
 
-describe("gateway structured logging", () => {
-  beforeEach(() => create.mockReset());
+// ─────────────────────────────────────────────────────────────────────────
+describe("failure classification", () => {
+  it("maps HTTP statuses onto the failover-aware taxonomy", async () => {
+    const { classifyHttpStatus } = await import("@/lib/ai/providers/base");
+    expect(classifyHttpStatus(401)).toBe("auth");
+    expect(classifyHttpStatus(403)).toBe("auth");
+    expect(classifyHttpStatus(400)).toBe("permanent");
+    expect(classifyHttpStatus(422)).toBe("permanent");
+    expect(classifyHttpStatus(404)).toBe("unavailable");
+    expect(classifyHttpStatus(429)).toBe("rate_limit");
+    expect(classifyHttpStatus(503)).toBe("unavailable");
+    expect(classifyHttpStatus(500)).toBe("transient");
+  });
 
-  it("logs provider, model, latency, attempt and token usage on success", async () => {
-    const { complete } = await import("@/lib/ai/gateway");
+  it("fails over on everything except a malformed request", async () => {
+    const { shouldFailover } = await import("@/lib/ai/types");
+    expect(shouldFailover("permanent")).toBe(false);
+    for (const kind of ["timeout", "rate_limit", "auth", "unavailable", "transient"] as const) {
+      expect(shouldFailover(kind), kind).toBe(true);
+    }
+  });
+
+  it("only retries the same provider for rate limits and transient errors", async () => {
+    const { isRetryableSameProvider } = await import("@/lib/ai/types");
+    expect(isRetryableSameProvider("rate_limit")).toBe(true);
+    expect(isRetryableSameProvider("transient")).toBe(true);
+    for (const kind of ["timeout", "auth", "unavailable", "permanent"] as const) {
+      expect(isRetryableSameProvider(kind), kind).toBe(false);
+    }
+  });
+
+  it("reports a missing key as auth rather than throwing", async () => {
+    setKeys("GROQ_API_KEY");
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    const result = await geminiProvider.generate(baseRequest);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure.kind).toBe("auth");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("automatic failover", () => {
+  it("uses Groq when it succeeds and never touches another provider", async () => {
+    const fetchMock = mockFetchByHost({});
+    groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: "from groq" } }] });
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.ok && result.content).toBe("from groq");
+    expect(result.providerId).toBe("groq");
+    expect(result.fallbackCount).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("falls over to Gemini when Groq rate-limits", async () => {
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.RateLimitError(429, {}, "slow down", new Headers())
+    );
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.ok && result.content).toBe("from gemini");
+    expect(result.providerId).toBe("gemini");
+    expect(result.fallbackCount).toBe(1);
+  });
+
+  it("falls over on an auth failure — the strongest failover case", async () => {
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.AuthenticationError(401, {}, "bad key", new Headers())
+    );
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.providerId).toBe("gemini");
+  });
+
+  it("falls over on a timeout", async () => {
+    groqCreate.mockRejectedValueOnce(new actualGroq.default.APIConnectionTimeoutError());
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.providerId).toBe("gemini");
+  });
+
+  it("walks the whole chain down to NVIDIA", async () => {
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.InternalServerError(503, {}, "down", new Headers())
+    );
+    mockFetchByHost({
+      gemini: () => jsonResponse({ error: "unavailable" }, 503),
+      openrouter: () => jsonResponse({ error: "rate limited" }, 429),
+      nvidia: () => jsonResponse(openAiBody("from nvidia"))
+    });
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.ok && result.content).toBe("from nvidia");
+    expect(result.providerId).toBe("nvidia");
+    expect(result.fallbackCount).toBe(3);
+  });
+
+  it("does NOT fail over on a malformed request", async () => {
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.BadRequestError(400, {}, "bad request", new Headers())
+    );
+    const fetchMock = mockFetchByHost({});
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure.kind).toBe("permanent");
+    // A 400 would be rejected identically everywhere; trying more providers
+    // would only multiply cost and latency for a guaranteed failure.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("skips unconfigured providers entirely", async () => {
+    setKeys("GROQ_API_KEY", "NVIDIA_API_KEY");
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.InternalServerError(500, {}, "boom", new Headers())
+    );
+    const fetchMock = mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.providerId).toBe("nvidia");
+    // Gemini and OpenRouter have no key, so they were never called.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fail over when the remaining budget cannot fit another call", async () => {
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.InternalServerError(500, {}, "boom", new Headers())
+    );
+    const fetchMock = mockFetchByHost({});
+    const { generate } = await import("@/lib/ai/gateway");
+    // Deadline already effectively expired: another provider cannot finish.
+    const result = await generate(baseRequest, { attempt: 1, deadline: Date.now() + 500 });
+    expect(result.ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("missing API keys never crash the application", () => {
+  it("returns a normalized failure when no provider is configured", async () => {
+    setKeys();
+    const { generate } = await import("@/lib/ai/gateway");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure.kind).toBe("unavailable");
+    expect(result.providerId).toBe("none");
+  });
+
+  it("environment inspection reports availability without throwing", async () => {
+    setKeys("GROQ_API_KEY");
+    const { inspectAiEnvironment } = await import("@/lib/ai/env");
+    const report = inspectAiEnvironment();
+    expect(report.usable).toBe(true);
+    expect(report.configuredCount).toBe(1);
+    expect(report.missing).toContain("GEMINI_API_KEY");
+  });
+
+  it("startup validation does not throw even with zero providers", async () => {
+    setKeys();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { register } = await import("@/instrumentation");
+    await expect(register()).resolves.toBeUndefined();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("health monitoring", () => {
+  it("tracks success and failure counters", async () => {
+    const { recordSuccess, recordFailure, getHealth } = await import("@/lib/ai/health");
+    recordSuccess("groq", 120);
+    recordFailure("groq", "transient", 80);
+    const health = getHealth("groq");
+    expect(health.successCount).toBe(1);
+    expect(health.failureCount).toBe(1);
+    expect(health.consecutiveFailures).toBe(1);
+    expect(health.lastLatencyMs).toBe(80);
+    expect(health.lastSuccessAt).not.toBeNull();
+  });
+
+  it("opens the breaker after the configured consecutive failures", async () => {
+    const { recordFailure, isHealthy } = await import("@/lib/ai/health");
+    const { HEALTH_CONFIG } = await import("@/lib/ai/config");
+    for (let i = 0; i < HEALTH_CONFIG.failureThreshold; i++) {
+      recordFailure("gemini", "transient", 10);
+    }
+    expect(isHealthy("gemini")).toBe(false);
+  });
+
+  it("parks a rate-limited provider immediately", async () => {
+    const { recordFailure, isHealthy } = await import("@/lib/ai/health");
+    recordFailure("openrouter", "rate_limit", 10);
+    expect(isHealthy("openrouter")).toBe(false);
+  });
+
+  it("never opens the breaker for a malformed request", async () => {
+    const { recordFailure, isHealthy } = await import("@/lib/ai/health");
+    for (let i = 0; i < 10; i++) recordFailure("nvidia", "permanent", 5);
+    expect(isHealthy("nvidia")).toBe(true);
+  });
+
+  it("recovers automatically once the cooldown elapses", async () => {
+    vi.useFakeTimers();
+    try {
+      const { recordFailure, isHealthy } = await import("@/lib/ai/health");
+      const { HEALTH_CONFIG } = await import("@/lib/ai/config");
+      recordFailure("gemini", "rate_limit", 10);
+      expect(isHealthy("gemini")).toBe(false);
+      vi.advanceTimersByTime(HEALTH_CONFIG.rateLimitCooldownMs + 1_000);
+      expect(isHealthy("gemini")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a success closes the breaker immediately", async () => {
+    const { recordFailure, recordSuccess, isHealthy } = await import("@/lib/ai/health");
+    recordFailure("gemini", "rate_limit", 10);
+    expect(isHealthy("gemini")).toBe(false);
+    recordSuccess("gemini", 50);
+    expect(isHealthy("gemini")).toBe(true);
+  });
+
+  it("removes an unhealthy provider from the chain", async () => {
+    const { recordFailure } = await import("@/lib/ai/health");
+    const { resolveChain } = await import("@/lib/ai/registry");
+    recordFailure("groq", "rate_limit", 10);
+    expect(resolveChain().map((p) => p.id)).not.toContain("groq");
+  });
+
+  it("falls back to the configured chain when every provider is cooling down", async () => {
+    const { recordFailure } = await import("@/lib/ai/health");
+    const { resolveChain } = await import("@/lib/ai/registry");
+    for (const id of ["groq", "gemini", "openrouter", "nvidia"] as const) {
+      recordFailure(id, "rate_limit", 10);
+    }
+    // A degraded attempt beats a guaranteed failure, and doubles as the probe
+    // that lets a recovered provider close its breaker.
+    expect(resolveChain().length).toBe(4);
+  });
+
+  it("healthCheck() probes a provider without throwing", async () => {
+    groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: "pong" } }] });
+    const { groqProvider } = await import("@/lib/ai/providers/groq");
+    const result = await groqProvider.healthCheck();
+    expect(result.healthy).toBe(true);
+    expect(typeof result.latencyMs).toBe("number");
+  });
+
+  it("healthCheck() reports unconfigured providers as unhealthy", async () => {
+    setKeys("GROQ_API_KEY");
+    const { nvidiaProvider } = await import("@/lib/ai/providers/nvidia");
+    const result = await nvidiaProvider.healthCheck();
+    expect(result.healthy).toBe(false);
+    expect(result.error).toBe("not configured");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("logging", () => {
+  it("identifies the provider, model, latency, request id and token estimate", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    create.mockResolvedValueOnce({
+    groqCreate.mockResolvedValueOnce({
       choices: [{ message: { content: "ok" } }],
       usage: { prompt_tokens: 5, completion_tokens: 6, total_tokens: 11 }
     });
-    await complete(baseRequest, { attempt: 1 });
-    const line = log.mock.calls[0][0] as string;
-    log.mockRestore();
+    const { generate } = await import("@/lib/ai/gateway");
+    await generate(baseRequest, { attempt: 1, requestId: "req123", task: "programming-lab" });
+    const line = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("status=ok"))!;
+    expect(line).toContain("req=req123");
+    expect(line).toContain("task=programming-lab");
     expect(line).toContain("provider=groq");
     expect(line).toContain("model=");
-    expect(line).toContain("status=ok");
-    expect(line).toContain("attempt=1");
     expect(line).toMatch(/latency=\d+ms/);
-    expect(line).toContain("tokens_prompt=5");
-    expect(line).toContain("tokens_completion=6");
+    expect(line).toContain("fallback=0");
+    expect(line).toMatch(/est_tokens=\d+/);
     expect(line).toContain("tokens_total=11");
   });
 
-  it("logs the failure kind and http status on error", async () => {
-    const { complete } = await import("@/lib/ai/gateway");
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    create.mockRejectedValueOnce(new actual.default.RateLimitError(429, {}, "slow down", new Headers()));
-    await complete(baseRequest, { attempt: 2 });
-    const line = err.mock.calls[0][0] as string;
-    err.mockRestore();
-    expect(line).toContain("status=error");
-    expect(line).toContain("kind=rate_limit");
-    expect(line).toContain("http=429");
-    expect(line).toContain("attempt=2");
+  it("records the fallback index on the provider that finally answered", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    groqCreate.mockRejectedValueOnce(
+      new actualGroq.default.RateLimitError(429, {}, "slow", new Headers())
+    );
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("ok")) });
+    const { generate } = await import("@/lib/ai/gateway");
+    await generate(baseRequest, { attempt: 1 });
+    const okLine = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("status=ok"))!;
+    expect(okLine).toContain("provider=gemini");
+    expect(okLine).toContain("fallback=1");
   });
 
-  it("collapses multi-line upstream messages into one log line", async () => {
-    const { complete } = await import("@/lib/ai/gateway");
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    create.mockRejectedValueOnce(new Error("line one\nline two\n\tindented"));
-    await complete(baseRequest, { attempt: 1 });
-    const line = err.mock.calls[0][0] as string;
-    err.mockRestore();
-    expect(line).not.toContain("\n");
-    expect(line).toContain("line one line two indented");
+  it("never logs the prompt", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: "ok" } }] });
+    const { generate } = await import("@/lib/ai/gateway");
+    await generate(
+      { ...baseRequest, prompt: "SECRET_PROMPT_SENTINEL do not log me" },
+      { attempt: 1 }
+    );
+    const all = log.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(all).not.toContain("SECRET_PROMPT_SENTINEL");
+  });
+
+  it("redacts credentials that upstream errors echo back", async () => {
+    const { sanitizeMessage } = await import("@/lib/ai/providers/base");
+    expect(sanitizeMessage("Authorization: Bearer gsk_abcdef1234567890")).not.toContain("abcdef");
+    expect(sanitizeMessage("GET /v1?key=AIzaSyABCDEFGH12345")).not.toContain("AIzaSy");
+    expect(sanitizeMessage("token sk-or-v1-9f8e7d6c5b4a3210")).toContain("[redacted]");
+    expect(sanitizeMessage("nvapi-abcdefgh12345678")).toContain("[redacted]");
+  });
+
+  it("collapses multi-line upstream messages to one line", async () => {
+    const { sanitizeMessage } = await import("@/lib/ai/providers/base");
+    expect(sanitizeMessage("line one\nline two\n\tindented")).toBe("line one line two indented");
   });
 });

@@ -1,26 +1,26 @@
+import type { ProviderId, TaskType } from "@/lib/ai/config";
+
 /**
  * The provider contract every AI backend implements (lib/ai/providers/*).
  *
- * Phase 0.1 introduces this purely as an abstraction boundary — Groq remains
- * the only registered provider and behaviour is unchanged. The point of the
- * boundary is where it sits: a provider performs exactly ONE model call and
- * translates its SDK's failure modes into the normalized `ProviderFailure`
- * below. Everything above it (retry policy, deadline budgeting, parse
- * retries) is provider-agnostic and lives in lib/ai/client.ts, so adding a
- * future provider means writing one adapter, not touching the retry loop.
+ * A provider performs exactly ONE model call and translates its transport's
+ * failure modes into the normalized `ProviderFailure` below. Everything above
+ * it — failover, retry policy, deadline budgeting, health tracking — is
+ * provider-agnostic, so adding a backend means writing one adapter and
+ * registering it, never touching the gateway or the retry loop.
  *
- * No transport/runtime types leak across this boundary: no Groq classes, no
- * `Headers`, no SDK error instances. A caller can reason about a failure
- * entirely from `kind` + `status` + `retryAfterMs`.
+ * No transport types leak across this boundary: no vendor SDK classes, no
+ * `Headers`, no raw responses. A caller reasons about a failure entirely from
+ * `kind` + `status` + `retryAfterMs`.
  */
 
-/** Tuning knobs a caller may set per request. Both are optional; the provider
+/** Tuning knobs a caller may set per request. Both optional; the provider
  *  applies the same defaults the app has always used. */
 export type AiCallOptions = { temperature?: number; maxTokens?: number };
 
 /** Token accounting, when the provider reports it. Every field is optional —
- *  providers differ in what they return, and some return nothing at all, so
- *  this is strictly for logging/observability and never drives control flow. */
+ *  providers differ in what they return and some return nothing — so this is
+ *  strictly observability and never drives control flow. */
 export type TokenUsage = {
   promptTokens?: number;
   completionTokens?: number;
@@ -28,43 +28,67 @@ export type TokenUsage = {
 };
 
 /**
- * Normalized failure classes, chosen to be exactly the distinctions the retry
- * policy actually needs:
+ * Normalized failure classes. These are exactly the distinctions the failover
+ * and retry policies need — no more, no less:
  *
- * - `timeout`     — the call ran out of time. Never retried: a retry would be
- *                   racing the same deadline that just expired.
- * - `rate_limit`  — provider is shedding load (HTTP 429). Retryable, but only
- *                   after a real pause; `retryAfterMs` carries the provider's
- *                   own suggestion when it sent one.
- * - `permanent`   — the request itself is invalid (bad request, auth, not
- *                   found, unprocessable). Never retried: an identical second
- *                   call cannot produce a different outcome.
- * - `transient`   — anything else (5xx, connection blip). Retryable after a
- *                   short pause.
+ * - `timeout`     — ran out of time. Not retried on the same provider (a retry
+ *                   races the same deadline), but another provider may be fast
+ *                   enough, so it does trigger failover.
+ * - `rate_limit`  — HTTP 429. Retryable after a real pause, and failover-worthy
+ *                   since a different provider has a separate quota.
+ * - `auth`        — 401/403. This provider is misconfigured or its key is
+ *                   rejected. Hopeless to retry, but a *different* provider
+ *                   will very likely work — the single strongest failover case.
+ * - `unavailable` — 404/503 or a network-level failure. The provider (or the
+ *                   requested model) isn't reachable; try the next one.
+ * - `transient`   — any other 5xx or unclassified error. Retry, then failover.
+ * - `permanent`   — 400/422: the request itself is malformed. The ONLY class
+ *                   that must NOT fail over — an identical request would be
+ *                   rejected by every provider, so trying more just multiplies
+ *                   cost and latency for a guaranteed failure.
  */
-export type ProviderFailureKind = "timeout" | "rate_limit" | "permanent" | "transient";
+export type ProviderFailureKind =
+  | "timeout"
+  | "rate_limit"
+  | "auth"
+  | "unavailable"
+  | "transient"
+  | "permanent";
 
 export type ProviderFailure = {
   kind: ProviderFailureKind;
-  /** Upstream HTTP status when the failure came from an HTTP response.
-   *  Absent for transport-level failures (timeouts, socket errors). */
+  /** Upstream HTTP status when the failure came from a response. Absent for
+   *  transport-level failures (timeouts, socket errors). */
   status?: number;
-  /** Provider-suggested wait before retrying, already converted to ms from
-   *  whatever header format the provider used. Null when it made no
-   *  suggestion — the caller then applies its own default pause. */
+  /** Provider-suggested wait before retrying, normalized to ms from whatever
+   *  header format the provider used. Null when it made no suggestion. */
   retryAfterMs?: number | null;
-  /** Human-readable detail for logs. Never surfaced to end users: the API
-   *  routes map failures onto their own generic messages. */
+  /** Human-readable detail for logs only. Never surfaced to end users: routes
+   *  map failures onto their own generic messages. */
   message: string;
 };
+
+/** True when trying a DIFFERENT provider could plausibly succeed. Only a
+ *  malformed request (`permanent`) is excluded — everything else is a
+ *  property of this provider, not of the request. */
+export function shouldFailover(kind: ProviderFailureKind): boolean {
+  return kind !== "permanent";
+}
+
+/** True when retrying the SAME provider could plausibly succeed. Auth,
+ *  timeout, unavailable and permanent failures are all hopeless to repeat
+ *  against the same backend. */
+export function isRetryableSameProvider(kind: ProviderFailureKind): boolean {
+  return kind === "rate_limit" || kind === "transient";
+}
 
 export type ProviderResult =
   | { ok: true; content: string; usage?: TokenUsage }
   | { ok: false; failure: ProviderFailure };
 
 /** One model call's fully-resolved parameters. The gateway resolves caller
- *  options and the deadline-derived timeout into this before handing it to a
- *  provider, so providers never read config or compute budgets themselves. */
+ *  options and the deadline-derived timeout into this, so providers never
+ *  read config or compute budgets themselves. */
 export type ProviderRequest = {
   prompt: string;
   temperature: number;
@@ -74,19 +98,76 @@ export type ProviderRequest = {
   timeoutMs: number;
 };
 
+/** What `getModelInfo()` reports. Non-secret and safe to log. */
+export type ModelInfo = {
+  provider: ProviderId;
+  displayName: string;
+  model: string;
+  maxTokens: number;
+  supportsJSON: boolean;
+  supportsStreaming: boolean;
+  supportsImages: boolean;
+  recommendedTasks: TaskType[];
+};
+
+/** Outcome of an out-of-band liveness probe. */
+export type HealthCheckResult = {
+  healthy: boolean;
+  latencyMs: number;
+  /** Present only when unhealthy; already sanitized for logging. */
+  error?: string;
+};
+
 export interface AiProvider {
-  /** Stable short id used in logs and in the gateway's registry (e.g. "groq"). */
-  readonly id: string;
-  /** The model this provider instance will call, after env resolution.
-   *  Read at call time rather than construction so it always reflects what
-   *  was actually used. */
+  /** Stable short id, used in logs and as the registry key. */
+  readonly id: ProviderId;
+  readonly displayName: string;
+  /** Lower is tried first. Mirrors config, surfaced for the registry. */
+  readonly priority: number;
+
+  /** The model this provider will call, resolved from config at access time
+   *  so an env change is reflected without a rebuild. */
   readonly model: string;
+
+  /** True when the provider's API key is present. A provider that is not
+   *  configured is skipped entirely — never called, never failed over to —
+   *  which is what lets the app boot and run with any subset of keys. */
+  isConfigured(): boolean;
+
+  supportsJSON(): boolean;
+  supportsStreaming(): boolean;
+  supportsImages(): boolean;
+  getModelInfo(): ModelInfo;
+
+  /** Out-of-band liveness probe. Never called on the request path — it is for
+   *  diagnostics and future scheduled monitoring, and uses its own short
+   *  budget so it cannot compete with real traffic. */
+  healthCheck(): Promise<HealthCheckResult>;
+
   /**
    * Performs exactly one model call. Implementations MUST NOT retry
-   * internally — retry policy is the caller's concern (lib/ai/client.ts), and
-   * a provider retrying on its own would silently stack attempts past the
+   * internally — retry and failover belong to the layers above, and a
+   * provider retrying on its own would silently stack attempts past the
    * route's execution budget. Implementations MUST NOT throw for provider
-   * errors; every failure comes back as `{ ok: false, failure }`.
+   * errors; every failure returns `{ ok: false, failure }`.
    */
-  complete(request: ProviderRequest): Promise<ProviderResult>;
+  generate(request: ProviderRequest): Promise<ProviderResult>;
 }
+
+/** Registry-facing snapshot of a provider, combining static config with live
+ *  health. Safe to serialize: contains no secrets. */
+export type ProviderMetadata = {
+  id: ProviderId;
+  displayName: string;
+  priority: number;
+  /** Has an API key configured. */
+  enabled: boolean;
+  /** Not currently in a failure cooldown. */
+  healthy: boolean;
+  supportsJSON: boolean;
+  supportsStreaming: boolean;
+  supportsImages: boolean;
+  maxTokens: number;
+  recommendedTasks: TaskType[];
+  defaultModel: string;
+};
