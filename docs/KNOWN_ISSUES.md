@@ -39,6 +39,19 @@ Not bugs — accepted constraints of the current design. These stay listed until
   observed failing the strict JSON schema on `parse-practicals` twice in a row (returning
   a 502) where Groq's `llama-3.3-70b-versatile` succeeded on the same prompt. Failover
   preserves availability, not identical output quality.
+- Bulk work-splitting is adaptive, not unconditional: a large job stays on the primary
+  while it is healthy (for a consistent authorial voice) and only fans out across
+  providers once the primary starts cooling. Set PREFER_SINGLE_MODEL_WHEN_HEALTHY=false
+  to fan out immediately for any job at/above BULK_DISTRIBUTE_THRESHOLD.
+- A fanned-out manual can read slightly inconsistently between practicals, because
+  different models write with different voice. This is a deliberate trade for
+  availability, made only when the primary is already unable to serve the job.
+- Quota-vs-burst 429 detection is heuristic (providers do not distinguish them in a
+  machine-readable way) and errs toward the SHORT cooldown, since mis-parking a healthy
+  provider for 20 minutes is worse than re-probing a dead one.
+- None of this creates quota. With only free tiers, heavy use can still exhaust every
+  provider at once and reach the graceful "temporarily unavailable" state. The durable
+  fix is upgrading the primary fast provider (Groq Dev tier) so the pool rarely fans out.
 - Provider health state is in-memory and therefore per-serverless-instance, like the
   rate-limit fallback. A cold instance re-learns health on its first request.
 - Failover consumes the route's 60s budget: if an early provider burns most of it,

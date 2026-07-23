@@ -111,6 +111,14 @@ groupings; the project has shipped continuously from `main`.
   never records prompts and redacts anything key-shaped. No new dependencies, no route,
   UI, prompt or response-schema changes.
 
+- AI resilience under load: per-provider attempt timeouts so one slow backend can no
+  longer eat the request deadline (the cause of truncated manuals), a lowered failover
+  budget gate, priority reordered to groq -> nvidia -> gemini -> openrouter
+  (AI_PROVIDER_ORDER overridable), daily-quota 429s parked far longer than burst 429s,
+  malformed output cooling the offending provider instead of burning a second slow
+  retry on it, bulk work-splitting across providers' separate quotas, and a friendly
+  503 "all models at capacity" state instead of a raw 502/504.
+
 ## Notes
 
 - The Stage 3 commit migrated AI transport to NVIDIA/DeepSeek, but the current
