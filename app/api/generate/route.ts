@@ -41,7 +41,7 @@ const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps" | "figure
   // JSON — measured at a 100% parse-failure rate vs 0% with this wording.
   // Collapsed single-line output is repaired deterministically instead, by
   // normalizeCodeBlock below.
-  code: 'string (properly formatted code only; no markdown fences)',
+  code: 'string (properly formatted code only; no markdown fences; NO comments of any kind — see requirements)',
   expectedOutput: 'string',
   conclusion: 'string'
 };
@@ -260,7 +260,12 @@ export async function POST(req: Request) {
       );
     }
     if (has("theory")) requirements.push('The "theory" field must be 200-300 words.');
-    if (wantsCode) requirements.push("The code must compile/run as appropriate for the chosen language.");
+    if (wantsCode) {
+      requirements.push("The code must compile/run as appropriate for the chosen language.");
+      requirements.push(
+        'The "code" field must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception. Any explanation belongs in the theory/algorithm sections, never inside the code.'
+      );
+    }
     if (wantsOutput && useSteps) {
       const promptStyleHint =
         resolvedEnvironment === "kali"

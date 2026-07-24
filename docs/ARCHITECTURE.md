@@ -39,7 +39,7 @@ middleware.ts   Dev-only cache invalidation
 
 | Area | Entry point |
 |---|---|
-| Home | `app/page.tsx` → `components/HomePageContent.tsx`, `HomeHero`, `StatsSection`, `TechMarquee` |
+| Home | `app/page.tsx` → `components/HomePageContent.tsx`, `HomeHero` (with `HeroProductCard` / `HeroCardIllustrations`), `WordmarkBlueprint`, `TrustSection`, `StatsSection`, `TechMarquee` |
 | Practical generator | `app/practical/page.tsx` → `LabTypeSelector`, `PracticalStepper`, single/bulk forms |
 | Programming forms | `PracticalSingleForm`, `PracticalBulkForm` (+ paste / upload / one-by-one editors) |
 | General lab forms | `GeneralPracticalForm`, `GeneralBulkForm` |
@@ -92,8 +92,12 @@ middleware.ts   Dev-only cache invalidation
    `[LabDraft AI] req=... task=... provider=... model=... latency=...ms attempt=N
     fallback=N est_tokens=N status=ok|error ...`
 
-5. Response is JSON-extracted, per-field validated, code normalized (`lib/codeFormat.ts`),
-   screenshot specs parsed (`lib/screenshots/spec.ts`), then returned.
+5. Response is JSON-extracted, per-field validated, code normalized *and stripped
+   of any AI-emitted comments* (`lib/codeFormat.ts`'s `normalizeCodeBlock` →
+   `stripComments`), screenshot specs parsed (`lib/screenshots/spec.ts`), then
+   returned. The comment strip runs regardless of which provider produced the
+   response, since normalization is the single boundary every downstream consumer
+   (screen, PDF, DOCX) reads through.
 6. Concurrency slot released; `lib/timing.ts` logs stage timings.
 
 ## PDF / DOCX Generation Flow

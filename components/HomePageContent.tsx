@@ -9,6 +9,8 @@ import PageBackground from "@/components/PageBackground";
 import MainNavbar from "@/components/MainNavbar";
 import StatsSection from "@/components/StatsSection";
 import TechMarquee from "@/components/TechMarquee";
+import TrustSection from "@/components/TrustSection";
+import WordmarkBlueprint from "@/components/WordmarkBlueprint";
 
 function HomePageInner() {
   const { runNavTransition } = useHomeScroll();
@@ -23,6 +25,10 @@ function HomePageInner() {
       <PageBackground variant="home" />
       <MainNavbar homeMode onNavLinkClick={handleNavClick} />
       <HomeHero onNavClick={handleNavClick} />
+
+      <WordmarkBlueprint />
+
+      <TrustSection />
 
       <section className="mx-auto max-w-6xl px-6 py-16 md:py-24">
         <RevealOnScroll>

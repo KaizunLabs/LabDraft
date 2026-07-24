@@ -142,6 +142,233 @@ function isCollapsed(code: string): boolean {
   return code.length > 80 && /[;{}]/.test(code);
 }
 
+/** Shebang/preprocessor lines survive comment-stripping — syntactically
+ *  required, not explanatory (the one case the "no comments" rule itself
+ *  carves out). Checked against the trimmed start of a line. */
+const PRESERVED_HASH_PREFIXES = [
+  "#!",
+  "#include",
+  "#define",
+  "#pragma",
+  "#ifdef",
+  "#ifndef",
+  "#endif",
+  "#else",
+  "#elif",
+  "#if",
+  "#undef"
+];
+
+/** Truncates `line` at the first occurrence of `token` that isn't inside a
+ *  `'...'`/`"..."` string literal — so `print("Room #101")` or a URL string
+ *  containing `//` survives, only a real trailing comment is cut. Single-line
+ *  quote tracking only (a token inside a triple-quoted multi-line string is a
+ *  known, accepted gap — this is a best-effort backstop, not a full parser;
+ *  the primary defense is the "no comments" instruction in the generation
+ *  prompt itself). */
+function stripLineCommentToken(line: string, token: string): string {
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if ((inSingle || inDouble) && ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      continue;
+    }
+    if (!inSingle && !inDouble && line.startsWith(token, i)) {
+      return line.slice(0, i).trimEnd();
+    }
+  }
+  return line;
+}
+
+/** Strips `/* *\/` and `<!-- -->` comments in a single character-level pass
+ *  that tracks `'...'`/`"..."`/`"""..."""`/`'''...'''` string state — unlike
+ *  a plain regex, this never treats comment-shaped text sitting inside a
+ *  string literal (a URL, or literal HTML shown in an output string) as a
+ *  real comment. Runs across the whole value (not line-by-line) since a
+ *  block comment can span multiple lines. */
+function stripBlockAndHtmlComments(code: string): string {
+  let out = "";
+  let inSingle = false;
+  let inDouble = false;
+  let inTripleDouble = false;
+  let inTripleSingle = false;
+  let inBlock = false;
+  let inHtml = false;
+
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    const two = code.slice(i, i + 2);
+    const three = code.slice(i, i + 3);
+    const four = code.slice(i, i + 4);
+
+    if (inBlock) {
+      if (two === "*/") {
+        inBlock = false;
+        i++;
+      }
+      continue;
+    }
+    if (inHtml) {
+      if (three === "-->") {
+        inHtml = false;
+        i += 2;
+      }
+      continue;
+    }
+    if (inTripleDouble) {
+      out += ch;
+      if (three === '"""') {
+        out += '""';
+        i += 2;
+        inTripleDouble = false;
+      }
+      continue;
+    }
+    if (inTripleSingle) {
+      out += ch;
+      if (three === "'''") {
+        out += "''";
+        i += 2;
+        inTripleSingle = false;
+      }
+      continue;
+    }
+    if (inSingle) {
+      out += ch;
+      if (ch === "\\") {
+        out += code[i + 1] ?? "";
+        i++;
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (inDouble) {
+      out += ch;
+      if (ch === "\\") {
+        out += code[i + 1] ?? "";
+        i++;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+
+    if (three === '"""') {
+      inTripleDouble = true;
+      out += three;
+      i += 2;
+      continue;
+    }
+    if (three === "'''") {
+      inTripleSingle = true;
+      out += three;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      out += ch;
+      continue;
+    }
+    if (two === "/*") {
+      inBlock = true;
+      i++;
+      continue;
+    }
+    if (four === "<!--") {
+      inHtml = true;
+      i += 3;
+      continue;
+    }
+
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * Backstop for the "generated code must not contain comments" rule (see the
+ * prompts in app/api/generate/route.ts and app/api/code-studio/route.ts) —
+ * the model is told not to emit comments, but nothing in a JSON string
+ * contract can enforce that, so every response is swept here regardless of
+ * which provider produced it. A best-effort pass tuned for the short
+ * educational programs this app generates, not a full per-language parser:
+ * block comments (`/* *\/`) and HTML comments (`<!-- -->`) are stripped
+ * everywhere; `//` line comments everywhere except Python (which never uses
+ * them); `#` line comments everywhere except C/C++/Java (where `#` is a
+ * preprocessor directive, not a comment) — shebangs and preprocessor lines
+ * are preserved even outside that set as a safety net for stack/"Other"
+ * languages; Python docstrings sitting in the canonical
+ * module/def/class-header position are removed as the "docstrings used as
+ * comments" the rule calls out; SQL's `--` is only stripped for SQL, since
+ * it's also a valid decrement/subtraction operator elsewhere.
+ */
+export function stripComments(code: string, language: string): string {
+  const isCFamily = BRACE_LANGUAGES.has(language);
+  const lang = language.toLowerCase();
+  const isPython = lang.includes("python");
+  const isSql = lang.includes("sql");
+
+  let out = stripBlockAndHtmlComments(code);
+
+  if (isPython) {
+    // Module-level docstring, then any def/class-header docstring.
+    out = out.replace(/^[ \t]*("""[\s\S]*?"""|'''[\s\S]*?''')[ \t]*\n?/, "");
+    out = out.replace(
+      /^([ \t]*(?:def|class)\b[^\n]*:[ \t]*\n)[ \t]*("""[\s\S]*?"""|'''[\s\S]*?''')[ \t]*\n?/gm,
+      "$1"
+    );
+  }
+
+  if (!isPython) {
+    out = out
+      .split("\n")
+      .map((line) => stripLineCommentToken(line, "//"))
+      .join("\n");
+  }
+
+  if (!isCFamily) {
+    out = out
+      .split("\n")
+      .map((line) => {
+        const trimmed = line.trimStart();
+        if (PRESERVED_HASH_PREFIXES.some((p) => trimmed.startsWith(p))) return line;
+        return stripLineCommentToken(line, "#");
+      })
+      .join("\n");
+  }
+
+  if (isSql) {
+    out = out
+      .split("\n")
+      .map((line) => stripLineCommentToken(line, "--"))
+      .join("\n");
+  }
+
+  // Trailing whitespace a removed comment left behind, and any resulting run
+  // of 2+ blank lines collapsed to one.
+  return out
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
  * Returns code safe to hand to any renderer.
  *
@@ -150,11 +377,18 @@ function isCollapsed(code: string): boolean {
  *    (aside from CRLF→LF), so well-formed output is never "improved".
  *  - Collapsed C-family code is rebuilt with real line breaks and indentation.
  *  - Anything else is passed through untouched.
+ *  - Comments are stripped (see stripComments) regardless of the above —
+ *    this is the single boundary every consumer (screen, PDF, DOCX) reads
+ *    through, so stripping here applies no matter which AI provider
+ *    produced the response.
  */
 export function normalizeCodeBlock(code: string, language: string): string {
   const unfenced = stripCodeFence(code).replace(/\r\n?/g, "\n");
-  if (!isCollapsed(unfenced) || !BRACE_LANGUAGES.has(language)) return unfenced;
-  const reflowed = reflowBraceCode(unfenced);
-  // Never return something worse than we started with.
-  return reflowed.includes("\n") ? reflowed : unfenced;
+  let result = unfenced;
+  if (isCollapsed(unfenced) && BRACE_LANGUAGES.has(language)) {
+    const reflowed = reflowBraceCode(unfenced);
+    // Never return something worse than we started with.
+    if (reflowed.includes("\n")) result = reflowed;
+  }
+  return stripComments(result, language);
 }

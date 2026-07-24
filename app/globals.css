@@ -118,17 +118,24 @@
    text on it would fail outright, the same reason amber (this scope's former
    color) always used dark text. Attribute value renamed amber -> cyan to
    match (app/code-studio/page.tsx). */
+/* Code Studio brand color: #829B82 (a muted sage green) is the reference
+   value — used directly in dark mode, where it sits at ~7:1 against the
+   near-black page background. At that same lightness it only reaches ~2.8:1
+   against the light theme's paper background, so light mode uses a darkened
+   variant of the same hue (~4.2:1) instead of the raw hex, exactly like every
+   other accent in this file (see [data-accent="rust"] above) — the color
+   identity is consistent, the lightness is tuned per theme for legibility. */
 [data-accent="cyan"] {
-  --ld-accent: 11 114 133; /* #0B7285 */
-  --ld-warm: 11 114 133;
-  --ld-glow-c: 61 148 168;
+  --ld-accent: 100 120 100; /* #647864 — darkened #829B82 for light-mode contrast */
+  --ld-warm: 100 120 100;
+  --ld-glow-c: 150 170 150;
   --ld-on-accent: 255 255 255;
 }
 [data-theme="dark"] [data-accent="cyan"] {
-  --ld-accent: 34 211 238; /* #22D3EE — bright IDE cyan for dark mode */
-  --ld-warm: 34 211 238;
-  --ld-glow-c: 90 196 216;
-  --ld-on-accent: 26 26 26;
+  --ld-accent: 130 155 130; /* #829B82 */
+  --ld-warm: 130 155 130;
+  --ld-glow-c: 165 190 165;
+  --ld-on-accent: 26 26 26; /* white text only reaches ~3:1 on this hue; near-black clears AA */
 }
 
 @layer base {
@@ -572,6 +579,48 @@
       box-shadow:
         0 0 0 0 rgb(var(--ld-accent) / 0.28),
         inset 0 -2px 0 0 rgb(var(--ld-accent) / 0);
+    }
+  }
+
+  @keyframes hero-card-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes hero-card-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes hero-card-bubble {
+    0%,
+    100% {
+      opacity: 0.3;
+      transform: translateY(0);
+    }
+    50% {
+      opacity: 0.9;
+      transform: translateY(-2px);
+    }
+  }
+  @keyframes hero-card-typing {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes hero-card-particle-drift {
+    0%,
+    100% {
+      opacity: 0;
+      transform: translateY(0);
+    }
+    50% {
+      opacity: 0.6;
+      transform: translateY(-3px);
     }
   }
   /* Two-class selector outranks .input-ld alone (0,2,0 > 0,1,0) without
@@ -1052,6 +1101,21 @@
     animation: glow-drift-c 38s ease-in-out infinite;
   }
 
+  /* Tiny homepage-only floating particles/connection nodes — same "always
+     drifting, gated only by the global reduced-motion rule" treatment as
+     the ambient glows above, just far smaller and slower. */
+  .hero-bg-particle {
+    animation: hero-bg-particle-float 11s ease-in-out infinite;
+  }
+  .hero-bg-particle-d1 {
+    animation-delay: 2.5s;
+    animation-duration: 13s;
+  }
+  .hero-bg-particle-d2 {
+    animation-delay: 5s;
+    animation-duration: 9s;
+  }
+
   @keyframes glow-drift-a {
     0%, 100% { translate: 0 0; }
     50% { translate: 6vw 4vh; }
@@ -1063,6 +1127,16 @@
   @keyframes glow-drift-c {
     0%, 100% { translate: 0 0; }
     50% { translate: 4vw -5vh; }
+  }
+  @keyframes hero-bg-particle-float {
+    0%, 100% {
+      transform: translate(0, 0);
+      opacity: 0.35;
+    }
+    50% {
+      transform: translate(2px, -4px);
+      opacity: 0.7;
+    }
   }
 
   .info-tip-coral {
@@ -1156,6 +1230,28 @@
     box-shadow: 0 6px 18px rgb(var(--ld-shadow) / 0.08);
   }
 
+  /* Bare typographic wordmark — the university marquee's item style
+     (TrustSection.tsx). No background/border/radius: "clean, no pills, no
+     badges" per the brief, unlike .tech-pill above. Stays monochrome even
+     on hover/focus (a muted-to-full text-color lift only) — this section
+     doesn't use accent color at all. */
+  .marquee-wordmark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    padding-inline: 1.25rem;
+    border-right: 1px solid rgb(var(--ld-border));
+    color: rgb(var(--ld-text2));
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    transition: color 200ms ease;
+  }
+  .marquee-wordmark:hover {
+    color: rgb(var(--ld-text));
+  }
+
   .label-pulse-dot {
     display: inline-flex;
     align-items: center;
@@ -1181,6 +1277,152 @@
     -webkit-backface-visibility: hidden;
     image-rendering: crisp-edges;
     transform: translateZ(0);
+  }
+
+  /* ── Interactive hero cards ──────────────────────────────────────────
+     The three homepage product cards (components/HeroProductCard.tsx) —
+     illustrated product showcases, not icon+text buttons. `.card-ld-static`
+     already suppresses the shared lift/scale/shadow hover — intentional,
+     since the brief is "animate ONLY the illustration, not the whole card."
+     Everything below is scoped to the illustration stage: a subtle border
+     tint on the card itself (color only, no movement), plus the stage's own
+     parallax/particles/lighting reaction, inert until hovered/focused and
+     gated behind prefers-reduced-motion. */
+  .hero-product-card:hover,
+  .hero-product-card:focus-visible {
+    border-color: rgb(var(--ld-accent) / 0.35);
+  }
+
+  .hero-card-stage {
+    background: rgb(var(--ld-elevated));
+  }
+  .hero-card-stage [data-depth] {
+    will-change: transform;
+  }
+
+  /* Soft lighting sweep — a radial gradient positioned by --lx/--ly, written
+     every frame by HeroProductCard's pointer loop while hovered. Cheap: one
+     small element's gradient position, not a filter/blur redraw. */
+  .hero-card-light {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at var(--lx, 50%) var(--ly, 40%), rgb(var(--ld-text) / 0.05) 0%, transparent 55%);
+    transition: opacity 220ms ease;
+  }
+  .hero-product-card:hover .hero-card-light,
+  .hero-product-card:focus-visible .hero-card-light {
+    opacity: 1;
+  }
+
+  /* One CSS-blurred shadow beneath the foreground plane — same technique
+     `.ambient-glow` already uses elsewhere, not a per-element SVG filter. */
+  .hero-card-shadow {
+    position: absolute;
+    height: 14px;
+    transform: translate(-50%, -50%);
+    border-radius: 9999px;
+    background: rgb(var(--ld-shadow) / 0.16);
+    filter: blur(6px);
+    pointer-events: none;
+  }
+
+  .hero-card-illustration {
+    height: 100%;
+    width: 100%;
+    color: rgb(var(--ld-muted));
+    transition: color 200ms ease;
+  }
+  .hero-product-card:hover .hero-card-illustration,
+  .hero-product-card:focus-visible .hero-card-illustration {
+    color: rgb(var(--ld-accent));
+  }
+
+  /* Programming Lab: brackets ease apart, cursor blinks. */
+  .hero-card-bracket-left,
+  .hero-card-bracket-right {
+    transition: transform 200ms ease;
+  }
+  .hero-product-card:hover .hero-card-bracket-left,
+  .hero-product-card:focus-visible .hero-card-bracket-left {
+    transform: translateX(-2px);
+  }
+  .hero-product-card:hover .hero-card-bracket-right,
+  .hero-product-card:focus-visible .hero-card-bracket-right {
+    transform: translateX(2px);
+  }
+  .hero-card-cursor {
+    opacity: 1;
+  }
+  .hero-product-card:hover .hero-card-cursor,
+  .hero-product-card:focus-visible .hero-card-cursor {
+    animation: hero-card-blink 1s steps(2, start) infinite;
+  }
+
+  /* General Practical: atom rotates slowly, flask bubbles drift up and fade. */
+  .hero-card-atom {
+    transform: rotate(0deg);
+  }
+  .hero-product-card:hover .hero-card-atom,
+  .hero-product-card:focus-visible .hero-card-atom {
+    animation: hero-card-spin 7s linear infinite;
+  }
+  .hero-card-bubble {
+    opacity: 0.35;
+  }
+  .hero-product-card:hover .hero-card-bubble,
+  .hero-product-card:focus-visible .hero-card-bubble {
+    animation: hero-card-bubble 1.6s ease-in-out infinite;
+  }
+  .hero-card-bubble-delay {
+    animation-delay: 0.5s;
+  }
+
+  /* Code Studio: cursor blinks, typing-indicator dots pulse in sequence. */
+  .hero-card-typing-dot {
+    opacity: 0.3;
+  }
+  .hero-product-card:hover .hero-card-typing-dot,
+  .hero-product-card:focus-visible .hero-card-typing-dot {
+    animation: hero-card-typing 1.2s ease-in-out infinite;
+  }
+  .hero-card-typing-dot-delay-1 {
+    animation-delay: 0.15s;
+  }
+  .hero-card-typing-dot-delay-2 {
+    animation-delay: 0.3s;
+  }
+
+  /* All three: tiny particle dots drift and fade in on hover/focus only. */
+  .hero-card-particle {
+    opacity: 0;
+  }
+  .hero-product-card:hover .hero-card-particle,
+  .hero-product-card:focus-visible .hero-card-particle {
+    animation: hero-card-particle-drift 2.4s ease-in-out infinite;
+  }
+  .hero-card-particle-d1 {
+    animation-delay: 0.3s;
+  }
+  .hero-card-particle-d2 {
+    animation-delay: 0.9s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-card-bracket-left,
+    .hero-card-bracket-right,
+    .hero-card-cursor,
+    .hero-card-atom,
+    .hero-card-bubble,
+    .hero-card-typing-dot,
+    .hero-card-particle {
+      animation: none !important;
+      transform: none;
+    }
+    .hero-card-light {
+      display: none;
+    }
   }
 }
 
@@ -1308,6 +1550,18 @@
     animation: float-y 5s ease-in-out infinite;
   }
 
+  /* Oversized background wordmark (components/WordmarkBlueprint.tsx) — very
+     low opacity so it reads as a watermark, not a heading; the section's own
+     overflow-hidden clips it vertically but not horizontally, same "backdrop
+     bleeds past its frame" idea PageBackground already uses. */
+  .wordmark-blueprint-text {
+    display: inline-block;
+    font-size: clamp(8rem, 20vw, 22rem);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    opacity: 0.06;
+  }
+
   @keyframes hero-logo-breathe {
     0%,
     100% {
@@ -1319,13 +1573,18 @@
       transform: scale(1.06);
     }
   }
+  /* Brand glow — the primary brand accent (--ld-accent) only, not the
+     secondary --ld-warm tint, so the halo reads as "LabDraft's color"
+     everywhere the accent itself is scoped (copper by default). Soft,
+     blurred, and capped well under full opacity so it never competes with
+     the logo mark itself. */
   .hero-logo-glow {
     border-radius: 9999px;
     filter: blur(46px);
     background: radial-gradient(
       circle,
-      rgb(var(--ld-warm) / 0.55) 0%,
-      rgb(var(--ld-accent) / 0.28) 45%,
+      rgb(var(--ld-accent) / 0.48) 0%,
+      rgb(var(--ld-accent) / 0.2) 45%,
       transparent 72%
     );
     animation: hero-logo-breathe 6s ease-in-out infinite;
@@ -1336,11 +1595,11 @@
      which left a hard seam where it met the glow. */
   .hero-logo-img {
     filter: drop-shadow(0 2px 8px rgb(var(--ld-shadow) / 0.25))
-      drop-shadow(0 0 18px rgb(var(--ld-warm) / 0.45));
+      drop-shadow(0 0 18px rgb(var(--ld-accent) / 0.4));
   }
   [data-theme="dark"] .hero-logo-img {
     filter: drop-shadow(0 0 12px rgb(255 255 255 / 0.25))
-      drop-shadow(0 0 22px rgb(var(--ld-warm) / 0.45));
+      drop-shadow(0 0 22px rgb(var(--ld-accent) / 0.4));
   }
 }
 

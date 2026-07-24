@@ -9,6 +9,8 @@ Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verificat
 Generates a complete practical write-up (aim, theory, algorithm, code, output,
 conclusion) from a subject + aim + language, via Groq-served Llama.
 Users pick which sections to include; the prompt schema is built from that selection.
+Generated `code` is guaranteed comment-free at the API boundary — see the
+"Comment-Free Generated Code" feature below for how that's enforced.
 
 Status: ✅ Working
 
@@ -174,8 +176,8 @@ Each of the three generators carries its own accent within `app/globals.css`'s
 `[data-accent="..."]` system: Programming Lab uses the site-wide default (Orange/
 Copper, `#B85A18` light / `#F0A063` dark — also the homepage/legal-page default, since
 Programming Lab never sets its own scope), General Practical uses terracotta rust
-(`#b34d34` / `#e08a6d`), and Code Studio uses a cool cyan/blue "Modern IDE" identity
-(`#0B7285` light / `#22D3EE` dark) — the one accent whose on-fill text color flips
+(`#b34d34` / `#e08a6d`), and Code Studio uses a muted sage green "Modern IDE" identity
+(`#647864` light / `#829B82` dark) — the one accent whose on-fill text color flips
 between themes, since the dark variant is too bright for white text. Shared surfaces
 (cards, panels, modals) carry a touch more resting elevation site-wide, and the
 homepage's final CTA section has a subtle top hairline and accent glow.
@@ -333,7 +335,10 @@ Last Updated: 2026-07-22
 Standalone tool with two modes: **Generate** (prompt → code + expected output) and
 **Simulate** (paste code → run it). Supports a single technology or a multi-technology
 stack, optional stdin program inputs, a fake execution path label, and a VS Code–style
-window chrome that can be captured as an image with html2canvas.
+window chrome that can be captured as an image with html2canvas. Generate-mode `code`
+output is guaranteed comment-free at the API boundary — see the "Comment-Free
+Generated Code" feature below. Visual identity uses a muted sage-green accent
+(`#647864` light / `#829B82` dark) via the `[data-accent="cyan"]` scope.
 
 Status: ✅ Working
 
@@ -440,6 +445,39 @@ Last Updated: 2026-07-22
 
 ---
 
+## Comment-Free Generated Code
+
+Every AI-generated `code` field — Programming Lab (single + bulk), Code Studio's
+Generate mode, and every downstream export (screen, PDF, DOCX) — is guaranteed
+comment-free. Explanations belong in the theory/algorithm sections; the code
+block itself is production-style, ready to copy and run.
+
+Enforced two ways: (1) both generation prompts (`app/api/generate/route.ts` and
+`app/api/code-studio/route.ts`) explicitly instruct the model to emit no
+comments in the `code` field — the primary defence; (2) `lib/codeFormat.ts`
+runs a string-aware `stripComments()` pass inside the existing
+`normalizeCodeBlock()` boundary every response already passed through, so
+comments are removed regardless of which AI provider produced the response.
+Handles `//`, `/* */`, `#` (Python line comments), `<!-- -->` (HTML), SQL `--`,
+and Python docstrings sitting in the module/def/class-header position — while
+preserving syntactically required lines (shebangs, C-family preprocessor
+directives like `#include`/`#define`) and comment-shaped substrings that are
+actually inside string literals (URLs, `"Room #101"`, HTML strings shown as
+program output).
+
+Status: ✅ Working
+
+Files involved:
+- `lib/codeFormat.ts` (`stripComments`, `stripBlockAndHtmlComments`,
+  `normalizeCodeBlock`)
+- `app/api/generate/route.ts`, `app/api/code-studio/route.ts` (prompt rules)
+- `tests/codeFormat.test.ts` (11 tests for the stripping backstop, plus the
+  reformat suite updated to match the new contract)
+
+Last Updated: 2026-07-24
+
+---
+
 ## Homepage, SEO & PWA
 
 Three-product homepage (Lab Manual, General Lab, Code Studio) with hero logo animation,
@@ -456,6 +494,73 @@ Dependencies:
 - `NEXT_PUBLIC_SITE_URL` (optional override)
 
 Last Updated: 2026-07-22
+
+---
+
+## Landing Page Experience (Interactive Hero, Wordmark, Trust Marquee)
+
+Post-v1.0.5 landing-page upgrade — makes the homepage read as a premium AI product
+while keeping every existing pattern (nav, typography, branding, routes, backend).
+Three additions and a background-depth tweak, all hand-authored inline SVG + CSS,
+no new dependencies, no canvas/WebGL, everything gated behind `prefers-reduced-motion`
+and `(pointer: coarse)`.
+
+- **Hero product cards as illustrated showcases** (`HeroProductCard.tsx`,
+  `HeroCardIllustrations.tsx`) — each of the three cards now has a full-width 4:3
+  stage panel with layered SVG planes (background graph motif + a floating pane
+  per card + the existing product motif in the foreground + drifting particles +
+  a CSS-blurred shadow). A card-scoped `pointermove`/lerp loop writes
+  `translate3d(x*depth, y*depth, 0)` to every `[data-depth]` layer inside the
+  stage and `--lx`/`--ly` custom properties consumed by a radial-gradient lighting
+  sweep. Only the illustration reacts — the card chrome itself stays inert
+  (`card-ld-static`), only a subtle border tint on hover/focus.
+- **"Trusted by college students" section** (`TrustSection.tsx`) — three
+  continuous rows of plain typographic university wordmarks (no logos, no pills,
+  no badges — the "we don't claim official partnerships" treatment). Globally
+  diverse list spanning six continents; Indian entries restricted to
+  IITs/IISc/BITS Pilani/NITs/IIITs; no Ivy-League-only bias. Reuses the existing
+  marquee mechanism with a new `.marquee-wordmark` item class (monochrome, no
+  accent tint). Includes a small disclaimer that names don't imply partnership,
+  and a de-pilled capability line ("AI Powered · 10+ Languages · Multiple AI
+  Providers · Professional PDFs · Fast Generation").
+- **Signature "LABDRAFT" wordmark + CAD/Figma blueprint overlay**
+  (`WordmarkBlueprint.tsx`) — an oversized (up to 22rem), low-opacity (6%)
+  wordmark between the hero and the trust section. A blueprint annotation
+  overlay is measured against the wordmark's *real* rendered bounding box:
+  dashed bbox, corner handles, two crosshair registration marks (reusing
+  `PageBackground`'s existing motif for continuity), a horizontal dimension line
+  labelled with the actual measured pixel width, and two thin diagonal connector
+  lines that self-draw via `stroke-dashoffset` as the section scrolls into view.
+  Overlay pieces have small `data-depth` values and shift slightly on
+  `pointermove`; the wordmark itself never moves. Scroll and pointer listeners
+  are gated behind one `IntersectionObserver` (`rootMargin: 200px`) so nothing
+  runs while the section is off-screen; reduced-motion takes a static
+  fully-drawn fallback branch; touch skips only the pointer wiring.
+  Re-measures on resize and on `document.fonts.ready` so the overlay stays
+  aligned after Bricolage Grotesque swaps in.
+- **Background particle/connection-node layer** (`PageBackground.tsx`, `home`
+  variant only) — two small SVG clusters riding the existing pointer-parallax
+  loop via `data-depth`, for a touch of ambient depth without adding JS.
+- **Brand glow update** — `.hero-logo-glow` and the logo drop-shadow halo now
+  read pure `--ld-accent` (previously mixed with `--ld-warm`), so the halo
+  reads as the site's primary brand color everywhere the accent is scoped.
+
+Status: ✅ Working
+
+Files involved:
+- `components/HomeHero.tsx`, `HomePageContent.tsx` (insertion points)
+- `components/HeroProductCard.tsx`, `HeroCardIllustrations.tsx` (illustrated
+  cards + parallax hook)
+- `components/TrustSection.tsx` (marquee, global list, disclaimer, badges)
+- `components/WordmarkBlueprint.tsx` (oversized wordmark + blueprint overlay)
+- `components/PageBackground.tsx` (background particle layer)
+- `app/globals.css` — new `.hero-card-stage`, `.hero-card-light`,
+  `.hero-card-shadow`, `.hero-card-particle` (+ `@keyframes
+  hero-card-particle-drift`), `.hero-bg-particle` (+ `@keyframes
+  hero-bg-particle-float`), `.marquee-wordmark`, `.wordmark-blueprint-text`
+- `components/PracticalIcons.tsx` — new `IconTerminalWindow` (Code Studio card)
+
+Last Updated: 2026-07-24
 
 ---
 

@@ -91,6 +91,23 @@ export function IconFlask({ className = "" }: { className?: string }) {
   );
 }
 
+/** Code Studio mode badge — a terminal/editor window. */
+export function IconTerminalWindow({ className = "" }: { className?: string }) {
+  return (
+    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect x="3.5" y="5" width="17" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M3.5 9h17" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M7 13.5l2 1.5-2 1.5M11 16.5h2.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function IconInput({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>

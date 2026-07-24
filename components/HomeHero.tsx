@@ -1,7 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import HeroLogoMark from "@/components/HeroLogoMark";
+import HeroProductCard from "@/components/HeroProductCard";
+import {
+  CodeStudioIllustration,
+  GeneralIllustration,
+  ProgrammingIllustration
+} from "@/components/HeroCardIllustrations";
+import { IconCodeBrackets, IconFlask, IconTerminalWindow } from "@/components/PracticalIcons";
 import { useHomeScroll } from "@/components/HomeScrollContext";
 
 type Props = {
@@ -57,33 +63,42 @@ export default function HomeHero({ onNavClick }: Props) {
               Stop wasting hours writing practicals. LabDraft drafts theory, procedures, code, and
               results for programming and science labs alike — ready to submit.
             </p>
-            <div data-hero-fade className="hero-reveal-3 mt-12 grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
-              <Link
-                href="/practical?type=programming"
-                className="btn-ld-cta"
-                onClick={(e) => onNavClick?.("/practical?type=programming", e)}
-              >
-                Generate Programming Lab
-              </Link>
-              <Link
-                href="/practical?type=general"
-                className="btn-ld-cta"
-                onClick={(e) => onNavClick?.("/practical?type=general", e)}
-              >
-                Generate General Practical
-              </Link>
-              <Link
-                href="/code-studio"
-                className="btn-ld-cta"
-                onClick={(e) => onNavClick?.("/code-studio", e)}
-              >
-                Try Code Studio
-              </Link>
-            </div>
           </div>
           <div data-hero-brand-logo data-hero-fade-brand className="hero-reveal-1 hidden shrink-0 lg:flex">
             <HeroLogoMark size={260} />
           </div>
+        </div>
+
+        <div data-hero-fade className="hero-reveal-3 mt-12 grid grid-cols-1 gap-5 sm:grid-cols-3">
+          <HeroProductCard
+            href="/practical?type=programming"
+            onNavClick={onNavClick}
+            icon={<IconCodeBrackets className="h-5 w-5" />}
+            illustration={<ProgrammingIllustration />}
+            title="Programming Lab"
+            description="Aim to theory, algorithm, code and output — formatted and ready."
+            cta="Generate now"
+          />
+          <HeroProductCard
+            href="/practical?type=general"
+            onNavClick={onNavClick}
+            accent="rust"
+            icon={<IconFlask className="h-5 w-5" />}
+            illustration={<GeneralIllustration />}
+            title="General Practical"
+            description="Science and engineering labs beyond code — procedures and results."
+            cta="Generate now"
+          />
+          <HeroProductCard
+            href="/code-studio"
+            onNavClick={onNavClick}
+            accent="cyan"
+            icon={<IconTerminalWindow className="h-5 w-5" />}
+            illustration={<CodeStudioIllustration />}
+            title="Code Studio"
+            description="Simulate output or generate code in Python, C++, Java and more."
+            cta="Open studio"
+          />
         </div>
       </div>
     </section>

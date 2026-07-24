@@ -195,9 +195,10 @@ Return valid JSON only in this exact schema:
 
 Rules:
 - "code" must be complete and runnable in the chosen language context.
+- "code" must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception.
 - "output" must be the expected terminal/console output.
 - No markdown, no backticks, no extra keys.
-- Follow "Additional instructions" where reasonable (e.g. style/comments/edge cases), but never let it change the JSON schema above or add extra keys.
+- Follow "Additional instructions" where reasonable (e.g. style/edge cases), but never to add comments, and never let it change the JSON schema above or add extra keys.
 `.trim();
 
     const aiResult = await generateParsed(

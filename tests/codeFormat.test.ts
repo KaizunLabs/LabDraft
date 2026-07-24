@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { normalizeCodeBlock } from "@/lib/codeFormat";
+import { normalizeCodeBlock, stripComments } from "@/lib/codeFormat";
 
 describe("normalizeCodeBlock — leaves good code alone", () => {
-  it("returns already-formatted code byte-identical", () => {
+  it("returns already-formatted, comment-free code byte-identical", () => {
     const code = [
       "public class Main {",
       "    public static void main(String[] args) {",
-      "        // keep this comment",
       "        System.out.println(\"Hello\");",
       "",
       "        int x = 1;",
@@ -21,9 +20,9 @@ describe("normalizeCodeBlock — leaves good code alone", () => {
     expect(normalizeCodeBlock(code, "Java")).toBe(code);
   });
 
-  it("never reflows Python (indentation is significant and unrecoverable)", () => {
+  it("never reflows Python (indentation is significant and unrecoverable), and strips its trailing comment", () => {
     const collapsed = "def f(): x = 1; y = 2; return x + y; # a long single line of python code here";
-    expect(normalizeCodeBlock(collapsed, "Python")).toBe(collapsed);
+    expect(normalizeCodeBlock(collapsed, "Python")).toBe("def f(): x = 1; y = 2; return x + y;");
   });
 
   it("leaves short one-liners alone", () => {
@@ -75,27 +74,26 @@ describe("normalizeCodeBlock — repairs collapsed C-family code", () => {
     expect(r).toContain("} else {");
   });
 
-  // Where a // comment ended is unrecoverable once newlines are gone. The
-  // contract is only that the comment text survives and the surrounding
-  // block structure is still rebuilt — not that statements trailing the
-  // comment are separated from it, which is not knowable.
-  it("preserves line comment text and still rebuilds surrounding structure", () => {
+  // Where a // comment ended is unrecoverable once newlines are gone, but the
+  // comment itself must not survive either way — the contract is that it's
+  // stripped and the surrounding block structure is still rebuilt correctly.
+  it("strips a line comment and still rebuilds surrounding structure", () => {
     const src =
       "public class T { void f() { // set up the counter" +
       " int counter = 0; counter++; } void g() { int other = 99; } }";
     const r = normalizeCodeBlock(src, "Java");
-    expect(r).toContain("// set up the counter");
+    expect(r).not.toContain("set up the counter");
     expect(r).toContain("void g() {");
     expect(r).toContain("int other = 99;");
     expect(r.split("\n").length).toBeGreaterThan(5);
   });
 
-  it("preserves block comments as their own line", () => {
+  it("strips block comments and keeps the surrounding code", () => {
     const src =
       "public class T { /* build the totals table */ void f() { int a = 1; a++; }" +
       " void g() { int b = 2; } }";
     const r = normalizeCodeBlock(src, "Java");
-    expect(r).toContain("/* build the totals table */");
+    expect(r).not.toContain("build the totals table");
     expect(r).toContain("int a = 1;");
   });
 
@@ -148,5 +146,71 @@ describe("normalizeCodeBlock — markdown fences", () => {
   it("leaves backticks that are part of real content", () => {
     const code = 'String s = "```";\nint x = 1;';
     expect(normalizeCodeBlock(code, "Java")).toBe(code);
+  });
+});
+
+describe("stripComments — the no-comments generation rule's backstop", () => {
+  it("strips // line comments in C-family/JS-like code", () => {
+    const code = 'int x = 1; // set x\nint y = 2;';
+    expect(stripComments(code, "Java")).toBe("int x = 1;\nint y = 2;");
+  });
+
+  it("strips /* */ block comments everywhere", () => {
+    const code = "/* header */\nint x = 1;\nint y = 2; /* inline */ int z = 3;";
+    expect(stripComments(code, "C")).toBe("int x = 1;\nint y = 2;  int z = 3;");
+  });
+
+  it("strips HTML comments", () => {
+    const code = "<!-- top of page -->\n<h1>Hi</h1>";
+    expect(stripComments(code, "HTML/CSS")).toBe("<h1>Hi</h1>");
+  });
+
+  it("strips Python # comments but leaves a shebang alone", () => {
+    const code = "#!/usr/bin/env python\nx = 1  # the value\nprint(x)";
+    expect(stripComments(code, "Python")).toBe("#!/usr/bin/env python\nx = 1\nprint(x)");
+  });
+
+  it("strips a Python module docstring and a function docstring", () => {
+    const code = [
+      '"""Module docstring."""',
+      "def add(a, b):",
+      '    """Add two numbers."""',
+      "    return a + b"
+    ].join("\n");
+    expect(stripComments(code, "Python")).toBe("def add(a, b):\n    return a + b");
+  });
+
+  it("does not strip a # inside a Python string", () => {
+    const code = 'print("Room #101")';
+    expect(stripComments(code, "Python")).toBe(code);
+  });
+
+  it("never strips # as a C-preprocessor directive", () => {
+    const code = "#include <stdio.h>\n#define MAX 100\nint main() { return 0; }";
+    expect(stripComments(code, "C")).toBe(code);
+  });
+
+  it("strips SQL -- comments but leaves other languages' -- (e.g. decrement) alone", () => {
+    expect(stripComments("SELECT * FROM t; -- get everything", "SQL")).toBe("SELECT * FROM t;");
+    expect(stripComments("int i = 10;\ni--;\n// not sql", "Java")).toBe("int i = 10;\ni--;");
+  });
+
+  it("leaves comment-shaped substrings inside string literals alone", () => {
+    const code = 'String url = "https://example.com"; String tag = "<!-- not a comment -->";';
+    expect(stripComments(code, "Java")).toBe(code);
+  });
+
+  it("is idempotent — running it again on already-clean code changes nothing", () => {
+    const code = "int x = 1;\nint y = 2;";
+    expect(stripComments(stripComments(code, "Java"), "Java")).toBe(code);
+  });
+
+  it("never throws on adversarial or empty input", () => {
+    const nasty = ["", "/* unterminated", "// unterminated", "<!-- unterminated", '"unterminated string # not a comment'];
+    for (const n of nasty) {
+      for (const lang of ["Java", "C", "Python", "SQL", "HTML/CSS", "Other"]) {
+        expect(() => stripComments(n, lang)).not.toThrow();
+      }
+    }
   });
 });

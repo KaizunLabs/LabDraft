@@ -145,6 +145,94 @@ gateway, generation pipeline, prompting, PDF generation, routing, or database ch
   other field, and never able to override the response schema or requested sections
 - Added a second "Close" button at the bottom of the Branding panel
 
+## Post-v1.0.5 (Unreleased)
+
+Landing-page experience upgrade, a small brand/color pass, and a generation
+rule change. Unreleased — sits on top of v1.0.5 pending the next tag. No
+backend, API, AI gateway, routing, generation-pipeline, or database changes
+except the generation-rule item explicitly called out below.
+
+### Landing page
+
+- New homepage section: a "Trusted by college students" wordmark marquee
+  directly below the hero (`components/TrustSection.tsx`). Three continuous
+  rows of plain typographic university wordmarks — no logos, no pills, no
+  badges — with a globally diverse list (six continents; Indian entries
+  restricted to IITs/IISc/BITS Pilani/NITs/IIITs; no Ivy-League-only bias),
+  a small disclaimer that the names don't imply official partnerships, and
+  a de-pilled capability line ("AI Powered · 10+ Languages · Multiple AI
+  Providers · Professional PDFs · Fast Generation"). Reuses the existing
+  `.tech-marquee-viewport`/`.tech-marquee-track` mechanism verbatim; only the
+  item style is new (`.marquee-wordmark`, monochrome, no accent tint).
+- Hero product cards rebuilt as illustrated product showcases
+  (`components/HeroProductCard.tsx`, `components/HeroCardIllustrations.tsx`).
+  Each card now has a full-width 4:3 stage panel with a layered SVG
+  illustration (shared background graph motif + a per-card floating pane —
+  editor/shelf/terminal — + the existing product motif in the foreground +
+  drifting particles + a CSS-blurred shadow), driven by a card-scoped
+  `pointermove`/lerp loop that writes `translate3d` to every `[data-depth]`
+  layer inside the stage and `--lx`/`--ly` custom properties consumed by a
+  radial-gradient lighting sweep. The card itself is inert
+  (`.card-ld-static` still suppresses lift/scale); only the illustration
+  reacts. Card grid moved out of the hero's two-column flex row into its own
+  full-width row below so each card is genuinely showcase-sized (~325px).
+- New signature section between the hero and the trust section: an
+  oversized, low-opacity "LABDRAFT" wordmark with a CAD/Figma-style
+  blueprint annotation overlay (`components/WordmarkBlueprint.tsx`). Dashed
+  bounding rect, corner handles, two crosshair registration marks (reusing
+  `PageBackground`'s existing construction for visual continuity), a
+  horizontal dimension line labelled with the wordmark's *real* measured
+  width in px, and two thin diagonal connector lines that self-draw as the
+  section scrolls into view. Overlay pieces have small `data-depth` values
+  and shift slightly on `pointermove`; the wordmark itself stays static. All
+  wiring gated behind one `IntersectionObserver` (`rootMargin: 200px`) so
+  scroll/pointer listeners only attach while the section is in/near the
+  viewport, plus a fully static reduced-motion branch and a
+  `(pointer: coarse)` skip for touch. Measurement is re-run on resize and on
+  `document.fonts.ready` so the overlay stays aligned after the font swap.
+- `PageBackground` — added a small homepage-only particle/connection-node
+  layer on the existing pointer-parallax loop (rides the same `data-depth`
+  mechanism for free, no additional JS).
+- Trust badges de-pilled and rendered as one plain text line (no `.tech-pill`
+  chips).
+
+### Brand and color
+
+- Brand glow: `.hero-logo-glow` and the logo drop-shadow halo now read pure
+  `--ld-accent` (previously mixed with `--ld-warm`), so the halo reads as
+  the site's primary brand color everywhere the accent is scoped. Softer
+  opacity stops (0.48 / 0.20) keep it from competing with the mark itself.
+- Code Studio accent updated to `#829B82` (a muted sage green) — reference
+  value used in dark mode; light mode uses a darkened variant (`#647864`)
+  of the same hue to clear WCAG AA contrast against the paper background,
+  matching this codebase's existing per-theme lightness pattern (see
+  `[data-accent="rust"]`). Applies automatically to every Code Studio
+  surface — buttons, borders, focus rings, hover accents, decorative
+  elements, progress indicators — since every consumer already reads
+  `--ld-accent`/`--ld-warm`/`--ld-on-accent` dynamically; zero component
+  edits needed. Internal `data-accent="cyan"` identifier kept as-is
+  (renaming it would ripple outside this pass's scope).
+
+### Generation rule change (behaviour change)
+
+- Generated code inside Programming Lab, Code Studio, and every exported
+  PDF/DOCX must not contain comments — no `//`, no `/* */`, no `#`, no
+  `<!-- -->`, no docstrings-as-documentation. Explanations belong in the
+  theory/algorithm sections, never inside the code block. Preserved
+  exceptions: shebang lines and C-family preprocessor directives
+  (`#include`/`#define`/etc.), which are syntactically required rather than
+  explanatory.
+- Enforced two ways: (1) both AI prompts (`app/api/generate/route.ts` and
+  `app/api/code-studio/route.ts`) now explicitly forbid comments in the
+  `code` field — the primary defence; (2) `lib/codeFormat.ts` now runs a
+  `stripComments()` pass inside the existing `normalizeCodeBlock()`
+  boundary every response already passed through before reaching the
+  screen/PDF/DOCX, so stripping happens regardless of which AI provider
+  produced the response. String-aware — comment-shaped substrings inside
+  string literals (URLs, HTML strings shown in program output, `"Room #101"`)
+  are left alone. 11 new tests, 4 pre-existing tests updated to match the
+  new contract (whole suite: 373 passing).
+
 ## Notes
 
 - The Stage 3 commit migrated AI transport to NVIDIA/DeepSeek, but the current

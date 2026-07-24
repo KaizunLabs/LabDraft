@@ -110,6 +110,33 @@ export default function PageBackground({ variant }: Props) {
         />
       </div>
 
+      {/* Tiny floating particles + connection nodes — homepage only, very
+          low opacity. Picks up the same pointer-parallax loop above for
+          free via data-depth; no additional JS. */}
+      {variant === "home" ? (
+        <div data-depth="20" className="absolute inset-x-0 top-0 h-[70vh] opacity-40" aria-hidden>
+          <svg
+            className="absolute left-[8vw] top-[20vh] h-16 w-16 text-ld-muted"
+            viewBox="0 0 64 64"
+            fill="none"
+          >
+            <path d="M10 40L30 20L46 34" stroke="currentColor" strokeWidth="0.75" opacity="0.5" />
+            <circle className="hero-bg-particle" cx="10" cy="40" r="1.6" fill="currentColor" />
+            <circle className="hero-bg-particle hero-bg-particle-d1" cx="30" cy="20" r="1.3" fill="currentColor" />
+            <circle className="hero-bg-particle hero-bg-particle-d2" cx="46" cy="34" r="1.1" fill="currentColor" />
+          </svg>
+          <svg
+            className="absolute right-[10vw] top-[42vh] h-14 w-14 text-ld-muted"
+            viewBox="0 0 56 56"
+            fill="none"
+          >
+            <path d="M12 14L34 30" stroke="currentColor" strokeWidth="0.75" opacity="0.5" />
+            <circle className="hero-bg-particle hero-bg-particle-d1" cx="12" cy="14" r="1.4" fill="currentColor" />
+            <circle className="hero-bg-particle hero-bg-particle-d2" cx="34" cy="30" r="1.1" fill="currentColor" />
+          </svg>
+        </div>
+      ) : null}
+
       {/* Drafting grid spans the whole fixed layer — screen-space, not
           page-space, so every scroll depth sees it, not just the hero. The
           fade above it only softens near the reading area; it never fully

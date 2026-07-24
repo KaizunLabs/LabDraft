@@ -1,0 +1,208 @@
+/**
+ * Programming Lab validator.
+ *
+ * Validates a finished `PracticalResult` against the sections that were
+ * actually requested. Section selection is user-driven in this app (see
+ * SECTION_TO_FIELD / the generate route), so validating every section
+ * unconditionally would raise false failures for a manual the user chose to
+ * generate without, say, Theory. The caller passes the requested sections;
+ * absent, we assume all of them were wanted.
+ *
+ * Hard issues: missing/empty/placeholder required section, broken code fence.
+ * Soft warnings: language mismatch, missing imports, weak cross-references —
+ * all heuristic, so none of them fails an otherwise-complete result.
+ */
+
+import {
+  PRACTICAL_SECTIONS,
+  SECTION_LABELS,
+  type PracticalResult,
+  type PracticalSection
+} from "@/lib/ai-types";
+import {
+  ResultBuilder,
+  detectLanguage,
+  findPlaceholder,
+  hasBalancedCodeFences,
+  languageSignatureScore,
+  meaningfulLength,
+  toKnownLanguage,
+  weaklyRelated,
+  isBlank
+} from "@/lib/ai/validation/checks";
+import type { ValidationResult } from "@/lib/ai/validation/types";
+
+export type ProgrammingLabValidationOptions = {
+  /** The user's selected language, used for the language-match and imports
+   *  checks. Unknown/"Other"/stack languages skip those (they're ambiguous). */
+  language?: string;
+  /** Which sections were requested. Defaults to all — only these are treated
+   *  as required. */
+  sections?: PracticalSection[];
+};
+
+/**
+ * Minimum meaningful characters before a present section counts as "thin".
+ * Per-section because the sections differ in nature: an Output can legitimately
+ * be a single number ("2"), code can be one short line, but a Theory or
+ * Conclusion of a few characters is a stub. Output is therefore exempt (its
+ * mere presence is checked separately).
+ */
+function minCharsFor(section: PracticalSection): number {
+  if (section === "output") return 0;
+  if (section === "code") return 5;
+  return 15;
+}
+
+/** Import heuristics: a module reference that needs a matching import. Purely
+ *  advisory — emitted as warnings because false positives are easy (e.g. a
+ *  name that merely looks like a module). */
+const IMPORT_HEURISTICS: Partial<Record<string, { use: RegExp; importer: RegExp; hint: string }[]>> = {
+  Python: [
+    { use: /\bmath\.\w+/, importer: /\bimport\s+math\b/, hint: "uses math.* without `import math`" },
+    { use: /\brandom\.\w+/, importer: /\bimport\s+random\b/, hint: "uses random.* without `import random`" },
+    { use: /\bsys\.\w+/, importer: /\bimport\s+sys\b/, hint: "uses sys.* without `import sys`" }
+  ],
+  Java: [
+    {
+      use: /\bnew\s+Scanner\b/,
+      importer: /\bimport\s+java\.util\.Scanner\b|\bimport\s+java\.util\.\*/,
+      hint: "uses Scanner without `import java.util.Scanner`"
+    }
+  ],
+  C: [
+    { use: /\bprintf\s*\(/, importer: /#include\s*<stdio\.h>/, hint: "uses printf without `#include <stdio.h>`" }
+  ]
+};
+
+/** Resolves the Output section's text regardless of how it is stored:
+ *  `expectedOutput` for IDE practicals, or the `steps[]` transcript for
+ *  terminal ones. Returns "" when neither is present. */
+function outputText(result: PracticalResult): string {
+  if (!isBlank(result.expectedOutput)) return result.expectedOutput as string;
+  if (result.steps && result.steps.length > 0) {
+    return result.steps.map((s) => `${s.command}\n${s.observation}`).join("\n");
+  }
+  return "";
+}
+
+export function validateProgrammingLab(
+  result: PracticalResult,
+  options: ProgrammingLabValidationOptions = {}
+): ValidationResult {
+  const builder = new ResultBuilder();
+  const required = options.sections?.length ? options.sections : [...PRACTICAL_SECTIONS];
+  const requiredSet = new Set<PracticalSection>(required);
+
+  // Per-section text, resolving the output section's dual storage.
+  const textOf = (section: PracticalSection): string =>
+    section === "output" ? outputText(result) : (result[section as keyof PracticalResult] as string) ?? "";
+
+  // ── Presence, emptiness, placeholder, per required section ──────────────
+  for (const section of required) {
+    const label = SECTION_LABELS[section];
+    const text = textOf(section);
+
+    if (isBlank(text)) {
+      builder.missingSection(section, `${label} section is missing or empty.`);
+      builder.suggest(`Add the ${label} section — it was requested but is absent.`);
+      continue;
+    }
+    if (meaningfulLength(text) < minCharsFor(section)) {
+      builder.issue("thin-section", `${label} section is too short to be real content.`, section);
+      builder.suggest(`Expand the ${label} section; it currently has almost no content.`);
+    }
+    const placeholder = findPlaceholder(text);
+    if (placeholder) {
+      builder.issue("placeholder", `${label} section contains a ${placeholder}.`, section);
+      builder.suggest(`Replace the ${placeholder} in ${label} with real content.`);
+    }
+  }
+
+  // ── Code-specific checks ────────────────────────────────────────────────
+  if (requiredSet.has("code") && !isBlank(result.code)) {
+    const code = result.code as string;
+
+    if (!hasBalancedCodeFences(code)) {
+      builder.issue("broken-code-block", "Code block has an unbalanced Markdown fence (```).", "code");
+      builder.suggest("Fix the Code section — it has an unterminated ``` fence.");
+    }
+
+    const known = toKnownLanguage(options.language);
+    if (known) {
+      // Only flag a mismatch when the code clearly looks like ANOTHER language,
+      // not merely when it fails to look like the selected one (short snippets
+      // legitimately match nothing).
+      const selectedScore = languageSignatureScore(code, known);
+      const detected = detectLanguage(code);
+      if (selectedScore === 0 && detected && detected !== known) {
+        builder.warn(
+          "language-mismatch",
+          `Code was requested as ${known} but reads like ${detected}.`,
+          "code"
+        );
+        builder.suggest(`Confirm the Code section is written in ${known}, not ${detected}.`);
+      }
+
+      for (const rule of IMPORT_HEURISTICS[known] ?? []) {
+        if (rule.use.test(code) && !rule.importer.test(code)) {
+          builder.warn("missing-import", `Code ${rule.hint}.`, "code");
+          builder.suggest(`Check the Code section's imports: it ${rule.hint}.`);
+        }
+      }
+    }
+  }
+
+  // ── Cross-reference checks (all soft) ───────────────────────────────────
+  // Output should reference the code it supposedly came from. Near-zero token
+  // overlap means the output was written for a different program.
+  if (
+    requiredSet.has("code") &&
+    requiredSet.has("output") &&
+    !isBlank(result.code) &&
+    !isBlank(outputText(result))
+  ) {
+    if (weaklyRelated(outputText(result), result.code as string, 0.1)) {
+      builder.warn(
+        "output-code-mismatch",
+        "Output shares almost no vocabulary with the code — it may not reflect this program.",
+        "output"
+      );
+      builder.suggest("Verify the Output section actually corresponds to the generated Code.");
+    }
+  }
+
+  // Algorithm should describe the code it accompanies.
+  if (
+    requiredSet.has("algorithm") &&
+    requiredSet.has("code") &&
+    !isBlank(result.algorithm) &&
+    !isBlank(result.code)
+  ) {
+    if (weaklyRelated(result.algorithm as string, result.code as string, 0.08)) {
+      builder.warn(
+        "algorithm-code-mismatch",
+        "Algorithm shares almost no vocabulary with the code — they may describe different logic.",
+        "algorithm"
+      );
+      builder.suggest("Verify the Algorithm matches what the Code actually implements.");
+    }
+  }
+
+  // Conclusion should relate back to the aim.
+  if (
+    requiredSet.has("conclusion") &&
+    !isBlank(result.conclusion) &&
+    !isBlank(result.aim) &&
+    weaklyRelated(result.aim as string, result.conclusion as string, 0.1)
+  ) {
+    builder.warn(
+      "conclusion-aim-mismatch",
+      "Conclusion shares almost no vocabulary with the aim — it may not address what was asked.",
+      "conclusion"
+    );
+    builder.suggest("Verify the Conclusion reflects the practical's Aim.");
+  }
+
+  return builder.build();
+}
