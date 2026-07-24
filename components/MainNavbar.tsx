@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
+import GlobalSearch from "@/components/GlobalSearch";
 import LabDraftLogo from "@/components/LabDraftLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { NAV_FROM_HOME_KEY, useHomeScroll } from "@/components/HomeScrollContext";
@@ -44,6 +45,17 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
     }
   };
 
+  // Escape closes the mobile menu wherever focus is — previously it could
+  // only be dismissed by hitting the burger again.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   const brandStyle = onHome && !navBrandVisible ? { opacity: 0 } : { opacity: 1 };
 
   return (
@@ -71,12 +83,23 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
           </span>
         </Link>
 
+        {/* Exactly ONE GlobalSearch on the page: each instance owns the
+            Ctrl/Cmd+K listener and renders its dialog into a body portal, so
+            a second (CSS-hidden) copy for mobile would open a second, very
+            much visible palette. It is therefore one element that changes
+            shape — centred and labelled on desktop, an icon beside the burger
+            on mobile — rather than two rendered per breakpoint. */}
+        <div className="flex flex-1 justify-end px-2 md:justify-center md:px-4">
+          <GlobalSearch />
+        </div>
+
         <div className="flex items-center gap-2 md:hidden">
           <ThemeToggle />
           <button
             type="button"
             className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-ld-border"
           aria-expanded={open}
+          aria-controls="labdraft-mobile-nav"
           aria-label={open ? "Close menu" : "Open menu"}
           onClick={() => setOpen((v) => !v)}
         >
@@ -93,7 +116,8 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
         </div>
 
         <div
-          className={`nav-mobile-glass absolute left-0 right-0 top-full z-40 flex-col gap-1 px-6 py-4 md:static md:flex md:w-auto md:flex-row md:items-center md:gap-10 md:p-0 ${open ? "flex" : "hidden"}`}
+          id="labdraft-mobile-nav"
+          className={`nav-mobile-glass absolute left-0 right-0 top-full z-40 flex-col gap-1 px-6 py-4 md:static md:flex md:w-auto md:flex-row md:items-center md:gap-8 md:p-0 ${open ? "flex" : "hidden"}`}
         >
           <Link
             href="/practical"

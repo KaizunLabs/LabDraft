@@ -96,9 +96,15 @@ function clearDraft() {
   }
 }
 
-export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod) {
+/** Deep-link pre-selection (global search / hero CTA), applied as initial
+ *  state only — see useSinglePracticalForm for the same contract. */
+export type BulkPracticalInitial = {
+  language?: PracticalLanguage;
+};
+
+export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?: BulkPracticalInitial) {
   const [bulkSubject, setBulkSubject] = useState("");
-  const [bulkLanguage, setBulkLanguage] = useState<PracticalLanguage>("Python");
+  const [bulkLanguage, setBulkLanguage] = useState<PracticalLanguage>(initial?.language ?? "Python");
   // Free-text field, only meaningful (and only validated) while bulkLanguage === "Other".
   const [bulkCustomLanguage, setBulkCustomLanguage] = useState("");
 

@@ -1,17 +1,21 @@
 ﻿"use client";
 
 import html2canvas from "html2canvas";
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, useMemo, useRef, useState, type RefObject } from "react";
+import { useSearchParams } from "next/navigation";
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
+import GenerationProgress from "@/components/GenerationProgress";
 import MainNavbar from "@/components/MainNavbar";
 import PageBackground from "@/components/PageBackground";
 import TechMultiSelect from "@/components/TechMultiSelect";
 import TechSelect from "@/components/TechSelect";
 import VsCodeChrome from "@/components/VsCodeChrome";
 import { IconInput } from "@/components/PracticalIcons";
+import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import { readApiResponse } from "@/lib/api-client";
+import { readCodeStudioDeepLink } from "@/lib/deep-link";
 import {
   joinStack,
   MAX_STACK_SIZE,
@@ -27,10 +31,16 @@ type GenerateResult = {
   output: string;
 };
 
-export default function CodeStudioPage() {
-  const [mode, setMode] = useState<StudioMode>("simulate");
+function CodeStudioInner() {
+  // Global search deep-links a technology (/code-studio?language=Python), so
+  // a "Python — Code Studio" result opens with Python already selected and
+  // nothing left to pick. Unknown values are dropped by the parser
+  // (lib/deep-link.ts), leaving the normal Python default.
+  const link = readCodeStudioDeepLink(useSearchParams());
+
+  const [mode, setMode] = useState<StudioMode>(link.mode ?? "simulate");
   const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
-  const [language, setLanguage] = useState<string>("Python");
+  const [language, setLanguage] = useState<string>(link.language ?? "Python");
   const [stack, setStack] = useState<string[]>([]);
 
   // The single string every downstream consumer (API request, VS Code
@@ -75,6 +85,22 @@ export default function CodeStudioPage() {
   const canGenerateCode = useMemo(
     () => generatePrompt.trim().length > 0 && hasValidTechSelection,
     [generatePrompt, hasValidTechSelection]
+  );
+
+  // Same staged progress surface the two practical generators use, with the
+  // Code Studio stage list — a run is short, but a silent spinner told the
+  // user nothing about what was happening.
+  const studioReady = mode === "simulate" ? simulateOutputReady : generateOutputReady;
+  const studioPhase: GenerationPhase = isLoading
+    ? "loading"
+    : error
+      ? "error"
+      : studioReady
+        ? "success"
+        : "idle";
+  const { stages: studioStages, showStages: showStudioStages } = useGenerationProgress(
+    studioPhase,
+    mode === "simulate" ? "code-studio-simulate" : "code-studio-generate"
   );
 
   const simulateTerminalRef = useRef<HTMLDivElement | null>(null);
@@ -348,6 +374,14 @@ export default function CodeStudioPage() {
                     "Run"
                   )}
                 </button>
+
+                {showStudioStages ? (
+                  <GenerationProgress
+                    stages={studioStages}
+                    phase={studioPhase === "success" ? "success" : "loading"}
+                    className="mt-5"
+                  />
+                ) : null}
               </div>
 
               {simulateOutputReady && !isLoading ? (
@@ -387,6 +421,14 @@ export default function CodeStudioPage() {
                     "Generate"
                   )}
                 </button>
+
+                {showStudioStages ? (
+                  <GenerationProgress
+                    stages={studioStages}
+                    phase={studioPhase === "success" ? "success" : "loading"}
+                    className="mt-5"
+                  />
+                ) : null}
               </div>
 
               <div className="space-y-5">
@@ -444,5 +486,14 @@ export default function CodeStudioPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function CodeStudioPage() {
+  // useSearchParams requires a Suspense boundary in the App Router.
+  return (
+    <Suspense fallback={null}>
+      <CodeStudioInner />
+    </Suspense>
   );
 }

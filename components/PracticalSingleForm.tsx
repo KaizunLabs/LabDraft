@@ -10,7 +10,7 @@ import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
-import GenerationProgressPanel from "@/components/GenerationProgressPanel";
+import GenerationProgress from "@/components/GenerationProgress";
 import GlassSelect from "@/components/GlassSelect";
 import { IconCodeBrackets } from "@/components/PracticalIcons";
 import ProgramInputsField from "@/components/ProgramInputsField";
@@ -18,7 +18,7 @@ import ResultSections from "@/components/ResultSections";
 import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
-import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
+import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
@@ -98,7 +98,7 @@ export default function PracticalSingleForm({
   const exportResult = result ? (includeScreenshots ? result : stripFigures(result)) : null;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
-  const { stageIndex, showStages } = useGenerationStages(phase);
+  const { stages, showStages } = useGenerationProgress(phase, "programming-lab");
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
@@ -330,7 +330,7 @@ export default function PracticalSingleForm({
 
         <div className="mt-6">
           {showStages ? (
-            <GenerationProgressPanel stageIndex={stageIndex} phase={phase === "success" ? "success" : "loading"} />
+            <GenerationProgress stages={stages} phase={phase === "success" ? "success" : "loading"} />
           ) : null}
 
           {phase === "error" && error ? (

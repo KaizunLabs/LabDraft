@@ -55,6 +55,13 @@ Category → subject → per-subject section guidance drives a `{sections:[{titl
 response. Supports both single and bulk modes. Sections the model judges worth
 illustrating carry a generated observation table or labelled diagram.
 
+Five categories as of v1.0.6 — Science & Engineering, Computer Engineering, Life
+Sciences, Earth & Applied Sciences, Health & Pharmaceutical Sciences — covering
+~60 university lab subjects. Section guidance is shaped per subject rather than
+per category: wet-lab subjects lead with "Materials Required" / "Media/Reagents"
+where engineering subjects use "Apparatus" / "Calculations". The category picker
+is a `GlassSelect` (five categories no longer fit a segmented control).
+
 Status: ✅ Working
 
 Files involved:
@@ -65,7 +72,7 @@ Files involved:
 Dependencies:
 - `GROQ_API_KEY`
 
-Last Updated: 2026-07-22
+Last Updated: 2026-07-24
 
 ---
 
@@ -506,8 +513,11 @@ no new dependencies, no canvas/WebGL, everything gated behind `prefers-reduced-m
 and `(pointer: coarse)`.
 
 - **Hero product cards as illustrated showcases** (`HeroProductCard.tsx`,
-  `HeroCardIllustrations.tsx`) — each of the three cards now has a full-width 4:3
-  stage panel with layered SVG planes (background graph motif + a floating pane
+  `HeroCardIllustrations.tsx`) — each of the three cards now has a full-width 16:9
+  stage panel (4:3 until v1.0.6, which shortened it so the cards clear the fold;
+  the art is `preserveAspectRatio="xMidYMid slice"` so it fills rather than
+  letterboxes, and the stage carries `min-h-0` because a column flex item's
+  automatic minimum size would otherwise override its aspect ratio) with layered SVG planes (background graph motif + a floating pane
   per card + the existing product motif in the foreground + drifting particles +
   a CSS-blurred shadow). A card-scoped `pointermove`/lerp loop writes
   `translate3d(x*depth, y*depth, 0)` to every `[data-depth]` layer inside the
@@ -634,3 +644,93 @@ Dependencies:
 - none
 
 Last Updated: 2026-07-22
+
+---
+
+## Global Search (Command Palette)
+
+Ctrl/Cmd+K (or the navbar trigger) opens a keyboard-first command palette over
+every language, technology, category and subject LabDraft supports. Arrow keys /
+Home / End / Enter / Escape, fuzzy subsequence matching, recent selections, and
+popular queries. The index is *derived* from the same lists the selectors render
+from, so adding a subject makes it searchable with no further edit.
+
+Selecting a result navigates **and pre-selects the whole form**: lab type,
+single/multiple, and language or category+subject all travel in the href and are
+read back by the destination page. Unknown params are dropped rather than
+applied. The dialog, index and matcher ship as a lazily-imported chunk, so a
+visitor who never searches downloads none of it.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/search-index.ts`, `lib/deep-link.ts`, `lib/recent-searches.ts`
+- `components/GlobalSearch.tsx`, `components/GlobalSearchDialog.tsx`
+- `components/MainNavbar.tsx` (single instance — two would open two palettes)
+- `app/practical/page.tsx`, `app/code-studio/page.tsx` (pre-selection)
+- `hooks/useSinglePracticalForm.ts`, `useGeneralPracticalForm.ts`,
+  `useBulkPracticalGeneration.ts`, `useBulkGeneralPracticalGeneration.ts`
+  (optional `initial` argument)
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-24
+
+---
+
+## Reusable Generation Progress
+
+One component with a bar per stage, shared by Programming Lab, General
+Practical, Code Studio and the PDF export buttons. Stage lists are per-preset so
+each generator narrates only the work it actually does.
+
+Honest by construction: with no server progress channel, the sequence advances
+through the cheap early stages, waits at the network-bound stage (capped at 92%,
+never 100%) until the response genuinely arrives, then completes. Export
+progress advances only at the two boundaries a synchronous jsPDF build can
+expose. Bars fill with `transform: scaleX()` on a composited layer, so they cost
+no layout while a PDF build blocks the main thread.
+
+Status: ✅ Working
+
+Files involved:
+- `lib/generation-stages.ts`, `hooks/useGenerationProgress.ts`,
+  `hooks/useExportProgress.ts`, `components/GenerationProgress.tsx`
+- `components/PracticalSingleForm.tsx`, `GeneralPracticalForm.tsx`,
+  `app/code-studio/page.tsx`, `DownloadPdfButton.tsx`,
+  `DownloadGeneralPdfButton.tsx`
+- Replaces `components/GenerationProgressPanel.tsx` + `hooks/useGenerationStages.ts`
+
+Dependencies:
+- none
+
+Last Updated: 2026-07-24
+
+---
+
+## Developer Dashboard (`/dev`)
+
+Operator view of provider health (status, current model, average/last latency,
+success and failure rate, cooldown, last error, last request), today's request
+metrics (requests, tokens, fallbacks, retries, average generation time, average
+client-side PDF build time), provider usage distribution, and a live feed of the
+last 40 provider attempts.
+
+Off by default: without `DEV_DASHBOARD_TOKEN` (16+ chars) both the page's API and
+the route answer 404, and a wrong token gets the same 404 (constant-time
+compare). Token travels in a header, stored in `sessionStorage`. `/dev` is
+`noindex` and robots-disallowed. Prompts and API keys cannot appear — the metrics
+record type has no field for them and provider error text is redacted.
+
+Status: ✅ Working
+
+Files involved:
+- `app/dev/page.tsx`, `app/dev/layout.tsx`, `app/api/dev/metrics/route.ts`
+- `lib/dev-auth.ts`, `lib/ai/metrics.ts`, `lib/client-metrics.ts`
+- `lib/ai/gateway.ts` (one observer call), `app/robots.ts`
+
+Dependencies:
+- `DEV_DASHBOARD_TOKEN` (optional; feature is absent without it)
+
+Last Updated: 2026-07-24

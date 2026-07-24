@@ -1,6 +1,6 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-07-22
+Last Updated: 2026-07-24
 
 ## Tech Stack
 
@@ -20,8 +20,10 @@ Last Updated: 2026-07-22
 ```
 app/            App Router pages + API routes
   api/          generate, generate-general, code-studio, parse-file, parse-practicals
+  api/dev/      metrics (token-gated; 404 unless DEV_DASHBOARD_TOKEN is set)
   practical/    Lab manual generator (programming + general lab)
   code-studio/  Code generation & output simulation
+  dev/          Developer dashboard (provider health, metrics, live requests)
   feedback/ privacy/ terms/   Static pages
   layout.tsx manifest.ts robots.ts sitemap.ts error.tsx not-found.tsx
 components/     ~50 client components (forms, steppers, exports, chrome, theming)
@@ -48,6 +50,9 @@ middleware.ts   Dev-only cache invalidation
 | Code Studio | `app/code-studio/page.tsx` → `VsCodeChrome`, `TechSelect`, `TechMultiSelect` |
 | Branding | `BrandingContext`, `BrandingModal`, `BrandingButton`, `lib/branding.ts` |
 | Theming | `ThemeToggle` (circular-reveal transition), `PageBackground`, `CustomCursor` |
+| Global search | `MainNavbar` → `GlobalSearch` (trigger + Ctrl/Cmd+K) → lazily-imported `GlobalSearchDialog`; index in `lib/search-index.ts`, recents in `lib/recent-searches.ts` |
+| Generation progress | `GenerationProgress` + `hooks/useGenerationProgress` (+ `useExportProgress`), stage presets in `lib/generation-stages.ts` |
+| Developer dashboard | `app/dev/page.tsx` → `GET /api/dev/metrics`, guarded by `lib/dev-auth.ts`, data from `lib/ai/metrics.ts` + `getPoolStatus()` |
 
 ## AI Pipeline
 
@@ -100,6 +105,46 @@ middleware.ts   Dev-only cache invalidation
    (screen, PDF, DOCX) reads through.
 6. Concurrency slot released; `lib/timing.ts` logs stage timings.
 
+## Global Search & Deep Links
+
+```
+lib/search-index.ts   derives ~180 entries from PRACTICAL_LANGUAGES,
+     |                TECHNOLOGIES and GENERAL_CATEGORIES; builds each
+     |                entry's href from PRACTICAL_PARAMS / CODE_STUDIO_PARAMS
+     +-> GlobalSearchDialog   fuzzy match, keyboard nav, recents
+              |
+              +-> router.push(href)
+                       |
+                       +-> lib/deep-link.ts   parses the params back, dropping
+                            |                 anything that isn't in those same
+                            |                 source lists
+                            +-> app/practical/page.tsx  (labType, mode, language
+                            |                            or category+subject)
+                            +-> app/code-studio/page.tsx (language, mode)
+```
+
+Pre-selection is applied as **initial state only** — the form hooks take an
+optional `initial` argument, so nothing re-applies on re-render and the user can
+change any of it after landing. Adding a subject to `GENERAL_CATEGORIES` makes
+it searchable and deep-linkable with no other edit.
+
+## Observability
+
+`lib/ai/metrics.ts` is a **pure observer** of the gateway: the gateway records
+one attempt into it beside each structured log line and never reads back, so
+routing, failover, health and retry behaviour are identical with the module
+removed. State is in-memory per serverless instance (like `lib/ai/health.ts`)
+and rolls over on a UTC day change.
+
+`/dev` renders it, gated by `lib/dev-auth.ts`: `DEV_DASHBOARD_TOKEN` (16+ chars)
+must be set or both the page's API and the route answer 404; a wrong token gets
+the same 404, compared in constant time. The token travels in a header and lives
+in `sessionStorage`. Prompts and keys cannot appear in the response — the
+metrics record type has no field for them, and provider error text passes through
+`sanitizeMessage`. Client-side export durations (PDF/DOCX build) are recorded
+separately in `lib/client-metrics.ts` (localStorage), because those builds happen
+in the browser and the server cannot observe them.
+
 ## PDF / DOCX Generation Flow
 
 - Entirely **client-side**. Result state → `lib/labManualPdf.ts` (jsPDF) or
@@ -115,7 +160,10 @@ middleware.ts   Dev-only cache invalidation
 
 ## Authentication Flow
 
-None. There are no accounts, no login, and no server-side user data. Usage counters
+None for users. There are no accounts, no login, and no server-side user data.
+The only credential anywhere in the app is `DEV_DASHBOARD_TOKEN`, a shared secret
+for `/dev` (see Observability above) — it authenticates an operator, not a user,
+and the app is fully functional without it. Usage counters
 (`lib/labdraft-stats.ts`) and branding live in localStorage; abuse control is IP-based
 rate limiting only.
 
@@ -128,6 +176,7 @@ rate limiting only.
 | `POST /api/code-studio` | Code Studio: generate code, or simulate/execute output |
 | `POST /api/parse-file` | Extract text from an uploaded syllabus file, then AI-parse into practicals |
 | `POST /api/parse-practicals` | AI-parse pasted text into a list of practicals |
+| `GET /api/dev/metrics` | Developer dashboard telemetry. 404 unless `DEV_DASHBOARD_TOKEN` is set **and** matched |
 
 All return `apiJson` envelopes; errors go through `jsonError` / `safeErrorResponse`
 so provider details never leak to the client.

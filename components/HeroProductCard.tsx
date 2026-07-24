@@ -119,12 +119,23 @@ export default function HeroProductCard({
       onClick={(e) => onNavClick?.(href, e)}
       className="hero-product-card group card-ld card-ld-static flex flex-col overflow-hidden !p-0 text-left no-underline"
     >
-      <div ref={stageRef} className="hero-card-stage relative aspect-[4/3] w-full border-b border-ld-border">
+      {/* 16:9 rather than 4:3 (v1.0.6): the taller stage was what pushed the
+          cards' call to action below the fold — 4:3 cost ~63px of height per
+          card, which is most of the overflow on a 1366×768 laptop. The
+          illustrations are viewBox SVGs, so they simply scale to the new
+          stage (see the preserveAspectRatio note in HeroCardIllustrations). */}
+      {/* `min-h-0` matters: as a column flex item this box's automatic
+          minimum size would be the illustration SVG's intrinsic height,
+          which silently overrides the aspect ratio. */}
+      <div
+        ref={stageRef}
+        className="hero-card-stage relative aspect-[16/9] min-h-0 w-full overflow-hidden border-b border-ld-border"
+      >
         <div className="hero-card-light" aria-hidden />
         {illustration}
       </div>
 
-      <div className="flex flex-1 flex-col gap-4 p-6">
+      <div className="flex flex-1 flex-col gap-3.5 p-5">
         <div>
           <div className="flex items-center gap-2.5">
             <span className="lab-mode-badge shrink-0">{icon}</span>

@@ -18,19 +18,27 @@ import { useBulkGeneralPracticalGeneration } from "@/hooks/useBulkGeneralPractic
 import { useBulkPracticalGeneration, type BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import { useGeneralPracticalForm } from "@/hooks/useGeneralPracticalForm";
 import { useSinglePracticalForm } from "@/hooks/useSinglePracticalForm";
+import { readPracticalDeepLink } from "@/lib/deep-link";
 import type { LabType } from "@/lib/general-practical";
 
 type EntryChoice = null | "single" | "multiple";
 
 function PracticalGeneratorInner() {
-  // Homepage CTAs deep-link the lab type (/practical?type=programming|general):
-  // that only pre-selects step 1 (Mode) so the gate is skipped — the user
-  // still goes through step 2 (Single/Multiple) themselves, same as anyone
-  // who lands on /practical directly. No param -> the normal two-step flow.
+  // Deep links come from two places and share one vocabulary
+  // (lib/search-index.ts's PRACTICAL_PARAMS, parsed by lib/deep-link.ts):
+  //
+  //   • Homepage hero CTAs send `type` only — that pre-selects step 1 (Mode)
+  //     and nothing else, so the user still picks Single/Multiple themselves,
+  //     exactly as before.
+  //   • Global search sends the complete selection (`type` + `mode` +
+  //     `language`, or + `category`/`subject`) so the result lands on a form
+  //     that is ready to generate with nothing left to re-pick.
+  //
+  // Anything unknown is dropped by the parser, so a hand-edited URL can only
+  // ever degrade to the normal flow. No param -> the normal two-step flow.
   const searchParams = useSearchParams();
-  const typeParam = searchParams.get("type");
-  const linkedLabType: LabType | null =
-    typeParam === "general" ? "general" : typeParam === "programming" ? "programming" : null;
+  const link = readPracticalDeepLink(searchParams);
+  const linkedLabType: LabType | null = link.labType;
 
   // Step 1 (Mode): Programming Lab vs General Practical Lab — chosen before
   // anything else, via the labTypeChosen gate below. Step 2 (Single/Multiple)
@@ -39,13 +47,25 @@ function PracticalGeneratorInner() {
   // doesn't touch entryChoice, and going back from step 2 doesn't re-ask step 1.
   const [labTypeChosen, setLabTypeChosen] = useState(Boolean(linkedLabType));
   const [labType, setLabType] = useState<LabType>(linkedLabType ?? "programming");
-  const [entryChoice, setEntryChoice] = useState<EntryChoice>(null);
-  const [bulkMethod, setBulkMethod] = useState<BulkInputMethod>(null);
+  // Step 2 is only skipped when the link actually specified it — a `mode`
+  // param without a `type` would be meaningless, so it is ignored.
+  const [entryChoice, setEntryChoice] = useState<EntryChoice>(
+    linkedLabType && link.mode ? link.mode : null
+  );
+  // A "Multiple Practicals" search result promises a form that is ready to
+  // fill in, so it also picks the most direct input method (type the aims
+  // one by one). Paste/upload stay one click away via "Change input method".
+  const [bulkMethod, setBulkMethod] = useState<BulkInputMethod>(
+    linkedLabType && link.mode === "multiple" ? "onebyone" : null
+  );
 
-  const singleForm = useSinglePracticalForm();
-  const generalForm = useGeneralPracticalForm();
-  const bulk = useBulkPracticalGeneration(bulkMethod);
-  const generalBulk = useBulkGeneralPracticalGeneration(bulkMethod);
+  const linkedLanguage = linkedLabType === "programming" ? link.language ?? undefined : undefined;
+  const linkedGeneral = linkedLabType === "general" ? link.general ?? undefined : undefined;
+
+  const singleForm = useSinglePracticalForm({ language: linkedLanguage });
+  const generalForm = useGeneralPracticalForm(linkedGeneral);
+  const bulk = useBulkPracticalGeneration(bulkMethod, { language: linkedLanguage });
+  const generalBulk = useBulkGeneralPracticalGeneration(bulkMethod, linkedGeneral);
 
   function chooseLabType(next: LabType) {
     setLabType(next);

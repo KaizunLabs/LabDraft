@@ -4,7 +4,6 @@ import AdditionalInstructionsField from "@/components/AdditionalInstructionsFiel
 import BrandingButton from "@/components/BrandingButton";
 import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
-import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
 import { IconFlask } from "@/components/PracticalIcons";
@@ -123,12 +122,13 @@ export default function GeneralBulkForm({
         <LabDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
         <div className="relative grid gap-4">
           <div className="block">
-            <span className="tag-label mb-2 block">General Practical Category</span>
-            <FluidTabs
+            <div className="mb-1 text-sm font-medium text-ld-text2">General practical category</div>
+            <GlassSelect
+              id="bulk-general-category"
+              ariaLabel="General practical category"
               value={bulkCategory}
               onChange={setBulkCategory}
               options={CATEGORY_OPTIONS}
-              ariaLabel="General practical category"
             />
             {showFieldError("category") ? (
               <p className="mt-1 text-xs text-ld-accent">{fieldErrors.category}</p>

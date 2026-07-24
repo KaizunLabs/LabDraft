@@ -22,11 +22,18 @@ import { resolveLanguage } from "@/lib/language";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
 
-export function useSinglePracticalForm() {
+/** Pre-selection supplied by a deep link (global search / hero CTA). Applied
+ *  as the initial state only — the user is free to change anything after
+ *  landing, and nothing here re-applies on re-render. */
+export type SinglePracticalFormInitial = {
+  language?: PracticalLanguage;
+};
+
+export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
   const [subject, setSubject] = useState("");
   const [practicalNumber, setPracticalNumber] = useState<number>(1);
   const [aim, setAim] = useState("");
-  const [language, setLanguage] = useState<PracticalLanguage>("Python");
+  const [language, setLanguage] = useState<PracticalLanguage>(initial?.language ?? "Python");
   // Free-text field, only meaningful (and only validated) while language === "Other".
   const [customLanguage, setCustomLanguage] = useState("");
 

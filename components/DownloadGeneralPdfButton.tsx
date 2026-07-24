@@ -2,6 +2,8 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
+import GenerationProgress from "@/components/GenerationProgress";
+import { useExportProgress } from "@/hooks/useExportProgress";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
@@ -45,20 +47,28 @@ export default function DownloadGeneralPdfButton(props: Props) {
   // See DownloadPdfButton.tsx: `busy` state alone doesn't close the
   // re-entrancy window between a click and React's next commit; a ref does.
   const inFlightRef = useRef(false);
+  const exportProgress = useExportProgress("pdf");
 
   async function handleClick() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setBusy(true);
     setError(null);
+    exportProgress.begin();
+    let ok = false;
     try {
       await yieldToEventLoop();
       if (props.variant === "combined") {
         const { buildCombinedGeneralManualPdf } = await import("@/lib/labManualPdf");
+        exportProgress.mark("render");
+        // Second yield so "Rendering PDF" paints before the synchronous build.
+        await yieldToEventLoop();
         const doc = buildCombinedGeneralManualPdf(props.subject, props.categoryLabel, props.items, branding, props.screenshots);
         doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.pdf`);
       } else {
         const { buildGeneralPracticalPdf } = await import("@/lib/labManualPdf");
+        exportProgress.mark("render");
+        await yieldToEventLoop();
         const doc = buildGeneralPracticalPdf(
           props.subject,
           props.practicalNumber,
@@ -69,11 +79,14 @@ export default function DownloadGeneralPdfButton(props: Props) {
         );
         doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.pdf`);
       }
+      exportProgress.mark("download");
+      ok = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");
     } finally {
       inFlightRef.current = false;
       setBusy(false);
+      exportProgress.finish(ok);
     }
   }
 
@@ -91,6 +104,9 @@ export default function DownloadGeneralPdfButton(props: Props) {
             ? "Download Complete Manual PDF"
             : "Download as PDF"}
       </button>
+      {exportProgress.active ? (
+        <GenerationProgress stages={exportProgress.stages} phase="loading" className="mt-3" />
+      ) : null}
       {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
     </Fragment>
   );

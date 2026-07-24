@@ -14,9 +14,16 @@ import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 
 /** Mirrors useSinglePracticalForm's structure/contracts (re-entrancy ref,
  *  submitAttempted gating, resetOutput) for the General Practical Lab. */
-export function useGeneralPracticalForm() {
-  const [category, setCategoryState] = useState<string>(GENERAL_CATEGORIES[0].id);
-  const [subject, setSubject] = useState<string>(GENERAL_CATEGORIES[0].subjects[0]);
+export type GeneralPracticalFormInitial = {
+  /** A valid category+subject pair resolved from a deep link — see
+   *  lib/deep-link.ts, which never hands over a half-valid pair. */
+  category?: string;
+  subject?: string;
+};
+
+export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
+  const [category, setCategoryState] = useState<string>(initial?.category ?? GENERAL_CATEGORIES[0].id);
+  const [subject, setSubject] = useState<string>(initial?.subject ?? GENERAL_CATEGORIES[0].subjects[0]);
   const [practicalNumber, setPracticalNumber] = useState<number>(1);
   const [title, setTitle] = useState("");
   const [aim, setAim] = useState("");

@@ -89,9 +89,19 @@ function clearDraft() {
   }
 }
 
-export function useBulkGeneralPracticalGeneration(bulkMethod: null | "onebyone" | "paste" | "upload") {
-  const [bulkCategory, setBulkCategoryState] = useState<string>(GENERAL_CATEGORIES[0].id);
-  const [bulkSubject, setBulkSubject] = useState<string>(GENERAL_CATEGORIES[0].subjects[0]);
+export type BulkGeneralInitial = {
+  category?: string;
+  subject?: string;
+};
+
+export function useBulkGeneralPracticalGeneration(
+  bulkMethod: null | "onebyone" | "paste" | "upload",
+  initial?: BulkGeneralInitial
+) {
+  const [bulkCategory, setBulkCategoryState] = useState<string>(initial?.category ?? GENERAL_CATEGORIES[0].id);
+  const [bulkSubject, setBulkSubject] = useState<string>(
+    initial?.subject ?? GENERAL_CATEGORIES[0].subjects[0]
+  );
 
   function setBulkCategory(nextId: string) {
     setBulkCategoryState(nextId);

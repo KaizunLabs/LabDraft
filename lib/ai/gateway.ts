@@ -1,6 +1,7 @@
 import { PROVIDERS, TIMEOUT_CONFIG, type ProviderId, type TaskType } from "@/lib/ai/config";
 import { validateAiEnvironment } from "@/lib/ai/env";
 import { getAllHealth, recordFailure, recordSuccess, soonestRecoveryMs } from "@/lib/ai/health";
+import { recordAttempt } from "@/lib/ai/metrics";
 import "@/lib/ai/providers";
 import { getProviderMetadata, registeredProviderIds, resolveChain } from "@/lib/ai/registry";
 import { sanitizeMessage } from "@/lib/ai/providers/base";
@@ -215,6 +216,23 @@ export async function generate(
       estimatedTokens,
       task,
       result
+    });
+
+    // Pure observer — see lib/ai/metrics.ts. Records what just happened for
+    // the developer dashboard and influences nothing: routing, failover,
+    // health and retries all behave identically with it removed.
+    recordAttempt({
+      requestId,
+      task,
+      providerId: provider.id,
+      model: provider.model,
+      latencyMs,
+      status: result.ok ? "ok" : "error",
+      fallbackCount: index,
+      attempt: context.attempt,
+      tokens: result.ok ? result.usage?.totalTokens ?? estimatedTokens : estimatedTokens,
+      failureKind: result.ok ? undefined : result.failure.kind,
+      message: result.ok ? undefined : result.failure.message
     });
 
     if (result.ok) {

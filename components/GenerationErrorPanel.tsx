@@ -6,7 +6,7 @@ type Props = {
 };
 
 /** Unambiguous failure state with an inline retry — no page refresh needed.
- *  Deliberately distinct from GenerationProgressPanel rather than a variant
+ *  Deliberately distinct from GenerationProgress rather than a variant
  *  of it: a failure should read as "stopped, here's why", not as another
  *  step in the same sequence. */
 export default function GenerationErrorPanel({ message, onRetry }: Props) {

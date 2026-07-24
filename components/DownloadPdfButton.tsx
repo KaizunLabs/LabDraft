@@ -2,6 +2,8 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
+import GenerationProgress from "@/components/GenerationProgress";
+import { useExportProgress } from "@/hooks/useExportProgress";
 import type { PracticalEnvironment, PracticalResult } from "@/lib/ai-types";
 import { resolveEffectiveEnvironment } from "@/lib/ai-types";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
@@ -60,17 +62,24 @@ export default function DownloadPdfButton({
   // the same stale `busy=false` and both proceed. A ref mutates immediately,
   // closing that window regardless of render timing.
   const inFlightRef = useRef(false);
+  const exportProgress = useExportProgress("pdf");
 
   async function handleClick() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setBusy(true);
     setError(null);
+    exportProgress.begin();
+    let ok = false;
     try {
       await yieldToEventLoop();
       // Dynamically imported so jsPDF (only needed once the user actually
       // downloads) doesn't bloat the initial page bundle.
       const { buildSinglePracticalPdf } = await import("@/lib/labManualPdf");
+      exportProgress.mark("render");
+      // A second yield so "Rendering PDF" actually paints before the
+      // synchronous build takes the main thread.
+      await yieldToEventLoop();
       const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
       const doc = buildSinglePracticalPdf(
         subject,
@@ -83,11 +92,14 @@ export default function DownloadPdfButton({
         screenshots
       );
       doc.save(filename);
+      exportProgress.mark("download");
+      ok = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");
     } finally {
       inFlightRef.current = false;
       setBusy(false);
+      exportProgress.finish(ok);
     }
   }
 
@@ -101,6 +113,9 @@ export default function DownloadPdfButton({
       >
         {busy ? "Generating PDF..." : "Download as PDF"}
       </button>
+      {exportProgress.active ? (
+        <GenerationProgress stages={exportProgress.stages} phase="loading" className="mt-3" />
+      ) : null}
       {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
     </Fragment>
   );

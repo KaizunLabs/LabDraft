@@ -52,7 +52,7 @@ groupings; the project has shipped continuously from `main`.
 - Auto-generated tool-skin screenshots (client-side canvas skins for terminal, nmap,
   jadx, wireshark, metasploit, burp) + Sunset accent theme
 
-## Current (Unreleased)
+## v1.0.5 — 2026-07-23 — Unified premium design system
 
 - Added `docs/` — FEATURES, CHANGELOG, BUGS, KNOWN_ISSUES, ROADMAP, ARCHITECTURE
 - Restyled the General Practical Lab accent from candy rose to sunset plum,
@@ -145,7 +145,7 @@ gateway, generation pipeline, prompting, PDF generation, routing, or database ch
   other field, and never able to override the response schema or requested sections
 - Added a second "Close" button at the bottom of the Branding panel
 
-## Post-v1.0.5 (Unreleased)
+## Post-v1.0.5 — landing-page polish (ships with v1.0.6)
 
 Landing-page experience upgrade, a small brand/color pass, and a generation
 rule change. Unreleased — sits on top of v1.0.5 pending the next tag. No
@@ -232,6 +232,130 @@ except the generation-rule item explicitly called out below.
   string literals (URLs, HTML strings shown in program output, `"Room #101"`)
   are left alone. 11 new tests, 4 pre-existing tests updated to match the
   new contract (whole suite: 373 passing).
+
+## v1.0.6 — 2026-07-24 — Product Experience Update
+
+UX, navigation, discoverability and developer experience. No change to the AI
+Gateway's architecture, no prompt changes, no redesign — every new surface is
+built from the existing design tokens and component classes.
+
+### Hero (above the fold)
+
+- Rebalanced the homepage hero so all three product cards are **fully** visible
+  — measured at 1280×800, 1366×768 and 1440×900 (previously the cards were cut
+  off on every one of them). The section now sizes to `100svh` minus the navbar
+  and distributes that space deliberately rather than centring a too-tall stack
+  and adding 128px of bottom padding. At 1280×700 it degrades gracefully:
+  illustration and card title stay above the fold.
+- Re-tuned the hero type scale (brand 96→78px cap, tagline 54→42px cap) and the
+  vertical rhythm between kicker → headline → description → cards. The headline
+  still lands first and hardest; nothing was uniformly shrunk.
+- Hero card illustration stage is now 16:9 rather than 4:3, with
+  `preserveAspectRatio="xMidYMid slice"` so the art fills the shorter stage
+  instead of letterboxing. Card padding 24→20px.
+- Fixed a latent layout bug found while measuring: as a column flex item the
+  illustration stage's automatic minimum size (the SVG's intrinsic height) was
+  silently overriding its `aspect-ratio`. `min-h-0` restores it.
+
+### General Practical expansion
+
+- Three new categories, 35 new subjects, all with tailored section guidance:
+  - **Life Sciences** — Biology, Botany, Zoology, Microbiology, Biotechnology,
+    Biochemistry, Genetics, Molecular Biology, Human Anatomy, Human Physiology,
+    Plant Physiology, Ecology, Immunology, Bioinformatics.
+  - **Earth & Applied Sciences** — Geology, Geography, Soil Science,
+    Agricultural Science, Horticulture, Food Science, Food Technology,
+    Nutrition & Dietetics, Dairy Science, Fisheries Science, Forestry,
+    Meteorology.
+  - **Health & Pharmaceutical Sciences** — Pharmacology, Pharmaceutics,
+    Pharmaceutical Chemistry, Pharmacognosy, Pathology, Medical Laboratory
+    Technology, Nursing, Biomedical Instrumentation, Public Health.
+- Added Applied Physics, Applied Chemistry and Material Science to the existing
+  Science & Engineering category. Both pre-existing categories keep their ids
+  and subjects, so a saved bulk draft still resolves.
+- Wet-lab subjects get wet-lab section lists ("Materials Required",
+  "Media/Reagents", "Diagram Description") instead of the engineering
+  "Apparatus"/"Calculations" shape.
+- Category picker moved from a segmented control to the existing `GlassSelect`:
+  five categories no longer fit in a pill switcher.
+
+### Global search (Ctrl/Cmd + K)
+
+- Command palette in the navbar, keyboard-first: arrow keys, Home/End, Enter,
+  Escape, fuzzy matching, recent searches, popular queries.
+- Searches every language, technology, category and subject — the index is
+  *derived* from the same lists the selectors render from, so adding a subject
+  makes it searchable with no further edit (~180 entries).
+- **Results pre-select everything.** Each result's href carries the full
+  selection, and the destination page reads it back: "Python (Single
+  Practical)" opens the Programming Lab with Single and Python already chosen;
+  "Biology (Multiple Practicals)" opens the General bulk form with Life
+  Sciences + Biology chosen and the one-by-one editor ready; "Python" under
+  Code Studio opens with Python selected. Nothing to re-pick.
+- Ranking is tiered by intent: a product's own row wins when its name is typed,
+  and a shared name lists the generator that owns it before its Code Studio
+  namesake.
+- Unknown or malformed params are dropped rather than applied, so a
+  hand-edited URL can only degrade to the normal flow.
+- The palette is a lazily-imported chunk (`ssr: false`) — a visitor who never
+  searches does not download the index, the matcher or the dialog.
+- Footer product links now use the same deep links.
+
+### Developer dashboard (`/dev`)
+
+- Provider health per provider: status, current model, average and last
+  latency, success/failure rate, request count, cooldown remaining, last error
+  (redacted), last request time.
+- Today's request metrics: requests, tokens, fallbacks, retries, average
+  generation time, average PDF build time.
+- Provider usage distribution and a live feed of the last 40 attempts
+  (request id, task, provider, model, latency, fallback depth, status, time).
+- Gated by `DEV_DASHBOARD_TOKEN` (≥16 chars). Unset — the default — means the
+  page and `/api/dev/metrics` answer **404**, exactly like an unknown route; a
+  wrong token gets the same 404, compared in constant time. The token is sent
+  as a header and held in `sessionStorage`, never in a URL. `/dev` is
+  `noindex` and disallowed in robots.txt.
+- Prompts, completions and API keys cannot appear: `lib/ai/metrics.ts` has
+  nowhere to put them, and provider error text is redacted through the same
+  `sanitizeMessage` the logs use.
+- `lib/ai/metrics.ts` is a pure observer — the gateway records into it and
+  never reads back, so routing, failover, health and retries behave
+  identically with it removed.
+
+### Generation progress
+
+- One reusable `GenerationProgress` component with per-stage bars, shared by
+  Programming Lab, General Practical, Code Studio and the PDF export buttons.
+  Replaces `GenerationProgressPanel` + `useGenerationStages`.
+- Stage lists are per-preset (`lib/generation-stages.ts`) so each generator
+  narrates its real work — no "Generating Algorithm" on a chemistry practical.
+- Still honest about what the app can observe: there is no server progress
+  channel, so the sequence advances through the cheap stages, then *waits* at
+  the network-bound stage (capped at 92%, never 100%) until the response
+  genuinely arrives.
+- Export progress advances at the two boundaries a synchronous jsPDF build can
+  actually expose, rather than animating over a blocked main thread.
+- Bars fill via `transform: scaleX()` on a composited layer, so a filling bar
+  costs no layout even while a PDF build occupies the main thread.
+
+### UX polish
+
+- Search occupies the navbar's centre slot on desktop and collapses to an icon
+  beside the burger on mobile — one instance, not one per breakpoint (two would
+  each own the Ctrl+K listener and open two stacked palettes).
+- Escape now closes the mobile menu from anywhere; the burger gained
+  `aria-controls`.
+- One concise `aria-live` announcement per progress panel instead of eight
+  bars re-announcing on every tick.
+- Footer "Product" links now point at real, pre-selected destinations
+  (Programming Lab / General Practical / Code Studio / Bulk Generation).
+
+### Tests
+
+- 71 new tests (444 total, all passing): search ranking and href round-trips,
+  deep-link parsing defences, the expanded subject catalogue's invariants,
+  stage presets and projection, dashboard token gating and metrics
+  aggregation/redaction.
 
 ## Notes
 

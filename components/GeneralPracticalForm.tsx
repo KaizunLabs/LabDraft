@@ -5,13 +5,12 @@ import CharCounter from "@/components/CharCounter";
 import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
-import GenerationProgressPanel from "@/components/GenerationProgressPanel";
+import GenerationProgress from "@/components/GenerationProgress";
 import GeneralResultSections from "@/components/GeneralResultSections";
-import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
 import { IconFlask } from "@/components/PracticalIcons";
-import { useGenerationStages, type GenerationPhase } from "@/hooks/useGenerationStages";
+import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
 import {
   GENERAL_CATEGORIES,
@@ -59,7 +58,7 @@ export default function GeneralPracticalForm({
   } = form;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
-  const { stageIndex, showStages } = useGenerationStages(phase);
+  const { stages, showStages } = useGenerationProgress(phase, "general-practical");
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   const subjects = getGeneralCategory(category)?.subjects ?? [];
@@ -104,12 +103,13 @@ export default function GeneralPracticalForm({
 
         <div className="mt-6 grid gap-4">
           <div className="block">
-            <span className="tag-label mb-2 block">General Practical Category</span>
-            <FluidTabs
+            <div className="mb-1 text-sm font-medium text-ld-text2">General practical category</div>
+            <GlassSelect
+              id="general-category"
+              ariaLabel="General practical category"
               value={category}
               onChange={setCategory}
               options={CATEGORY_OPTIONS}
-              ariaLabel="General practical category"
             />
           </div>
 
@@ -240,7 +240,7 @@ export default function GeneralPracticalForm({
 
         <div className="mt-6">
           {showStages ? (
-            <GenerationProgressPanel stageIndex={stageIndex} phase={phase === "success" ? "success" : "loading"} />
+            <GenerationProgress stages={stages} phase={phase === "success" ? "success" : "loading"} />
           ) : null}
 
           {phase === "error" && error ? (

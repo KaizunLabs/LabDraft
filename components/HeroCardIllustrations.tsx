@@ -45,7 +45,16 @@ export function ProgrammingIllustration({ className = "" }: { className?: string
   return (
     <>
       <div className="hero-card-shadow" style={{ left: "63%", top: "82%", width: "34%" }} />
-      <svg viewBox="0 0 160 120" fill="none" aria-hidden className={`hero-card-illustration ${className}`}>
+      {/* The stage is 16:9 while this art is 4:3 — "slice" fills the stage
+          edge to edge (cropping a few units of empty margin) instead of
+          letterboxing the drawing inside it. */}
+      <svg
+        viewBox="0 0 160 120"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+        aria-hidden
+        className={`hero-card-illustration ${className}`}
+      >
         <GraphBackdrop />
 
         <g data-depth="8" className="hero-card-plane-mid" opacity="0.5">
@@ -95,7 +104,16 @@ export function GeneralIllustration({ className = "" }: { className?: string }) 
   return (
     <>
       <div className="hero-card-shadow" style={{ left: "64%", top: "80%", width: "32%" }} />
-      <svg viewBox="0 0 160 120" fill="none" aria-hidden className={`hero-card-illustration ${className}`}>
+      {/* The stage is 16:9 while this art is 4:3 — "slice" fills the stage
+          edge to edge (cropping a few units of empty margin) instead of
+          letterboxing the drawing inside it. */}
+      <svg
+        viewBox="0 0 160 120"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+        aria-hidden
+        className={`hero-card-illustration ${className}`}
+      >
         <GraphBackdrop />
 
         <g data-depth="8" className="hero-card-plane-mid" opacity="0.4">
@@ -136,7 +154,16 @@ export function CodeStudioIllustration({ className = "" }: { className?: string 
   return (
     <>
       <div className="hero-card-shadow" style={{ left: "62%", top: "80%", width: "36%" }} />
-      <svg viewBox="0 0 160 120" fill="none" aria-hidden className={`hero-card-illustration ${className}`}>
+      {/* The stage is 16:9 while this art is 4:3 — "slice" fills the stage
+          edge to edge (cropping a few units of empty margin) instead of
+          letterboxing the drawing inside it. */}
+      <svg
+        viewBox="0 0 160 120"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+        aria-hidden
+        className={`hero-card-illustration ${className}`}
+      >
         <GraphBackdrop />
 
         <g data-depth="8" className="hero-card-plane-mid" opacity="0.5">

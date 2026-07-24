@@ -2,6 +2,7 @@ import Link from "next/link";
 import LabDraftLogo from "@/components/LabDraftLogo";
 import { APP_VERSION_LABEL } from "@/lib/app-version";
 import { CONTACT_EMAIL, EMAIL_LINK_PROPS, gmailComposeUrl } from "@/lib/contact";
+import { buildGeneralHref, buildProgrammingHref } from "@/lib/search-index";
 
 export default function SiteFooter() {
   return (
@@ -21,17 +22,26 @@ export default function SiteFooter() {
           <div>
             <p className="tag-label mb-4 block">Product</p>
             <nav className="flex flex-col gap-3 text-sm font-medium text-ld-text2">
-              <Link href="/practical" className="transition-colors hover:text-ld-text">
-                Lab Manual Generator
+              {/* Deep-linked through the same param vocabulary global search
+                  uses (lib/search-index.ts), so a footer link lands on a
+                  pre-selected form instead of the generic entry screen. */}
+              <Link
+                href={buildProgrammingHref({})}
+                className="transition-colors hover:text-ld-text"
+              >
+                Programming Lab
+              </Link>
+              <Link href={buildGeneralHref({})} className="transition-colors hover:text-ld-text">
+                General Practical
               </Link>
               <Link href="/code-studio" className="transition-colors hover:text-ld-text">
                 Code Studio
               </Link>
-              <Link href="/practical" className="transition-colors hover:text-ld-text">
+              <Link
+                href={buildProgrammingHref({ mode: "multiple" })}
+                className="transition-colors hover:text-ld-text"
+              >
                 Bulk Generation
-              </Link>
-              <Link href="/practical" className="transition-colors hover:text-ld-text">
-                PDF Export
               </Link>
             </nav>
           </div>
