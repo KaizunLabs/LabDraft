@@ -24,6 +24,7 @@ export const SITEMAP_ROUTES = [
   { path: "", changeFrequency: "weekly" as const, priority: 1 },
   { path: "/practical", changeFrequency: "weekly" as const, priority: 0.9 },
   { path: "/code-studio", changeFrequency: "weekly" as const, priority: 0.9 },
+  { path: "/changelog", changeFrequency: "weekly" as const, priority: 0.5 },
   { path: "/privacy", changeFrequency: "yearly" as const, priority: 0.3 },
   { path: "/terms", changeFrequency: "yearly" as const, priority: 0.3 }
 ];

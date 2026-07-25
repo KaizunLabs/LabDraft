@@ -181,7 +181,7 @@ Last Updated: 2026-07-23
 
 Each of the three generators carries its own accent within `app/globals.css`'s
 `[data-accent="..."]` system: Programming Lab uses the site-wide default (Orange/
-Copper, `#B85A18` light / `#F0A063` dark — also the homepage/legal-page default, since
+burnished Copper, `#9E5228` light / `#D68A50` dark — also the homepage/legal-page default, since
 Programming Lab never sets its own scope), General Practical uses terracotta rust
 (`#b34d34` / `#e08a6d`), and Code Studio uses a muted sage green "Modern IDE" identity
 (`#647864` light / `#829B82` dark) — the one accent whose on-fill text color flips

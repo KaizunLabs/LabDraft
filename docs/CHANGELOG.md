@@ -235,9 +235,10 @@ except the generation-rule item explicitly called out below.
 
 ## v1.0.6 — 2026-07-24 — Product Experience Update
 
-UX, navigation, discoverability and developer experience. No change to the AI
-Gateway's architecture, no prompt changes, no redesign — every new surface is
-built from the existing design tokens and component classes.
+UX, navigation, discoverability, developer experience, a brand-color refinement
+and a public changelog. No change to the AI Gateway's architecture, no prompt
+changes, no redesign — every new surface is built from the existing design
+tokens and component classes.
 
 ### Hero (above the fold)
 
@@ -350,12 +351,41 @@ built from the existing design tokens and component classes.
 - Footer "Product" links now point at real, pre-selected destinations
   (Programming Lab / General Practical / Code Studio / Bulk Generation).
 
+### Brand polish
+
+- Shifted the primary accent from the bright orange-copper (`#B85A18`, ~77%
+  saturation) to a deeper, less-saturated **burnished copper** (`#9E5228`
+  light / `#D68A50` dark) — same hue family, richer and calmer, "warm
+  engineering metal" rather than bright orange. Darker in light mode, so white
+  label text gains contrast (5.7:1, up from 4.65:1); the dark twin stays a
+  legible 6.8:1 on the night-lab background.
+- One token change reaches everything: buttons, active states, borders, focus
+  rings, hero accents and the logo glow all read `--ld-accent`/`--ld-warm`/
+  `--ld-glow-c`, so nothing was touched per-component. The rust (General
+  Practical) and cyan (Code Studio) product scopes are deliberately unchanged.
+- Logo glow deepened with a gentler, longer radial falloff (0.42 → 0.18 →
+  transparent at 78%) for a soft burnished halo rather than a bright ring.
+- Updated the hardcoded fallback copper in the top-level error boundary and the
+  brand-color reference in `docs/FEATURES.md`.
+
+### Changelog & roadmap (`/changelog`)
+
+- New public page: a release timeline plus a three-column roadmap (Completed /
+  In Progress / Planned) with status badges, in the editorial register of
+  Linear/Vercel/Raycast release notes. Minimal, technical, timeline-based; the
+  only motion is the shared RevealOnScroll fade-up.
+- Entirely **data-driven**: the page maps over `RELEASES` and `ROADMAP` in
+  `lib/release-notes.ts` and hardcodes no entry. Adding a release or moving a
+  roadmap item is a one-file edit; the current release is badged by matching
+  `APP_VERSION`, so it can't drift.
+- Wired into the footer (Legal column), the sitemap, and global search.
+
 ### Tests
 
-- 71 new tests (444 total, all passing): search ranking and href round-trips,
+- 80 new tests (455 total, all passing): search ranking and href round-trips,
   deep-link parsing defences, the expanded subject catalogue's invariants,
   stage presets and projection, dashboard token gating and metrics
-  aggregation/redaction.
+  aggregation/redaction, and the release-notes data invariants.
 
 ## Notes
 

@@ -3,6 +3,11 @@
 New feature requests are added here before implementation, then moved to
 CHANGELOG.md + FEATURES.md once shipped.
 
+> **Public roadmap:** the user-facing roadmap and release timeline live in
+> [`lib/release-notes.ts`](../lib/release-notes.ts) and render at `/changelog`.
+> This file is the fuller internal backlog; the public one is a curated subset.
+> Keep the two directionally consistent when a milestone changes status.
+
 ## High Priority
 
 - Verify and clean the deployment's `NEXT_PUBLIC_SITE_URL` (see BUG-008)

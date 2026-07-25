@@ -224,6 +224,17 @@ const PAGE_ENTRIES: SearchEntry[] = [
     accent: null,
     keywords: ["terms", "service", "legal", "conditions"],
     boost: SEARCH_BOOST.page
+  },
+  {
+    id: "page:changelog",
+    product: "page",
+    title: "Changelog",
+    destination: "LabDraft",
+    description: "Release history and product roadmap.",
+    href: "/changelog",
+    accent: null,
+    keywords: ["changelog", "releases", "updates", "roadmap", "version", "history", "whats new"],
+    boost: SEARCH_BOOST.page
   }
 ];
 

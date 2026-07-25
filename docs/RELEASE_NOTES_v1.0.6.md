@@ -53,6 +53,19 @@ per stage — Generating Theory, Generating Algorithm, Generating Code, Building
 Practical, Rendering PDF, Preparing Download. Each generator narrates only the
 stages it genuinely has.
 
+**A public changelog at `/changelog`.** A release timeline and a three-column
+roadmap (Completed / In Progress / Planned) with status badges, in the editorial
+register of Linear/Vercel/Raycast release notes. It renders entirely from one
+structured file (`lib/release-notes.ts`) — future releases are added by editing
+that data, never the page.
+
+**A refined brand.** The primary accent moved from a bright orange-copper to a
+deeper, less-saturated **burnished copper** — the same identity, made to feel
+like warm engineering metal rather than bright orange. One token drives buttons,
+active states, borders, focus rings, hero accents and the logo glow, so the
+whole product shifted together; the General Practical and Code Studio accents are
+deliberately untouched.
+
 ---
 
 ## What operators get
@@ -113,6 +126,7 @@ serverless instance — the dashboard says so rather than implying a fleet total
 
 ## Tests
 
-444 passing (71 new), covering search ranking and href round-trips, deep-link
-parsing defences, the expanded catalogue's invariants, stage presets, and the
-dashboard's token gating, metrics aggregation and error redaction.
+455 passing (80 new), covering search ranking and href round-trips, deep-link
+parsing defences, the expanded catalogue's invariants, stage presets, the
+dashboard's token gating, metrics aggregation and error redaction, and the
+release-notes data invariants behind `/changelog`.

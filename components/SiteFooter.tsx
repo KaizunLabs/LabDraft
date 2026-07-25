@@ -89,6 +89,9 @@ export default function SiteFooter() {
               <Link href="/terms" className="transition-colors hover:text-ld-text">
                 Terms of Service
               </Link>
+              <Link href="/changelog" className="transition-colors hover:text-ld-text">
+                Changelog
+              </Link>
             </nav>
           </div>
         </div>

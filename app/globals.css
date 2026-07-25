@@ -21,9 +21,15 @@
      "Orange/Copper" theme is set here rather than via a scope of its own.
      Phase 2 swapped this with the General Practical scope's old burnt-orange
      (see [data-accent="rust"] below) rather than introducing a third hue. */
-  --ld-accent: 184 90 24; /* #B85A18 — white label text at 4.65:1 */
+  /* v1.0.6 Part 8 — brand polish. Shifted from the bright orange-copper
+     (#B85A18, ~77% sat) to a deeper, less-saturated BURNISHED copper: still
+     the same hue family (warm engineering metal), just richer and calmer.
+     Darker than before, so white label text gains contrast (5.7:1, up from
+     4.65). This is the site-wide/Programming-Lab primary; the rust and cyan
+     product scopes below are deliberately unchanged. */
+  --ld-accent: 158 82 40; /* #9E5228 — burnished copper, white label text at 5.7:1 */
   --ld-secondary: 74 85 96; /* #4a5560 graphite — eyebrows, links, quiet badges */
-  --ld-warm: 194 97 31; /* #C2611F — decorative fills/tints only, never text */
+  --ld-warm: 172 91 42; /* #AC5B2A — deeper decorative fills/tints only, never text */
 
   --ld-btn-primary-bg: 30 36 41;
   --ld-btn-primary-fg: 255 255 255;
@@ -33,7 +39,7 @@
   --ld-shadow: 30 36 41; /* shadow tint */
   --ld-glow-a: 220 220 220; /* ambient glow: light grey */
   --ld-glow-b: 120 128 136; /* ambient glow: graphite */
-  --ld-glow-c: 214 132 68; /* ambient glow: copper */
+  --ld-glow-c: 193 116 60; /* #C1743C ambient glow: deeper burnished copper */
   --ld-glow-alpha: 0.22;
   --ld-grid-line: 74 85 96; /* graphite pencil grid */
   --ld-grid-alpha: 0.06;
@@ -49,9 +55,12 @@
   --ld-text: 231 235 239;
   --ld-text2: 154 164 174;
   --ld-muted: 107 117 128;
-  --ld-accent: 240 160 99; /* #F0A063 — copper lifted for dark (8.86:1) */
+  /* Dark twin of the burnished copper: lifted for legibility on the night-lab
+     background but deepened from the old peachy #F0A063 so it reads as warm
+     metal, not bright orange. 6.8:1 on the dark bg. */
+  --ld-accent: 214 138 80; /* #D68A50 — burnished copper lifted for dark (6.8:1) */
   --ld-secondary: 139 149 161; /* #8b95a1 graphite (6.18:1) */
-  --ld-warm: 240 160 99;
+  --ld-warm: 214 138 80;
 
   --ld-btn-primary-bg: 231 235 239;
   --ld-btn-primary-fg: 15 18 22;
@@ -61,7 +70,7 @@
   --ld-shadow: 0 0 0;
   --ld-glow-a: 100 100 110; /* light grey in dark mode */
   --ld-glow-b: 110 120 130;
-  --ld-glow-c: 216 146 92;
+  --ld-glow-c: 204 138 88; /* #CC8A58 deeper burnished-copper glow (dark) */
   --ld-glow-alpha: 0.2;
   --ld-grid-line: 139 149 161;
   --ld-grid-alpha: 0.05;
@@ -930,6 +939,150 @@
     color: rgb(var(--ld-text));
     border-color: rgb(var(--ld-border-focus));
     transform: translateY(-1px);
+  }
+
+  /* ── Changelog / roadmap (/changelog) ──────────────────────────────
+     Editorial release-notes surface (Linear/Vercel/Raycast register), built
+     entirely from existing tokens. The only motion is the shared
+     RevealOnScroll fade-up; nothing here animates on its own. */
+
+  /* Roadmap: three status columns. */
+  .roadmap-column {
+    height: 100%;
+    padding: 1rem 1.1rem 1.15rem;
+    border: 1px solid rgb(var(--ld-border));
+    border-radius: 12px;
+    background: rgb(var(--ld-surface));
+  }
+  .roadmap-column-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid rgb(var(--ld-border));
+  }
+  .roadmap-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    border: 1px solid transparent;
+  }
+  /* Completed reads in the brand accent; in-progress a quieter accent tint;
+     planned stays neutral graphite — a deliberate confidence gradient. Driven
+     off the column's [data-status] rather than a `roadmap-badge-{status}`
+     class, because a class built only via a template literal is stripped by
+     Tailwind's content purge (the literal string never appears in source). */
+  .roadmap-column[data-status="completed"] .roadmap-badge {
+    color: rgb(var(--ld-accent));
+    background: rgb(var(--ld-accent) / 0.12);
+    border-color: rgb(var(--ld-accent) / 0.28);
+  }
+  .roadmap-column[data-status="in-progress"] .roadmap-badge {
+    color: rgb(var(--ld-accent));
+    background: rgb(var(--ld-accent) / 0.06);
+    border-color: rgb(var(--ld-accent) / 0.2);
+  }
+  .roadmap-column[data-status="planned"] .roadmap-badge {
+    color: rgb(var(--ld-muted));
+    background: rgb(var(--ld-inset-bg));
+    border-color: rgb(var(--ld-border));
+  }
+  .roadmap-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+
+  /* Release timeline: a single rail with a node per release. */
+  .changelog-timeline {
+    position: relative;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .changelog-entry {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 14px;
+    padding-bottom: 2.25rem;
+  }
+  .changelog-entry:last-child {
+    padding-bottom: 0;
+  }
+  .changelog-rail {
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+  /* The vertical line is drawn on the rail cell and stops at the last node. */
+  .changelog-entry:not(:last-child) .changelog-rail::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: -2.25rem;
+    left: 50%;
+    width: 1.5px;
+    transform: translateX(-50%);
+    background: linear-gradient(to bottom, rgb(var(--ld-border)), rgb(var(--ld-border) / 0.5));
+  }
+  .changelog-node {
+    position: relative;
+    z-index: 1;
+    margin-top: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: rgb(var(--ld-surface));
+    border: 2px solid rgb(var(--ld-border-focus));
+  }
+  .changelog-node-current {
+    border-color: rgb(var(--ld-accent));
+    background: rgb(var(--ld-accent));
+    box-shadow: 0 0 0 4px rgb(var(--ld-accent) / 0.16);
+  }
+  .changelog-body {
+    padding-bottom: 0.25rem;
+  }
+  .changelog-version {
+    font-family: var(--font-mono, ui-monospace, "SFMono-Regular", "Menlo", monospace);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: rgb(var(--ld-accent));
+  }
+  .changelog-current-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: rgb(var(--ld-on-accent));
+    background: rgb(var(--ld-accent));
+  }
+  .changelog-date {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgb(var(--ld-muted));
+  }
+  .changelog-highlight {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .changelog-highlight-mark {
+    margin-top: 8px;
+    width: 5px;
+    height: 5px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: rgb(var(--ld-accent) / 0.55);
   }
 
   /* ── Feedback FAB ── */
@@ -1851,12 +2004,14 @@
      the logo mark itself. */
   .hero-logo-glow {
     border-radius: 9999px;
-    filter: blur(46px);
+    filter: blur(48px);
+    /* Deeper copper (via --ld-accent) with a gentler, longer falloff than
+       before — a soft burnished halo rather than a bright ring. */
     background: radial-gradient(
       circle,
-      rgb(var(--ld-accent) / 0.48) 0%,
-      rgb(var(--ld-accent) / 0.2) 45%,
-      transparent 72%
+      rgb(var(--ld-accent) / 0.42) 0%,
+      rgb(var(--ld-accent) / 0.18) 48%,
+      transparent 78%
     );
     animation: hero-logo-breathe 6s ease-in-out infinite;
   }
