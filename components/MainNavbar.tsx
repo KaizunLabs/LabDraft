@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
+import AuthNavButton from "@/components/auth/AuthNavButton";
 import GlobalSearch from "@/components/GlobalSearch";
 import LabDraftLogo from "@/components/LabDraftLogo";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -133,6 +134,7 @@ export default function MainNavbar({ homeMode = false, onNavLinkClick }: Props) 
           >
             Code Studio
           </Link>
+          <AuthNavButton />
           <span className="hidden md:inline-flex">
             <ThemeToggle />
           </span>
