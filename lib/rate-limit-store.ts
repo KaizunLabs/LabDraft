@@ -162,3 +162,87 @@ export async function checkDailyBudget(): Promise<{ ok: true } | { ok: false }> 
   local.count += 1;
   return local.count > DAILY_BUDGET ? { ok: false } : { ok: true };
 }
+
+/**
+ * Per-subject daily quota counters, used for the guest tier.
+ *
+ * Signed-in users are counted in Postgres (`usage_counters`, migration 004),
+ * which is durable and readable by the user. Guests have no row there — they
+ * have no account — so their daily allowance is counted here instead, keyed
+ * by the rate-limit subject resolved in lib/auth/usage.ts (signed device
+ * cookie, falling back to IP).
+ *
+ * Split into peek and increment rather than the INCR-first pattern used by
+ * the sliding-window limiter above. That pattern is right for a burst limiter,
+ * where hammering while throttled must not reset the window. It is wrong for a
+ * daily allowance: a request that fails validation, or that the AI layer never
+ * serves, would consume part of the user's quota for the day. Here the count
+ * is read before the work and incremented only after it succeeds.
+ */
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __labdraftDailyQuota: Map<string, { day: string; count: number }> | undefined;
+}
+
+function localQuotaStore(): Map<string, { day: string; count: number }> {
+  if (!globalThis.__labdraftDailyQuota) {
+    globalThis.__labdraftDailyQuota = new Map();
+  }
+  return globalThis.__labdraftDailyQuota;
+}
+
+function quotaKey(subject: string): string {
+  return `quota:${subject}:${utcDay()}`;
+}
+
+/** Current count for today, without consuming any allowance. */
+export async function getDailyQuotaCount(subject: string): Promise<number> {
+  const results = await kvPipeline([["GET", quotaKey(subject)]]);
+  if (results) {
+    return Number(results[0]?.result ?? 0) || 0;
+  }
+
+  const local = localQuotaStore().get(subject);
+  if (!local || local.day !== utcDay()) return 0;
+  return local.count;
+}
+
+/**
+ * Consumes `amount` of today's allowance and returns the new total.
+ *
+ * TTL is set to 48h rather than "until midnight" so a key written just before
+ * a UTC day boundary cannot expire while still being the current day's
+ * counter; the key name already carries the date, so a stale key is simply
+ * never read again.
+ */
+export async function incrementDailyQuota(subject: string, amount = 1): Promise<number> {
+  const key = quotaKey(subject);
+  const results = await kvPipeline([
+    ["INCRBY", key, amount],
+    ["PEXPIRE", key, 172_800_000]
+  ]);
+  if (results) {
+    return Number(results[0]?.result ?? 0) || 0;
+  }
+
+  const store = localQuotaStore();
+  const day = utcDay();
+  const existing = store.get(subject);
+  const next =
+    existing && existing.day === day
+      ? { day, count: existing.count + amount }
+      : { day, count: amount };
+  store.set(subject, next);
+
+  // Bound the in-memory map so a long-lived instance facing many distinct
+  // subjects cannot grow without limit. The KV path is the real one in
+  // production; this only has to be safe.
+  if (store.size > 10_000) {
+    for (const [key2, value] of store) {
+      if (value.day !== day) store.delete(key2);
+    }
+  }
+
+  return next.count;
+}
