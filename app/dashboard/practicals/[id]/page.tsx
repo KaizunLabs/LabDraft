@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import MainNavbar from "@/components/MainNavbar";
 import { canViewHistory } from "@/lib/auth/capabilities";
 import { getViewer } from "@/lib/auth/viewer";
 import {
@@ -136,7 +135,7 @@ export default async function PracticalDetailPage({
 
   return (
     <>
-      <MainNavbar />
+      
 
       <main className="page-fade-in mx-auto w-full max-w-6xl px-6 py-10">
         <Link

@@ -7,8 +7,6 @@ import BrandingModal from "@/components/BrandingModal";
 import GeneralBulkForm from "@/components/GeneralBulkForm";
 import GeneralPracticalForm from "@/components/GeneralPracticalForm";
 import LabTypeSelector from "@/components/LabTypeSelector";
-import MainNavbar from "@/components/MainNavbar";
-import PageBackground, { type PageBackgroundVariant } from "@/components/PageBackground";
 import PracticalBulkForm from "@/components/PracticalBulkForm";
 import PracticalBulkMethodPicker from "@/components/PracticalBulkMethodPicker";
 import PracticalSingleForm from "@/components/PracticalSingleForm";
@@ -110,18 +108,6 @@ function PracticalGeneratorInner() {
     return "details";
   })();
 
-  const bgVariant: PageBackgroundVariant = showLabTypeGate
-    ? "practical-welcome"
-    : showWelcome
-      ? "practical-welcome"
-      : showBulkMethodPicker
-        ? "practical-bulk-method"
-        : showBulkApp
-          ? "practical-bulk-form"
-          : showSingleApp
-            ? "practical-single"
-            : "practical-welcome";
-
   return (
     <BrandingProvider>
       {/* `data-lab` scopes the entire General Practical visual identity (the
@@ -136,8 +122,7 @@ function PracticalGeneratorInner() {
         data-accent={labType === "general" ? "rust" : undefined}
         data-lab={labType === "general" ? "general" : undefined}
       >
-        <PageBackground variant={bgVariant} />
-        <MainNavbar />
+        
         <BrandingModal />
 
         {showLabTypeGate ? (

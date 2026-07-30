@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import MainNavbar from "@/components/MainNavbar";
 import { CONTACT_EMAIL, gmailComposeUrl } from "@/lib/contact";
 
 type Category = "Feedback" | "Bug Report" | "Feature Request" | "UI/UX Change";
@@ -30,7 +29,7 @@ export default function FeedbackPage() {
 
   return (
     <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-      <MainNavbar />
+      
       <div className="mx-auto max-w-2xl px-6 py-16">
         <p className="section-kicker">— FEEDBACK</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Send us your feedback</h1>

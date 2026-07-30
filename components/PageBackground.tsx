@@ -10,7 +10,13 @@ export type PageBackgroundVariant =
   | "practical-bulk-form"
   | "practical-single";
 
-type Props = { variant: PageBackgroundVariant };
+/**
+ * `variant` is optional so the shell can mount one shared backdrop for every
+ * route. It used to be required, which is part of why this was never hoisted
+ * into a layout: there was no "default look" to fall back to, so nine routes
+ * simply had no texture at all.
+ */
+type Props = { variant?: PageBackgroundVariant };
 
 /** Crosshair-in-circle registration mark, as used on technical drawings. */
 function RegistrationMark({ className }: { className: string }) {
@@ -35,7 +41,7 @@ function RegistrationMark({ className }: { className: string }) {
  * fades out at the fold. Pointer parallax is transform-only (no re-renders)
  * and disabled when the user prefers reduced motion.
  */
-export default function PageBackground({ variant }: Props) {
+export default function PageBackground({ variant = "home" }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

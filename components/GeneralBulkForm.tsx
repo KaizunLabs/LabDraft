@@ -6,7 +6,7 @@ import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
-import { IconFlask } from "@/components/PracticalIcons";
+import { GeneralLab as IconFlask } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";

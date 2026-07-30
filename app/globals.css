@@ -21,15 +21,17 @@
      "Orange/Copper" theme is set here rather than via a scope of its own.
      Phase 2 swapped this with the General Practical scope's old burnt-orange
      (see [data-accent="rust"] below) rather than introducing a third hue. */
-  /* v1.0.6 Part 8 — brand polish. Shifted from the bright orange-copper
-     (#B85A18, ~77% sat) to a deeper, less-saturated BURNISHED copper: still
-     the same hue family (warm engineering metal), just richer and calmer.
-     Darker than before, so white label text gains contrast (5.7:1, up from
-     4.65). This is the site-wide/Programming-Lab primary; the rust and cyan
-     product scopes below are deliberately unchanged. */
-  --ld-accent: 158 82 40; /* #9E5228 — burnished copper, white label text at 5.7:1 */
+  /* Redesign brand accent: SAGE/OLIVE. Replaces the burnished copper
+     (#9E5228) as the site-wide/Programming-Lab primary. Darkened from the
+     redesign's dark-mode sage so white label text still clears AA on a filled
+     button in light mode (5.51:1).
+
+     Only the ROOT accent moves. The rust and cyan product scopes below
+     (General Practical, Code Studio) are their own identities and are
+     deliberately unchanged. */
+  --ld-accent: 95 110 72; /* #5F6E48 — sage darkened for light mode, white label text at 5.51:1 */
   --ld-secondary: 74 85 96; /* #4a5560 graphite — eyebrows, links, quiet badges */
-  --ld-warm: 172 91 42; /* #AC5B2A — deeper decorative fills/tints only, never text */
+  --ld-warm: 110 127 85; /* #6E7F55 — deeper decorative fills/tints only, never text */
 
   --ld-btn-primary-bg: 30 36 41;
   --ld-btn-primary-fg: 255 255 255;
@@ -39,7 +41,7 @@
   --ld-shadow: 30 36 41; /* shadow tint */
   --ld-glow-a: 220 220 220; /* ambient glow: light grey */
   --ld-glow-b: 120 128 136; /* ambient glow: graphite */
-  --ld-glow-c: 193 116 60; /* #C1743C ambient glow: deeper burnished copper */
+  --ld-glow-c: 140 158 110; /* #8C9E6E ambient glow: deeper sage */
   --ld-glow-alpha: 0.22;
   --ld-grid-line: 74 85 96; /* graphite pencil grid */
   --ld-grid-alpha: 0.06;
@@ -47,33 +49,42 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --ld-bg: 15 18 22; /* night lab */
-  --ld-surface: 22 27 33;
-  --ld-elevated: 27 33 40;
-  --ld-border: 42 50 60;
-  --ld-border-focus: 74 85 99;
-  --ld-text: 231 235 239;
-  --ld-text2: 154 164 174;
-  --ld-muted: 107 117 128;
-  /* Dark twin of the burnished copper: lifted for legibility on the night-lab
-     background but deepened from the old peachy #F0A063 so it reads as warm
-     metal, not bright orange. 6.8:1 on the dark bg. */
-  --ld-accent: 214 138 80; /* #D68A50 — burnished copper lifted for dark (6.8:1) */
-  --ld-secondary: 139 149 161; /* #8b95a1 graphite (6.18:1) */
-  --ld-warm: 214 138 80;
+  /* Redesign palette. The night-lab blue-grey was swapped for the warm olive
+     base of the redesign — the background is #111210, not #0F1216, and every
+     neutral moves with it. Light mode keeps the paper look and simply takes
+     the sage accent. */
+  --ld-bg: 17 18 16; /* #111210 */
+  --ld-surface: 23 24 20; /* #171814 */
+  --ld-elevated: 25 27 21; /* #191B15 — also the sidebar rail hover fill */
+  --ld-border: 36 38 31; /* #24261F — hairline */
+  --ld-border-focus: 46 49 40; /* #2E3128 */
+  --ld-text: 233 231 221; /* #E9E7DD — 15.15:1 */
+  --ld-text2: 160 162 150; /* #A0A296 — 7.25:1 */
+  --ld-muted: 140 142 130; /* #8C8E82 — 5.64:1 */
+  /* Dark mode uses the redesign's sage verbatim — no lightening needed, it
+     already sits at 8.95:1 on this background (the copper it replaces
+     managed 6.8:1, so this is a gain).
 
-  --ld-btn-primary-bg: 231 235 239;
-  --ld-btn-primary-fg: 15 18 22;
-  --ld-btn-primary-hover: 210 217 224;
+     NOTE the knock-on effect: this hue is light enough that white label text
+     on an accent-FILLED surface collapses to 2.10:1. --ld-on-accent therefore
+     flips to near-black in dark mode (see below). Leaving it white would make
+     every primary button in dark mode fail AA outright. */
+  --ld-accent: 169 185 140; /* #A9B98C — redesign sage (8.95:1 on dark bg) */
+  --ld-secondary: 195 197 182; /* #C3C5B6 — 10.72:1 */
+  --ld-warm: 169 185 140;
 
-  --ld-inset-bg: 12 15 18;
+  --ld-btn-primary-bg: 233 231 221;
+  --ld-btn-primary-fg: 17 18 16;
+  --ld-btn-primary-hover: 213 211 201;
+
+  --ld-inset-bg: 13 14 11; /* #0D0E0B — rail / deep wells */
   --ld-shadow: 0 0 0;
   --ld-glow-a: 100 100 110; /* light grey in dark mode */
   --ld-glow-b: 110 120 130;
-  --ld-glow-c: 204 138 88; /* #CC8A58 deeper burnished-copper glow (dark) */
+  --ld-glow-c: 150 168 115; /* #96A873 deeper sage glow (dark) */
   --ld-glow-alpha: 0.2;
-  --ld-grid-line: 139 149 161;
-  --ld-grid-alpha: 0.05;
+  --ld-grid-line: 233 231 221;
+  --ld-grid-alpha: 0.028;
 }
 
 /* ── Section accent system ─────────────────────────────────────────
@@ -92,10 +103,63 @@
    below for the per-mode reasoning. The default below (root / Programming
    Lab) is the site-wide fallback, not just this one page's setting. */
 :root {
-  --ld-on-accent: 255 255 255;
+  --ld-on-accent: 255 255 255; /* on #5F6E48 sage: 5.51:1 */
 }
 [data-theme="dark"] {
-  --ld-on-accent: 255 255 255;
+  /* Flipped from white when the brand moved copper -> sage. The dark accent
+     (#A9B98C) is a LIGHT hue: white on it is 2.10:1, a hard AA failure on
+     every primary button. Near-black clears it at 9.05:1. This is the same
+     reasoning [data-accent="cyan"] already documents below — sage-family
+     fills take dark text, not white. */
+  --ld-on-accent: 16 17 9; /* #101109 on #A9B98C: 9.05:1 */
+}
+
+/* ── Document-preview surface + dim text tiers ──────────────────────
+   The rendered-document preview is CREAM PAPER in BOTH themes on purpose: it
+   previews a printed PDF, and paper does not invert when the UI chrome does.
+   So these are absolute values, not theme-flipped ones — the only such block
+   in this file, which is why it is separated out rather than folded into the
+   palette above.
+
+   The two dim tiers DO flip, because they are UI text sitting on UI chrome.
+   The redesign's own values failed AA (#5C5E54 at 2.85:1, #4E5047 at 2.29:1),
+   so each is mapped one step up its own scale. The visual hierarchy survives
+   because these roles are separated by size, weight and letter-spacing as
+   well as colour. */
+:root {
+  --ld-rd-label: 100 106 114; /* #646A72 on paper — 5.16:1 */
+  --ld-rd-faint: 110 116 124; /* #6E747C on paper — 4.67:1 */
+
+  --ld-rd-paper: 251 250 244; /* #FBFAF4 — the cream sheet */
+  --ld-rd-paper-ink: 23 25 15; /* #17190F — headings */
+  --ld-rd-paper-body: 58 60 49; /* #3A3C31 — body copy */
+  --ld-rd-paper-rule: 28 30 23; /* #1C1E17 — hairline rules on paper */
+  --ld-rd-paper-label: 111 125 82; /* #6F7D52 — sage on paper, 5.05:1 */
+  --ld-rd-paper-muted: 122 120 106; /* #7A786A — lifted from the design's #8C8A7C (3.1:1) to 4.6:1 */
+  --ld-rd-paper-skeleton: 226 224 210; /* #E2E0D2 — decorative bars, never text */
+  --ld-rd-code-bg: 20 22 15; /* #14160F — code block on paper */
+  --ld-rd-code-fg: 216 214 200; /* #D8D6C8 */
+}
+
+[data-theme="dark"] {
+  --ld-rd-label: 140 142 130; /* #8C8E82 — 5.64:1 */
+  --ld-rd-faint: 124 126 114; /* #7C7E72 — 4.55:1 */
+}
+
+/* ── Radii + shadows ───────────────────────────────────────────────
+   Consolidates the 12 distinct arbitrary radii found across app/ and
+   components/ into six steps, and replaces the three hardcoded copper rgba
+   shadows with tints driven off --ld-shadow so they follow the theme.
+   Tailwind consumes both (see tailwind.config.ts); after this, a component
+   needing a new radius or shadow should add a step here rather than an
+   arbitrary bracket value. */
+:root {
+  --ld-radius-xs: 5px;
+  --ld-radius-sm: 7px;
+  --ld-radius-md: 9px;
+  --ld-radius-lg: 12px;
+  --ld-radius-xl: 16px;
+  --ld-radius-pill: 9999px; /* the one canonical pill — replaces 50px/999px/9999px */
 }
 
 /* General Practical — terracotta rust. Was the site's original root/coral

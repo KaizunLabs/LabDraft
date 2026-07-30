@@ -12,7 +12,7 @@ import FluidTabs from "@/components/FluidTabs";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
 import GenerationProgress from "@/components/GenerationProgress";
 import GlassSelect from "@/components/GlassSelect";
-import { IconCodeBrackets } from "@/components/PracticalIcons";
+import { ProgrammingLab as IconCodeBrackets } from "@/lib/icons";
 import ProgramInputsField from "@/components/ProgramInputsField";
 import ResultSections from "@/components/ResultSections";
 import ScreenshotToggle from "@/components/ScreenshotToggle";

@@ -10,7 +10,7 @@ import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
-import { IconCodeBrackets } from "@/components/PracticalIcons";
+import { ProgrammingLab as IconCodeBrackets } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";

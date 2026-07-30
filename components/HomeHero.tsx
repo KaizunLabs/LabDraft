@@ -7,7 +7,11 @@ import {
   GeneralIllustration,
   ProgrammingIllustration
 } from "@/components/HeroCardIllustrations";
-import { IconCodeBrackets, IconFlask, IconTerminalWindow } from "@/components/PracticalIcons";
+import {
+  CodeStudio as IconTerminalWindow,
+  GeneralLab as IconFlask,
+  ProgrammingLab as IconCodeBrackets
+} from "@/lib/icons";
 import { useHomeScroll } from "@/components/HomeScrollContext";
 
 type Props = {

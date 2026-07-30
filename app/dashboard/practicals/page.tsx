@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import MainNavbar from "@/components/MainNavbar";
 import LibraryFilters from "@/components/dashboard/LibraryFilters";
 import LibraryPagination from "@/components/dashboard/LibraryPagination";
 import { canViewHistory } from "@/lib/auth/capabilities";
@@ -93,7 +92,7 @@ export default async function LibraryPage({
 
   return (
     <>
-      <MainNavbar />
+      
 
       <main className="page-fade-in mx-auto w-full max-w-6xl px-6 py-10">
         <div className="flex flex-wrap items-baseline justify-between gap-3">

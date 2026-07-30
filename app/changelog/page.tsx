@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import MainNavbar from "@/components/MainNavbar";
-import PageBackground from "@/components/PageBackground";
 import RevealOnScroll from "@/components/RevealOnScroll";
 import {
   CURRENT_VERSION,
@@ -145,8 +143,6 @@ function Timeline() {
 export default function ChangelogPage() {
   return (
     <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-      <PageBackground variant="home" />
-      <MainNavbar />
 
       <div className="relative z-[1] mx-auto max-w-4xl px-6 pb-24 pt-10 md:pt-14">
         <header>

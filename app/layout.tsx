@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { Bricolage_Grotesque, IBM_Plex_Mono, Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/react";
+import AppShell from "@/components/shell/AppShell";
 import CustomCursor from "@/components/CustomCursor";
 import FeedbackButton from "@/components/FeedbackButton";
 import SessionTracker from "@/components/SessionTracker";
@@ -27,6 +28,22 @@ const display = Bricolage_Grotesque({
   variable: "--font-display",
   display: "swap",
   weight: ["600", "700", "800"]
+});
+
+/**
+ * The redesign leans on a mono face for every eyebrow, field label, figure
+ * caption and timestamp — it carries as much of the look as the display face
+ * does, so it is a brand font here rather than a code-only fallback.
+ *
+ * globals.css already referenced `var(--font-mono, ui-monospace, ...)` before
+ * this variable existed, so that rule was silently taking the fallback; it now
+ * resolves.
+ */
+const mono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+  weight: ["400", "500", "600"]
 });
 
 export const viewport: Viewport = {
@@ -115,7 +132,11 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${display.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${display.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/* Apply the saved theme before first paint to avoid a flash */}
         <script
@@ -127,8 +148,14 @@ export default function RootLayout({
       <body className="font-sans">
         <CustomCursor />
         <SessionTracker />
-        <div className="relative z-[1] min-h-dvh">{children}</div>
-        <SiteFooter />
+        {/* Every route renders inside the shell, which owns the sidebar, the
+            fixed header and the background texture. SiteFooter is passed as a
+            slot rather than rendered here so it sits inside the content column,
+            offset by the sidebar, instead of spanning underneath it.
+
+            Both children and footer stay server-rendered: AppShell is a client
+            component, but slots passed into one are not pulled into its bundle. */}
+        <AppShell footer={<SiteFooter />}>{children}</AppShell>
         <FeedbackButton />
         <Analytics />
       </body>

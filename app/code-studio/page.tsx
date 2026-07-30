@@ -7,8 +7,6 @@ import AdditionalInstructionsField from "@/components/AdditionalInstructionsFiel
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import GenerationProgress from "@/components/GenerationProgress";
-import MainNavbar from "@/components/MainNavbar";
-import PageBackground from "@/components/PageBackground";
 import TechMultiSelect from "@/components/TechMultiSelect";
 import TechSelect from "@/components/TechSelect";
 import VsCodeChrome from "@/components/VsCodeChrome";
@@ -218,8 +216,7 @@ function CodeStudioInner() {
 
   return (
     <main className="relative min-h-screen text-ld-text" data-accent="cyan">
-      <PageBackground variant="code-studio" />
-      <MainNavbar />
+      
 
       <div className="page-fade-in relative z-[1] mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pb-28 sm:pt-12 md:pb-32">
         <header className="mb-8">

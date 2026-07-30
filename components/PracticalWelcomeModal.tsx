@@ -1,7 +1,7 @@
 "use client";
 
 import ChoiceCard from "@/components/ChoiceCard";
-import { IconDocument, IconLayers } from "@/components/PracticalIcons";
+import { BulkMode as IconLayers, SinglePractical as IconDocument } from "@/lib/icons";
 import PracticalStepper from "@/components/PracticalStepper";
 
 export default function PracticalWelcomeModal({

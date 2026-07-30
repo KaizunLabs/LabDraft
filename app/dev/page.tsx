@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import MainNavbar from "@/components/MainNavbar";
 import { averageExportMs } from "@/lib/client-metrics";
 
 /**
@@ -221,7 +220,6 @@ export default function DevDashboardPage() {
   if (!token || (!data && error)) {
     return (
       <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-        <MainNavbar />
         <TokenGate onSubmit={submitToken} error={error} />
       </main>
     );
@@ -232,7 +230,6 @@ export default function DevDashboardPage() {
 
   return (
     <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-      <MainNavbar />
 
       <div className="mx-auto max-w-6xl px-6 py-10">
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

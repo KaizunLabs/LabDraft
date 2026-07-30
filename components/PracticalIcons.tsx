@@ -1,4 +1,22 @@
-﻿export function IconDocument({ className = "" }: { className?: string }) {
+/**
+ * Hand-rolled icons with NO concept in the registry (lib/icons.ts).
+ *
+ * Four icons that used to live here — IconCodeBrackets, IconFlask,
+ * IconTerminalWindow and IconLayers — moved to the registry as
+ * ProgrammingLab, GeneralLab, CodeStudio and BulkMode. What remains are
+ * shapes the registry's 19 concepts do not cover:
+ *
+ *   IconDocument  generic page result in the command palette (distinct from
+ *                 the registry's SinglePractical, which is a lab-manual mode)
+ *   IconClipboard paste-from-clipboard bulk input method
+ *   IconUpload    file-upload bulk input method
+ *   IconPlus      add-a-row affordance
+ *   IconInput     stdin/program-inputs field marker
+ *
+ * Add to lib/icons.ts instead of here when a shape represents an app
+ * CONCEPT rather than a one-off affordance.
+ */
+export function IconDocument({ className = "" }: { className?: string }) {
   return (
     <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -8,19 +26,6 @@
       />
       <path d="M14 4v4h4" stroke="currentColor" strokeWidth="1.5" />
       <path d="M9 12h6M9 16h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function IconLayers({ className = "" }: { className?: string }) {
-  return (
-    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 4l8 4-8 4-8-4 8-4zM4 14l8 4 8-4M4 18l8 4 8-4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
     </svg>
   );
 }
@@ -61,53 +66,6 @@ export function IconUpload({ className = "" }: { className?: string }) {
 }
 
 /** Programming Lab mode badge — code brackets. */
-export function IconCodeBrackets({ className = "" }: { className?: string }) {
-  return (
-    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M9 6l-5 6 5 6M15 6l5 6-5 6"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** General Practical Lab mode badge — a lab flask. */
-export function IconFlask({ className = "" }: { className?: string }) {
-  return (
-    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M10 3h4M10 3v6l-5.5 9.5A1.5 1.5 0 005.8 21h12.4a1.5 1.5 0 001.3-2.5L14 9V3"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M8 15h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/** Code Studio mode badge — a terminal/editor window. */
-export function IconTerminalWindow({ className = "" }: { className?: string }) {
-  return (
-    <svg width="20" height="20" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect x="3.5" y="5" width="17" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M3.5 9h17" stroke="currentColor" strokeWidth="1.5" />
-      <path
-        d="M7 13.5l2 1.5-2 1.5M11 16.5h2.5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export function IconInput({ className = "" }: { className?: string }) {
   return (
     <svg width="16" height="16" className={className} viewBox="0 0 24 24" fill="none" aria-hidden>

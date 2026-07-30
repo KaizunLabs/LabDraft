@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import MainNavbar from "@/components/MainNavbar";
 import AccountSummary from "@/components/dashboard/AccountSummary";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
 import PracticalList from "@/components/dashboard/PracticalList";
@@ -84,7 +83,7 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <MainNavbar />
+      
 
       <main className="page-fade-in mx-auto w-full max-w-6xl px-6 py-10">
         {/* ── Welcome ─────────────────────────────────────────────── */}

@@ -5,8 +5,6 @@ import { type MouseEvent } from "react";
 import RevealOnScroll from "@/components/RevealOnScroll";
 import HomeHero from "@/components/HomeHero";
 import { HomeScrollProvider, useHomeScroll } from "@/components/HomeScrollContext";
-import PageBackground from "@/components/PageBackground";
-import MainNavbar from "@/components/MainNavbar";
 import StatsSection from "@/components/StatsSection";
 import TechMarquee from "@/components/TechMarquee";
 import TrustSection from "@/components/TrustSection";
@@ -22,8 +20,7 @@ function HomePageInner() {
 
   return (
     <div className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-      <PageBackground variant="home" />
-      <MainNavbar homeMode onNavLinkClick={handleNavClick} />
+      
       <HomeHero onNavClick={handleNavClick} />
 
       <WordmarkBlueprint />

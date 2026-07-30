@@ -1,14 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
+import { IconDocument } from "@/components/PracticalIcons";
 import {
-  IconCodeBrackets,
-  IconDocument,
-  IconFlask,
-  IconTerminalWindow
-} from "@/components/PracticalIcons";
+  CodeStudio as IconTerminalWindow,
+  GeneralLab as IconFlask,
+  ProgrammingLab as IconCodeBrackets,
+  Search
+} from "@/lib/icons";
 import { loadRecentSearches, pushRecentSearch } from "@/lib/recent-searches";
 import {
   defaultEntries,
@@ -28,7 +29,12 @@ import {
  * and pre-selects itself. There is no cross-page state to keep in sync.
  */
 
-const PRODUCT_ICON: Record<SearchProduct, (props: { className?: string }) => JSX.Element> = {
+/* Widened from `(props: { className?: string }) => JSX.Element` when the
+   product icons moved to the registry: lucide icons are
+   ForwardRefExoticComponent, not plain function components, so the old
+   annotation rejected them. ComponentType covers both, which matters because
+   `page` is still a local hand-rolled icon. */
+const PRODUCT_ICON: Record<SearchProduct, ComponentType<{ className?: string }>> = {
   "programming-lab": IconCodeBrackets,
   "general-practical": IconFlask,
   "code-studio": IconTerminalWindow,
@@ -189,10 +195,7 @@ export default function GlobalSearchDialog({ onClose }: { onClose: () => void })
         onKeyDown={onKeyDown}
       >
         <div className="cmd-input-row">
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden className="shrink-0 text-ld-muted">
-            <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M13.5 13.5L17 17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <Search size={18} strokeWidth={1.6} aria-hidden className="shrink-0 text-ld-muted" />
           <input
             ref={inputRef}
             value={query}

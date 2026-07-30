@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import MainNavbar from "@/components/MainNavbar";
 import { CONTACT_EMAIL, EMAIL_LINK_PROPS, gmailComposeUrl } from "@/lib/contact";
 
 export const metadata: Metadata = {
@@ -9,7 +8,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-      <MainNavbar />
+      
       <div className="mx-auto max-w-3xl px-6 py-16">
         <p className="section-kicker">— LEGAL</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Terms of Service</h1>

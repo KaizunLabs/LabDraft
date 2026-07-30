@@ -9,7 +9,7 @@ import GenerationProgress from "@/components/GenerationProgress";
 import GeneralResultSections from "@/components/GeneralResultSections";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
-import { IconFlask } from "@/components/PracticalIcons";
+import { GeneralLab as IconFlask } from "@/lib/icons";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
 import {

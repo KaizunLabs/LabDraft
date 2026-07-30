@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
+import { Search } from "@/lib/icons";
 
 /**
  * Navbar search entry point: a trigger that looks like an input, plus the
@@ -54,10 +55,7 @@ export default function GlobalSearch({ className = "" }: { className?: string })
         aria-label="Search LabDraft"
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
       >
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden className="shrink-0">
-          <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M13.5 13.5L17 17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
+        <Search size={16} strokeWidth={1.6} aria-hidden className="shrink-0" />
         <span className="nav-search-trigger-label">Search</span>
         <span className="nav-search-trigger-kbd" aria-hidden>
           {isMac ? "⌘" : "Ctrl"} K
