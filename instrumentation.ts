@@ -14,4 +14,16 @@ export async function register() {
   // rest of the app keeps working.
   const { validateAiEnvironment } = await import("@/lib/ai/env");
   validateAiEnvironment();
+
+  // Same contract for Supabase: a missing key disables accounts and nothing
+  // else, so this warns rather than throws.
+  //
+  // The one case it escalates to CRITICAL is a *secret* key sitting in a
+  // NEXT_PUBLIC_ variable. That value is inlined into the client bundle and
+  // served to every visitor, and a service-role key bypasses Row Level
+  // Security entirely — so it is a full database compromise, not a
+  // misconfiguration. Boot is the only place that check is guaranteed to run
+  // before the key can be handed out, which is why it lives here.
+  const { validateSupabaseEnvironment } = await import("@/lib/supabase/env");
+  validateSupabaseEnvironment();
 }
