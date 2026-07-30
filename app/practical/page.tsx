@@ -4,13 +4,17 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BrandingProvider } from "@/components/BrandingContext";
 import BrandingModal from "@/components/BrandingModal";
+import GeneratorChrome from "@/components/generator/GeneratorChrome";
+import Eyebrow from "@/components/ui/Eyebrow";
+import StageBar from "@/components/ui/StageBar";
+import GeneratorPreview from "@/components/generator/GeneratorPreview";
 import GeneralBulkForm from "@/components/GeneralBulkForm";
 import GeneralPracticalForm from "@/components/GeneralPracticalForm";
 import LabTypeSelector from "@/components/LabTypeSelector";
 import PracticalBulkForm from "@/components/PracticalBulkForm";
 import PracticalBulkMethodPicker from "@/components/PracticalBulkMethodPicker";
 import PracticalSingleForm from "@/components/PracticalSingleForm";
-import PracticalStepper, { type PracticalStep } from "@/components/PracticalStepper";
+import { type PracticalStep } from "@/components/PracticalStepper";
 import PracticalWelcomeModal from "@/components/PracticalWelcomeModal";
 import { useBulkGeneralPracticalGeneration } from "@/hooks/useBulkGeneralPracticalGeneration";
 import { useBulkPracticalGeneration, type BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
@@ -70,20 +74,6 @@ function PracticalGeneratorInner() {
     setLabTypeChosen(true);
   }
 
-  // Backs the stepper's clickable steps (Mode / Single-Multiple) — same
-  // "go back a screen" behavior as the existing "← Change number of
-  // practicals" / "Start over" text links, just reachable from the stepper too.
-  function navigateToStep(step: PracticalStep) {
-    if (step === "mode") {
-      setLabTypeChosen(false);
-      setEntryChoice(null);
-      setBulkMethod(null);
-    } else if (step === "count") {
-      setEntryChoice(null);
-      setBulkMethod(null);
-    }
-  }
-
   const showLabTypeGate = !labTypeChosen;
   const showWelcome = labTypeChosen && entryChoice === null;
   const showBulkMethodPicker = entryChoice === "multiple" && bulkMethod === null;
@@ -127,13 +117,13 @@ function PracticalGeneratorInner() {
 
         {showLabTypeGate ? (
           <div className="relative z-[1] flex min-h-[calc(100vh-72px)] items-center justify-center px-6 py-12">
-            <div className="w-full max-w-xl text-center">
-              <PracticalStepper current="mode" />
-              <p className="section-kicker label-pulse-dot">— LAB MANUAL GENERATOR</p>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight text-ld-text sm:text-3xl">
+            <div className="w-full max-w-xl">
+              <StageBar current="mode" className="mb-10" />
+              <Eyebrow>Lab manual generator</Eyebrow>
+              <h1 className="mt-3 font-display text-ldTitle font-bold text-ld-text">
                 What kind of practical are you generating?
               </h1>
-              <p className="mx-auto mt-3 max-w-md text-sm text-ld-text2">
+              <p className="mt-3 max-w-md text-ld13 leading-relaxed text-ld-text2">
                 Choose a lab type, then how many practicals you want to generate.
               </p>
               <div className="mt-8">
@@ -163,9 +153,31 @@ function PracticalGeneratorInner() {
           />
         ) : null}
 
-        <div className="relative z-[1] mx-auto max-w-5xl px-6 py-12 md:py-16">
+        <div className="relative z-[1] mx-auto max-w-6xl px-6 py-12 md:py-16">
+          {/* Persistent chrome: stage bar, lab-type tabs, SINGLE/BULK switch.
+              Replaces PracticalStepper's pill row here. Every callback maps
+              onto a state setter this page already had, so the underlying
+              flow is unchanged — this only adds entry points into it.
+
+              Switching to BULK deliberately leaves bulkMethod null, which
+              routes through the existing method picker rather than guessing
+              an input method on the user's behalf. */}
           {showBulkApp || showSingleApp ? (
-            <PracticalStepper current={appStep} onNavigate={navigateToStep} />
+            <GeneratorChrome
+              step={appStep}
+              labType={labType}
+              onLabTypeChange={setLabType}
+              mode={showBulkApp ? "multiple" : "single"}
+              onModeChange={(next) => {
+                if (next === "single") {
+                  setEntryChoice("single");
+                  setBulkMethod(null);
+                } else {
+                  setEntryChoice("multiple");
+                  setBulkMethod(null);
+                }
+              }}
+            />
           ) : null}
 
           {showBulkApp && bulkMethod && labType === "programming" ? (
@@ -202,27 +214,54 @@ function PracticalGeneratorInner() {
             />
           ) : null}
 
+          {/* Two-column split: form left, live preview right. The preview is a
+              sticky sibling rather than something the forms render, so their
+              internals — validation, rate-limit handling, screenshot slots,
+              export flow — are untouched by this layout.
+
+              Single column below lg: the preview is illustrative, and at that
+              width it would push the form's actions off-screen. */}
           {showSingleApp ? (
-            <>
-              <LabTypeSelector value={labType} onChange={setLabType} />
-              {labType === "programming" ? (
-                <PracticalSingleForm
-                  form={singleForm}
-                  onBack={() => {
-                    setEntryChoice(null);
-                    singleForm.resetOutput();
-                  }}
-                />
-              ) : (
-                <GeneralPracticalForm
-                  form={generalForm}
-                  onBack={() => {
-                    setEntryChoice(null);
-                    generalForm.resetOutput();
-                  }}
-                />
-              )}
-            </>
+            <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] lg:gap-14">
+              <div className="min-w-0">
+                {labType === "programming" ? (
+                  <PracticalSingleForm
+                    form={singleForm}
+                    onBack={() => {
+                      setEntryChoice(null);
+                      singleForm.resetOutput();
+                    }}
+                  />
+                ) : (
+                  <GeneralPracticalForm
+                    form={generalForm}
+                    onBack={() => {
+                      setEntryChoice(null);
+                      generalForm.resetOutput();
+                    }}
+                  />
+                )}
+              </div>
+
+              <aside className="hidden min-w-0 lg:block">
+                <div className="sticky top-6">
+                  <GeneratorPreview
+                    labType={labType}
+                    subject={labType === "programming" ? singleForm.subject : generalForm.subject}
+                    practicalNumber={
+                      labType === "programming"
+                        ? singleForm.practicalNumber
+                        : generalForm.practicalNumber
+                    }
+                    aim={labType === "programming" ? singleForm.aim : generalForm.aim}
+                    loading={labType === "programming" ? singleForm.loading : generalForm.loading}
+                    hasResult={Boolean(
+                      labType === "programming" ? singleForm.result : generalForm.result
+                    )}
+                  />
+                </div>
+              </aside>
+            </div>
           ) : null}
         </div>
       </main>
