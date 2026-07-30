@@ -74,7 +74,15 @@ const config: Config = {
         ld12: ["12px", { lineHeight: "1.5" }],
         ld13: ["13px", { lineHeight: "1.5" }],
         ld15: ["15px", { lineHeight: "1.55" }],
-        ld17: ["17px", { lineHeight: "1.5" }]
+        ld17: ["17px", { lineHeight: "1.5" }],
+        /* Fluid display sizes. These are clamps rather than fixed steps
+           because the reference's headline is sized against the viewport, and
+           a fixed px value would either overflow on mobile or look timid on a
+           wide screen. Named here so pages do not each invent their own
+           clamp() in an arbitrary bracket. */
+        ldDisplay: ["clamp(2.75rem, 5.1vw, 4.875rem)", { lineHeight: "0.98", letterSpacing: "-0.038em" }],
+        ldTitle: ["clamp(1.75rem, 3.2vw, 2.5rem)", { lineHeight: "1.08", letterSpacing: "-0.028em" }],
+        ldLead: ["1.0625rem", { lineHeight: "1.62", letterSpacing: "-0.005em" }]
       },
       /* Shell geometry, referenced by AppShell so the sidebar widths and the
          header height exist in exactly one place. */

@@ -13,77 +13,121 @@ import {
   ProgrammingLab as IconCodeBrackets
 } from "@/lib/icons";
 import { useHomeScroll } from "@/components/HomeScrollContext";
+import Eyebrow from "@/components/ui/Eyebrow";
+import { ButtonLink } from "@/components/ui/Button";
+import DocumentPreviewCard from "@/components/ui/DocumentPreviewCard";
 
 type Props = {
   onNavClick?: (href: string, e: React.MouseEvent) => void;
 };
 
 /**
- * Hero fade choreography lives in HomeScrollContext, which writes
- * opacity/transform directly onto the [data-hero-fade] /
- * [data-hero-fade-brand] elements in proportion to scroll — no React
- * involvement per frame. The `hero-exit` class drives the click-nav
- * departure (staggered fade defined in globals.css).
+ * The fold, matching the home reference: eyebrow, oversized headline, subcopy,
+ * one primary and one secondary action, and the drafting document preview on
+ * the right. The three product cards stay below it.
+ *
+ * Three DOM contracts must survive any restyling here — they are behaviour,
+ * not decoration:
+ *
+ *   [data-hero-fade]        HomeScrollContext writes opacity/transform onto
+ *                           these directly in proportion to scroll, with no
+ *                           React render per frame.
+ *   [data-hero-fade-brand]  the same, for brand elements.
+ *   [data-hero-brand-logo]  the FLIP source — a clone flies from here into the
+ *                           sidebar's [data-nav-brand-logo] on navigation away.
+ *
+ * `hero-exit` drives the click-nav departure (staggered fade in globals.css).
  */
 export default function HomeHero({ onNavClick }: Props) {
   const { heroExiting } = useHomeScroll();
 
   return (
-    // Rebalanced in v1.0.6 so the three product cards clear the fold.
-    //
-    // The old layout centred a tall stack inside 100dvh and then added
-    // pb-32, which pushed the cards — the actual call to action — below the
-    // fold on a laptop. The fix is proportional, not a shrink: the section
-    // now fills the viewport *minus the navbar* and distributes that space
-    // deliberately (headline block, then a measured gap, then the cards),
-    // with the type scale re-tuned so the headline still lands first and
-    // hardest. `svh` rather than `dvh` keeps mobile stable while browser
-    // chrome collapses.
     <section
-      className={`relative flex min-h-[calc(100svh-70px)] flex-col justify-center overflow-hidden px-6 pb-12 pt-4 md:pb-16 ${
+      className={`relative px-6 pb-16 pt-10 sm:px-10 md:pb-20 md:pt-14 ${
         heroExiting ? "hero-exit" : ""
       }`}
     >
-      <div className="relative z-[1] mx-auto w-full max-w-5xl">
-        <div className="flex w-full justify-center lg:hidden">
-          <span data-hero-fade-brand className="mb-1 inline-flex">
-            <HeroLogoMark size={88} />
-          </span>
-        </div>
-        <div className="flex flex-col items-start gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
-          <div className="min-w-0 flex-1">
-            <p data-hero-fade className="section-kicker !mb-2">
-              — GET STARTED
-            </p>
-            <h1 className="hero-reveal-1 max-w-4xl">
+      <div className="relative z-[1] mx-auto w-full max-w-6xl">
+        {/* ── Fold: copy left, drafting preview right ─────────────── */}
+        <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)] lg:gap-16">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              {/* The logo is the FLIP source. The reference's hero carries no
+                  wordmark, so the brand reads from the mark alone. */}
               <span
-                data-hero-brand-title
+                data-hero-brand-logo
                 data-hero-fade-brand
-                className="block font-display font-extrabold leading-[1.04] tracking-[-0.03em] text-ld-text [text-wrap:balance] text-[clamp(44px,6.4vw,78px)]"
+                className="inline-flex shrink-0 lg:hidden"
               >
-                LabDraft
+                <HeroLogoMark size={40} />
               </span>
-              <span
-                data-hero-fade
-                className="mt-1.5 block font-display font-semibold leading-[1.14] tracking-[-0.01em] text-ld-text2 [text-wrap:balance] text-[clamp(24px,3.5vw,42px)]"
-              >
-                Your Lab Manual. Drafted Instantly.
+              <span data-hero-fade>
+                <Eyebrow as="span">Lab manual generator</Eyebrow>
               </span>
+            </div>
+
+            <h1
+              data-hero-fade
+              className="mt-6 font-display text-ldDisplay font-extrabold text-ld-text [text-wrap:pretty]"
+            >
+              The whole practical.
+              <br />
+              <span className="text-ld-muted">Not just the answer.</span>
             </h1>
+
             <p
               data-hero-fade
-              className="hero-reveal-2 mt-5 max-w-xl text-base leading-[1.65] text-ld-text2 md:text-[17px]"
+              className="mt-7 max-w-[43ch] text-ldLead text-ld-text2 [text-wrap:pretty]"
             >
-              Stop wasting hours writing practicals. LabDraft drafts theory, procedures, code, and
-              results for programming and science labs alike — ready to submit.
+              One aim goes in. Theory, algorithm, code, output and a submission-ready PDF come
+              out — numbered, sectioned, and branded with your institution.
+            </p>
+
+            <div data-hero-fade className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
+              <ButtonLink
+                variant="primary"
+                href="/practical"
+                onClick={(e) => onNavClick?.("/practical", e)}
+              >
+                Draft a practical
+              </ButtonLink>
+              <ButtonLink
+                variant="secondary"
+                href="/changelog"
+                onClick={(e) => onNavClick?.("/changelog", e)}
+              >
+                See a finished manual
+              </ButtonLink>
+            </div>
+
+            <p
+              data-hero-fade
+              className="mt-7 font-mono text-ld11 tracking-ldEyebrow text-ld-rdFaint"
+            >
+              Free to start · No card · 20+ languages
             </p>
           </div>
-          <div data-hero-brand-logo data-hero-fade-brand className="hero-reveal-1 hidden shrink-0 lg:flex">
-            <HeroLogoMark size={210} />
+
+          {/* The document drafting itself — the reference's centrepiece.
+              Hidden below lg: at that width it would push the actions off the
+              fold, and it is illustrative rather than informational. */}
+          <div data-hero-fade className="hidden min-w-0 lg:block">
+            <DocumentPreviewCard
+              status="Drafting"
+              meta="CS-301 · Practical 04"
+              title="Implement a binary search tree and traverse it in-order."
+              sections={[
+                { label: "Aim", skeleton: ["92%", "68%"] },
+                { label: "Theory", skeleton: ["97%", "100%", "88%", "54%"] },
+                { label: "Algorithm", skeleton: ["74%", "81%", "63%"] },
+                { label: "Code", skeleton: ["58%", "86%", "71%", "44%"] }
+              ]}
+            />
           </div>
         </div>
 
-        <div data-hero-fade className="hero-reveal-3 mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3 md:mt-8">
+        {/* ── The three products ──────────────────────────────────── */}
+        <div data-hero-fade className="mt-16 grid grid-cols-1 gap-5 sm:grid-cols-3 md:mt-20">
           <HeroProductCard
             href="/practical?type=programming"
             onNavClick={onNavClick}

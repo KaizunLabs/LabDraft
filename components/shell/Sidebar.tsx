@@ -36,9 +36,19 @@ export default function Sidebar({ collapsed, onToggle, onNavigate }: Props) {
           onClick={onNavigate}
           className="flex min-w-0 items-center gap-2 rounded-ldXs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent"
         >
-          <LabDraftLogo className="h-[22px] w-[22px] shrink-0" />
+          {/* data-nav-brand-* is a DOM contract, not decoration:
+              HomeScrollContext flies a clone of the hero's brand into these
+              exact elements on navigation away from home. They lived on the
+              old MainNavbar; without them here the flight silently becomes a
+              no-op (the code null-guards, so it degrades rather than throws). */}
+          <span data-nav-brand-logo className="inline-flex shrink-0">
+            <LabDraftLogo className="h-[22px] w-[22px]" />
+          </span>
           {!collapsed && (
-            <span className="truncate font-display text-[15px] font-bold tracking-[-0.01em] text-ld-text">
+            <span
+              data-nav-brand-text
+              className="truncate font-display text-ld15 font-bold tracking-[-0.01em] text-ld-text"
+            >
               LabDraft
             </span>
           )}
