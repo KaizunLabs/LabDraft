@@ -83,6 +83,14 @@ const config: Config = {
         ldSidebarCollapsed: "64px",
         ldHeader: "56px"
       },
+      /* The redesign's mono treatment (eyebrows, field labels, section headers,
+         timestamps) is defined as much by its tracking as its size, so the two
+         steps it uses are named here rather than written as tracking-[0.12em]
+         at each call site. */
+      letterSpacing: {
+        ldEyebrow: "0.12em",
+        ldLabel: "0.16em"
+      },
       transitionTimingFunction: {
         ldShell: "cubic-bezier(0.4, 0, 0.2, 1)"
       },
