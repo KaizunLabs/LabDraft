@@ -6,6 +6,18 @@ coverage
 *.local
 .env.local
 
+# secrets — credential files must never be committed.
+# `.env.*` is broad on purpose (catches .env.production, .env.staging, ...);
+# .env.example is the one documented, secret-free file, so it is re-included.
+.env
+.env.*
+!.env.example
+DataBase/
+*client_secret*.json
+*service_role*
+*.pem
+*.key
+
 
 # build info
 tsconfig.tsbuildinfo
