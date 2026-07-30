@@ -1,6 +1,39 @@
+// @next/env is CommonJS, and this package is ESM ("type": "module" in
+// package.json), so the named export is not statically analysable — it must
+// be reached through the default export.
+import nextEnv from "@next/env";
+
 const isDev = process.env.NODE_ENV === "development";
 
+// next.config.mjs is evaluated early, and whether .env.local has been read by
+// then is not a guarantee worth relying on — the CSP below is derived from
+// NEXT_PUBLIC_SUPABASE_URL, and silently losing it would emit a policy that
+// blocks every auth request in production. Loading explicitly is idempotent
+// (Next calls the same function itself) and makes the ordering certain.
+nextEnv.loadEnvConfig(process.cwd());
+
+/**
+ * Origin of the configured Supabase project, or null when unset.
+ *
+ * Derived from the environment rather than hardcoded so the project ref does
+ * not live in source, and so preview/staging deployments pointing at a
+ * different project get the right policy automatically. Returning null when
+ * unset keeps the CSP exactly as it is today for a deployment without auth.
+ */
+function supabaseOrigin() {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 function buildContentSecurityPolicy() {
+  const supabase = supabaseOrigin();
   const directives = {
     "default-src": ["'self'"],
     "base-uri": ["'self'"],
@@ -21,7 +54,15 @@ function buildContentSecurityPolicy() {
     // data:/blob: cover the logo-upload preview and client-side PDF/DOCX
     // generation; nothing loads images from external hosts.
     "img-src": ["'self'", "data:", "blob:"],
-    "connect-src": ["'self'", "https://vitals.vercel-insights.com"],
+    // The Supabase origin is required for auth: sign-in, token refresh and
+    // every PostgREST query are XHR/fetch calls to it, and `connect-src
+    // 'self'` alone blocks all of them. Added only when configured, and
+    // scoped to the exact project origin — never a https://*.supabase.co
+    // wildcard, which would let any Supabase project on the internet be a
+    // valid exfiltration target for this page.
+    //
+    // No wss: entry: Realtime is not used. Add one here if it ever is.
+    "connect-src": ["'self'", "https://vitals.vercel-insights.com", ...(supabase ? [supabase] : [])],
     "frame-src": ["'none'"],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"]
@@ -46,6 +87,22 @@ const globalSecurityHeaders = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "Origin-Agent-Cluster", value: "?1" },
+  // Auth turns a downgrade attack into a session-theft attack: once a session
+  // cookie exists, a single plaintext request on a hostile network is enough
+  // to lift it. HSTS removes that window by refusing http for this host
+  // outright, before any request is sent.
+  //
+  // Production only — a dev server on http://localhost would otherwise pin
+  // itself to https in the browser and become unreachable, and the pin
+  // survives long after the flag is removed.
+  //
+  // `preload` is deliberately NOT set. It is a one-way door: submission to
+  // the browser preload list is slow to reverse and applies to every current
+  // and future subdomain. Opt in later, once every subdomain is known to be
+  // https-only.
+  ...(isDev
+    ? []
+    : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
   { key: "Content-Security-Policy", value: buildContentSecurityPolicy() }
 ];
 
