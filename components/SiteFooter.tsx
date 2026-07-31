@@ -20,7 +20,7 @@ export default function SiteFooter() {
           </div>
 
           <div>
-            <p className="tag-label mb-4 block">Product</p>
+            <p className="mb-4 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">Product</p>
             <nav className="flex flex-col gap-3 text-sm font-medium text-ld-text2">
               {/* Deep-linked through the same param vocabulary global search
                   uses (lib/search-index.ts), so a footer link lands on a
@@ -47,7 +47,7 @@ export default function SiteFooter() {
           </div>
 
           <div>
-            <p className="tag-label mb-4 block">Connect</p>
+            <p className="mb-4 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">Connect</p>
             <nav className="flex flex-col gap-3 text-sm font-medium text-ld-text2">
               <a
                 href={gmailComposeUrl({ subject: "LabDraft — Contact" })}
@@ -81,7 +81,7 @@ export default function SiteFooter() {
           </div>
 
           <div>
-            <p className="tag-label mb-4 block">Legal</p>
+            <p className="mb-4 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">Legal</p>
             <nav className="flex flex-col gap-3 text-sm font-medium text-ld-text2">
               <Link href="/privacy" className="transition-colors hover:text-ld-text">
                 Privacy Policy
@@ -98,7 +98,7 @@ export default function SiteFooter() {
 
         <div className="my-8 h-px w-full bg-ld-border" />
 
-        <div className="flex flex-col gap-3 text-[13px] text-ld-muted sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 text-ld12 text-ld-rdFaint sm:flex-row sm:items-center sm:justify-between">
           <span>© {new Date().getFullYear()} LabDraft. All rights reserved.</span>
           <span className="flex items-center gap-3">
             <span>Made by KaizunLabs</span>

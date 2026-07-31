@@ -1,6 +1,7 @@
 "use client";
 
 import RevealOnScroll from "@/components/RevealOnScroll";
+import Eyebrow from "@/components/ui/Eyebrow";
 
 /** Global, factual list of institutions students use LabDraft at — not a
  *  claim of official partnership or endorsement (see the disclaimer below
@@ -85,13 +86,13 @@ function MarqueeRow({ items, direction }: { items: string[]; direction: "left" |
 export default function TrustSection() {
   return (
     <section className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-6 text-center">
+      <div className="mx-auto max-w-6xl px-6">
         <RevealOnScroll>
-          <p className="section-kicker">— TRUSTED BY</p>
-          <h2 className="mt-2 text-[clamp(2rem,4vw,3rem)] font-bold tracking-[-0.02em] text-ld-text">
+          <Eyebrow>Trusted by</Eyebrow>
+          <h2 className="mt-3 font-display text-ldTitle font-bold text-ld-text">
             Trusted by college students.
           </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-base leading-[1.7] text-ld-text2">
+          <p className="mt-4 max-w-2xl text-ldLead text-ld-text2">
             Helping students generate cleaner, faster, and better lab manuals across programming
             and practical subjects.
           </p>
@@ -111,14 +112,16 @@ export default function TrustSection() {
           <MarqueeRow items={ROW_2} direction="right" />
           <MarqueeRow items={ROW_3} direction="left" />
         </div>
-        <p className="mx-auto mt-6 max-w-xl px-6 text-center text-xs text-ld-muted">
+        <p className="mx-auto mt-6 max-w-6xl px-6 text-ld11 leading-relaxed text-ld-rdFaint">
           University names are shown to represent where students use LabDraft and do not imply
           official partnerships.
         </p>
       </RevealOnScroll>
 
       <RevealOnScroll delay={140}>
-        <p className="mx-auto mt-10 max-w-2xl px-6 text-center text-xs font-medium text-ld-muted md:mt-12">
+        {/* Capability list, set in mono so it reads as a spec line rather than
+            a second paragraph of prose. */}
+        <p className="mx-auto mt-10 max-w-6xl px-6 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel md:mt-12">
           {TRUST_BADGES.join(" · ")}
         </p>
       </RevealOnScroll>

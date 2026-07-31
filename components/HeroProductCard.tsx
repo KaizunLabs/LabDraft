@@ -117,7 +117,7 @@ export default function HeroProductCard({
       href={href}
       data-accent={accent}
       onClick={(e) => onNavClick?.(href, e)}
-      className="hero-product-card group card-ld card-ld-static flex flex-col overflow-hidden !p-0 text-left no-underline"
+      className="hero-product-card group flex flex-col overflow-hidden rounded-ldMd border border-ld-border bg-ld-surface text-left no-underline transition-colors hover:border-ld-accent"
     >
       {/* 16:9 rather than 4:3 (v1.0.6): the taller stage was what pushed the
           cards' call to action below the fold — 4:3 cost ~63px of height per
@@ -139,12 +139,12 @@ export default function HeroProductCard({
         <div>
           <div className="flex items-center gap-2.5">
             <span className="lab-mode-badge shrink-0">{icon}</span>
-            <h3 className="text-lg font-bold tracking-[-0.01em] text-ld-text">{title}</h3>
+            <h3 className="text-ld15 font-medium tracking-[-0.01em] text-ld-text">{title}</h3>
           </div>
-          <p className="mt-2 text-sm leading-relaxed text-ld-text2">{description}</p>
+          <p className="mt-2 text-ld12 leading-relaxed text-ld-text2">{description}</p>
         </div>
 
-        <span className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-ld-text">
+        <span className="mt-auto inline-flex items-center gap-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-accent">
           {cta}
           <span
             aria-hidden

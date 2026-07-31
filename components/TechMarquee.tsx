@@ -1,6 +1,7 @@
 "use client";
 
 import RevealOnScroll from "@/components/RevealOnScroll";
+import Eyebrow from "@/components/ui/Eyebrow";
 
 /** Split across the two rows below; order within a row is preserved. */
 const ROW_1 = [
@@ -67,11 +68,11 @@ function MarqueeRow({ items, direction }: { items: string[]; direction: "left" |
 export default function TechMarquee() {
   return (
     <section className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-6 text-center">
+      <div className="mx-auto max-w-6xl px-6">
         <RevealOnScroll>
-          <p className="section-kicker">— TECHNOLOGIES</p>
-          <h2 className="mt-2 text-[clamp(2rem,4vw,3rem)] font-bold tracking-[-0.02em] text-ld-text">
-            Technologies Supported
+          <Eyebrow>Technologies</Eyebrow>
+          <h2 className="mt-3 font-display text-ldTitle font-bold text-ld-text">
+            Technologies supported
           </h2>
         </RevealOnScroll>
       </div>

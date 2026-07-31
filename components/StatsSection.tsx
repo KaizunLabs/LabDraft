@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import RevealOnScroll from "@/components/RevealOnScroll";
+import Eyebrow from "@/components/ui/Eyebrow";
 import {
   easeOutCubic,
   formatStatNumber
@@ -71,11 +72,13 @@ function StatItem({ stat, active }: { stat: StatDef; active: boolean }) {
   const display = isNumber ? counted : stat.display;
 
   return (
-    <div className="text-center">
-      <div className="font-display text-[clamp(2.5rem,5vw,3.5rem)] font-extrabold tracking-tight text-ld-text">
+    <div className="min-w-0">
+      <div className="font-display text-ldDisplay font-extrabold tabular-nums text-ld-text">
         {display}
       </div>
-      <div className="tag-label mt-3 block text-center">{stat.label}</div>
+      <Eyebrow as="div" className="mt-3">
+        {stat.label}
+      </Eyebrow>
     </div>
   );
 }
@@ -105,10 +108,16 @@ export default function StatsSection() {
   return (
     <section ref={sectionRef} className="mx-auto max-w-6xl px-6 py-16 md:py-24">
       <RevealOnScroll>
-        <p className="section-kicker">— BY THE NUMBERS</p>
-        <div className="mt-4 grid gap-12 border-y border-ld-border py-16 sm:grid-cols-3 sm:gap-6 sm:py-20">
+        <Eyebrow>By the numbers</Eyebrow>
+        {/* Hairline dividers between figures, matching the dashboard's stat
+            row — the same treatment for the same kind of content. */}
+        <div className="mt-4 grid gap-12 border-y border-ld-border py-16 sm:grid-cols-3 sm:gap-0 sm:py-20">
           {stats.map((stat, i) => (
-            <div key={stat.key} style={{ transitionDelay: `${i * 80}ms` }}>
+            <div
+              key={stat.key}
+              style={{ transitionDelay: `${i * 80}ms` }}
+              className={`min-w-0 sm:px-8 ${i > 0 ? "sm:border-l sm:border-ld-border" : "sm:pl-0"}`}
+            >
               <StatItem stat={stat} active={active} />
             </div>
           ))}
