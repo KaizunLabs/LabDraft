@@ -146,6 +146,26 @@
   --ld-rd-faint: 124 126 114; /* #7C7E72 — 4.55:1 */
 }
 
+/* ── Code Studio's IDE surface ─────────────────────────────────────
+   Fixed-dark in BOTH themes, like the paper tokens and for the same reason:
+   this is a simulated editor and terminal, and an IDE that turned light in
+   light mode would stop reading as one. The .ide-* rules further down this
+   file already worked this way with the values inlined at their call sites;
+   these are the same colours, named, so Code Studio does not carry raw hex.
+
+   Contrast is measured against --ld-ide-bg (#14171b):
+     text  #E6EAEE  14.09:1
+     muted #8B939C   5.29:1  (terminal secondary lines)
+     dim   #AEB6BF   8.16:1  (control labels on the IDE surface) */
+:root {
+  --ld-ide-bg: 20 23 27; /* #14171B */
+  --ld-ide-text: 230 234 238; /* #E6EAEE */
+  --ld-ide-muted: 139 147 156; /* #8B939C */
+  --ld-ide-dim: 174 182 191; /* #AEB6BF */
+  --ld-ide-border: 58 66 75; /* #3A424B */
+  --ld-ide-border-hover: 89 99 110; /* #59636E */
+}
+
 /* ── Radii + shadows ───────────────────────────────────────────────
    Consolidates the 12 distinct arbitrary radii found across app/ and
    components/ into six steps, and replaces the three hardcoded copper rgba

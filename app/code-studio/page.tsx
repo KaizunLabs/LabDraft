@@ -5,6 +5,8 @@ import { Suspense, useMemo, useRef, useState, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import ExecutionPathField from "@/components/ExecutionPathField";
+import Eyebrow from "@/components/ui/Eyebrow";
+import StageBar from "@/components/ui/StageBar";
 import FluidTabs from "@/components/FluidTabs";
 import GenerationProgress from "@/components/GenerationProgress";
 import TechMultiSelect from "@/components/TechMultiSelect";
@@ -202,8 +204,14 @@ function CodeStudioInner() {
   async function downloadOutputAsImage(ref: RefObject<HTMLDivElement | null>) {
     const el = ref.current;
     if (!el) return;
+    // html2canvas needs a concrete colour, not a CSS variable, so the token is
+    // resolved at call time rather than duplicated as a literal here. Falls
+    // back to the same value only if the variable is somehow missing.
+    const ideBg = getComputedStyle(document.documentElement)
+      .getPropertyValue("--ld-ide-bg")
+      .trim();
     const canvas = await html2canvas(el, {
-      backgroundColor: "#14171b",
+      backgroundColor: ideBg ? `rgb(${ideBg})` : "rgb(20 23 27)",
       scale: 2
     });
     const dataUrl = canvas.toDataURL("image/png");
@@ -220,19 +228,26 @@ function CodeStudioInner() {
 
       <div className="page-fade-in relative z-[1] mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pb-28 sm:pt-12 md:pb-32">
         <header className="mb-8">
-          <p className="section-kicker">— CODE STUDIO</p>
-          <h1 className="mt-2 text-[clamp(2rem,4vw,3rem)] font-bold tracking-[-0.02em] text-ld-text">
-            Code Studio
-          </h1>
-          <p className="mt-3 max-w-2xl text-base leading-[1.7] text-ld-text2">
-            Simulate terminal output or generate code in Python, C++, Java, and more — with an IDE-style
-            workspace.
+          <Eyebrow>Code Studio</Eyebrow>
+          <h1 className="mt-3 font-display text-ldTitle font-bold text-ld-text">Code Studio</h1>
+          <p className="mt-3 max-w-2xl text-ldLead text-ld-text2">
+            Simulate terminal output or generate code in Python, C++, Java, and more — with an
+            IDE-style workspace.
           </p>
         </header>
 
-        <div className="card-ld card-ld-static hover:!translate-y-0 !p-5 sm:!p-8">
+        {/* Same stage treatment as the generator. Code Studio has no lab-type
+            or single/bulk choice, so it opens at Details and advances to
+            Generate then Export as a run completes — driven by the same
+            PracticalStep union rather than a parallel notion of progress. */}
+        <StageBar
+          current={isLoading ? "generate" : studioReady ? "export" : "details"}
+          className="mb-8"
+        />
+
+        <div className="rounded-ldLg border border-ld-border bg-ld-surface p-5 sm:p-8">
           <div className="block">
-            <span className="tag-label mb-2 block">Generation Mode</span>
+            <span className="mb-2 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">Generation Mode</span>
             <FluidTabs
               value={generationMode}
               onChange={setGenerationMode}
@@ -258,7 +273,7 @@ function CodeStudioInner() {
               ariaLabel="Studio mode"
             />
             <div className="block w-full sm:w-auto">
-              <span className="tag-label mb-2 block">
+              <span className="mb-2 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">
                 {generationMode === "stack" ? "Technology Stack" : "Language"}
               </span>
               {generationMode === "single" ? (
@@ -322,7 +337,7 @@ function CodeStudioInner() {
                   <VsCodeChrome variant="terminal" />
                   <div ref={simulateTerminalRef} className="ide-terminal-body">
                     {activeExecutionPath ? (
-                      <div className="mb-2 whitespace-pre-wrap break-words text-[#8b939c]">
+                      <div className="mb-2 whitespace-pre-wrap break-words text-ld-ideMuted">
                         {activeExecutionPath}&gt;
                       </div>
                     ) : null}
@@ -395,7 +410,7 @@ function CodeStudioInner() {
             <section className="mt-8 grid gap-6 lg:grid-cols-2">
               <div className="card-ld card-ld-static hover:!translate-y-0">
                 <label className="block">
-                  <span className="tag-label mb-2 block">Prompt</span>
+                  <span className="mb-2 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">Prompt</span>
                   <textarea
                     value={generatePrompt}
                     onChange={(e) => setGeneratePrompt(e.target.value)}
@@ -435,12 +450,12 @@ function CodeStudioInner() {
                     <button
                       type="button"
                       onClick={() => copyText(generateResult?.code ?? "", "code")}
-                      className="rounded-lg border border-[#3a424b] px-2.5 py-1 text-xs font-medium text-[#aeb6bf] transition-colors hover:border-[#59636e] hover:text-white"
+                      className="rounded-lg border border-ld-ideBorder px-2.5 py-1 text-xs font-medium text-ld-ideDim transition-colors hover:border-ld-ideBorderHover hover:text-ld-ideText"
                     >
                       {copiedCode ? "Copied!" : "Copy"}
                     </button>
                   </div>
-                  <pre className="code-block-dark max-h-[220px] overflow-x-auto whitespace-pre-wrap p-4 font-mono text-[13px] leading-relaxed">
+                  <pre className="code-block-dark max-h-[220px] overflow-x-auto whitespace-pre-wrap p-4 font-mono text-ld13 leading-relaxed">
                     <code>{generateResult?.code || "// Generated code will appear here..."}</code>
                   </pre>
                 </div>
@@ -449,7 +464,7 @@ function CodeStudioInner() {
                   <VsCodeChrome variant="terminal" />
                   <div ref={generateOutputRef} className="ide-terminal-body min-h-[160px]">
                     {activeExecutionPath ? (
-                      <div className="mb-2 whitespace-pre-wrap break-words text-[#8b939c]">
+                      <div className="mb-2 whitespace-pre-wrap break-words text-ld-ideMuted">
                         {activeExecutionPath}&gt;
                       </div>
                     ) : null}

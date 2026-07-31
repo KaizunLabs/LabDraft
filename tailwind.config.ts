@@ -53,7 +53,16 @@ const config: Config = {
           paperMuted: "rgb(var(--ld-rd-paper-muted) / <alpha-value>)",
           paperSkeleton: "rgb(var(--ld-rd-paper-skeleton) / <alpha-value>)",
           codeBg: "rgb(var(--ld-rd-code-bg) / <alpha-value>)",
-          codeFg: "rgb(var(--ld-rd-code-fg) / <alpha-value>)"
+          codeFg: "rgb(var(--ld-rd-code-fg) / <alpha-value>)",
+          /* Code Studio's simulated IDE. Fixed-dark in both themes — an
+             editor that turned light in light mode would stop reading as
+             one. See globals.css. */
+          ideBg: "rgb(var(--ld-ide-bg) / <alpha-value>)",
+          ideText: "rgb(var(--ld-ide-text) / <alpha-value>)",
+          ideMuted: "rgb(var(--ld-ide-muted) / <alpha-value>)",
+          ideDim: "rgb(var(--ld-ide-dim) / <alpha-value>)",
+          ideBorder: "rgb(var(--ld-ide-border) / <alpha-value>)",
+          ideBorderHover: "rgb(var(--ld-ide-border-hover) / <alpha-value>)"
         }
       },
       /* Consolidates the 12 distinct arbitrary radii the audit found into six
