@@ -1,5 +1,4 @@
-import type { PracticalStep } from "@/components/PracticalStepper";
-import { STAGES, STAGE_INDEX } from "@/components/ui/stage-map";
+import { STAGES, STAGE_INDEX, type PracticalStep } from "@/components/ui/stage-map";
 
 /**
  * MODE → DETAILS → GENERATE → EXPORT, as a filling hairline.
@@ -9,10 +8,9 @@ import { STAGES, STAGE_INDEX } from "@/components/ui/stage-map";
  * for the rest, so progress reads as a line filling rather than a row of
  * badges.
  *
- * This replaces PracticalStepper's presentation but reuses its state — it
- * takes the same `PracticalStep` union, so a page's existing `appStep` value
- * feeds straight in and no step logic is duplicated here. The five-to-four
- * mapping lives in stage-map.ts (and is tested there).
+ * Takes the generator's own `PracticalStep` union, so a page's existing
+ * `appStep` value feeds straight in and no step logic is duplicated here. The
+ * five-to-four mapping lives in stage-map.ts (and is tested there).
  *
  * Server Component: everything derives from the `current` prop.
  */

@@ -1,6 +1,6 @@
 "use client";
 
-import type { PracticalStep } from "@/components/PracticalStepper";
+import type { PracticalStep } from "@/components/ui/stage-map";
 import StageBar from "@/components/ui/StageBar";
 import type { LabType } from "@/lib/general-practical";
 

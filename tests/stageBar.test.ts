@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STAGE_INDEX, STAGES } from "@/components/ui/stage-map";
-import type { PracticalStep } from "@/components/PracticalStepper";
+import type { PracticalStep } from "@/components/ui/stage-map";
 
 /**
  * The five-to-four mapping between the generator's real step state and the

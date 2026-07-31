@@ -1,4 +1,11 @@
-import type { PracticalStep } from "@/components/PracticalStepper";
+/**
+ * The generator's step vocabulary.
+ *
+ * Lived in PracticalStepper.tsx until StageBar replaced that component
+ * everywhere; it belongs with the stage logic rather than with a deleted
+ * presentation.
+ */
+export type PracticalStep = "mode" | "count" | "details" | "generate" | "export";
 
 /**
  * The mapping between the generator's real step state and the four stages the

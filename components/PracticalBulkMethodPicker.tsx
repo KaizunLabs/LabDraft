@@ -2,7 +2,7 @@
 
 import ChoiceCard from "@/components/ChoiceCard";
 import { IconClipboard, IconPlus, IconUpload } from "@/components/PracticalIcons";
-import PracticalStepper from "@/components/PracticalStepper";
+import StageBar from "@/components/ui/StageBar";
 import type { BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 
 export default function PracticalBulkMethodPicker({
@@ -23,7 +23,7 @@ export default function PracticalBulkMethodPicker({
           ← Back
         </button>
         <div className="mt-4">
-          <PracticalStepper current="details" />
+          <StageBar current="details" />
         </div>
         <h2 className="text-center text-xl font-bold text-ld-text sm:text-2xl">
           How do you want to input your aims?

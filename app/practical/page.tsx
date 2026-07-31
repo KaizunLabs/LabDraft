@@ -15,7 +15,7 @@ import LabTypeSelector from "@/components/LabTypeSelector";
 import PracticalBulkForm from "@/components/PracticalBulkForm";
 import PracticalBulkMethodPicker from "@/components/PracticalBulkMethodPicker";
 import PracticalSingleForm from "@/components/PracticalSingleForm";
-import { type PracticalStep } from "@/components/PracticalStepper";
+import type { PracticalStep } from "@/components/ui/stage-map";
 import PracticalWelcomeModal from "@/components/PracticalWelcomeModal";
 import { useBulkGeneralPracticalGeneration } from "@/hooks/useBulkGeneralPracticalGeneration";
 import { useBulkPracticalGeneration, type BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
@@ -81,7 +81,7 @@ function PracticalGeneratorInner() {
   const showSingleApp = entryChoice === "single";
   const showBulkApp = entryChoice === "multiple" && bulkMethod !== null;
 
-  // Drives PracticalStepper inside the single/bulk app container below — the
+  // Drives the StageBar inside the single/bulk app container below — the
   // gate/welcome/method-picker screens each know their own fixed step.
   const appStep: PracticalStep = (() => {
     if (showBulkApp) {
@@ -156,7 +156,7 @@ function PracticalGeneratorInner() {
 
         <div className="relative z-[1] mx-auto max-w-6xl px-6 py-12 md:py-16">
           {/* Persistent chrome: stage bar, lab-type tabs, SINGLE/BULK switch.
-              Replaces PracticalStepper's pill row here. Every callback maps
+              Every callback maps
               onto a state setter this page already had, so the underlying
               flow is unchanged — this only adds entry points into it.
 
