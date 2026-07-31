@@ -64,7 +64,7 @@ export default function LibraryFilters({
   languages: string[];
 }) {
   return (
-    <form method="get" className="card-ld p-4 sm:p-5">
+    <form method="get" className="rounded-ldMd border border-ld-border bg-ld-surface p-4 sm:p-5">
       {/* The trash view is a separate mode, not a filter — carrying it in the
           form would let it be silently toggled by an unrelated change. */}
       {state.deleted && <input type="hidden" name="deleted" value="true" />}
@@ -77,13 +77,13 @@ export default function LibraryFilters({
               name="q"
               defaultValue={state.q}
               placeholder="Title, subject or language"
-              className="input-ld"
+              className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none"
             />
           </Field>
         </div>
 
         <Field label="Lab type">
-          <select name="labType" defaultValue={state.labType} className="input-ld">
+          <select name="labType" defaultValue={state.labType} className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none">
             <option value="">All</option>
             {LAB_TYPES.map((t) => (
               <option key={t} value={t}>
@@ -94,7 +94,7 @@ export default function LibraryFilters({
         </Field>
 
         <Field label="Sort by">
-          <select name="sort" defaultValue={state.sort} className="input-ld">
+          <select name="sort" defaultValue={state.sort} className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none">
             {SORT_OPTIONS.map((s) => (
               <option key={s} value={s}>
                 {SORT_LABELS[s]}
@@ -104,7 +104,7 @@ export default function LibraryFilters({
         </Field>
 
         <Field label="Subject">
-          <select name="subject" defaultValue={state.subject} className="input-ld">
+          <select name="subject" defaultValue={state.subject} className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none">
             <option value="">All</option>
             {subjects.map((s) => (
               <option key={s} value={s}>
@@ -115,7 +115,7 @@ export default function LibraryFilters({
         </Field>
 
         <Field label="Language">
-          <select name="language" defaultValue={state.language} className="input-ld">
+          <select name="language" defaultValue={state.language} className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none">
             <option value="">All</option>
             {languages.map((l) => (
               <option key={l} value={l}>
@@ -126,7 +126,7 @@ export default function LibraryFilters({
         </Field>
 
         <Field label="Visibility">
-          <select name="visibility" defaultValue={state.visibility} className="input-ld">
+          <select name="visibility" defaultValue={state.visibility} className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none">
             {/* Reserved for collaboration — only 'private' exists in practice
                 today, but the control is wired so nothing has to change when
                 sharing lands. */}
@@ -154,21 +154,21 @@ export default function LibraryFilters({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn-ld-primary">
+        <button type="submit" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-ldSm bg-ld-accent px-4 py-2 text-ld12 font-medium text-ld-onAccent transition-colors hover:bg-ld-warm">
           Apply
         </button>
         {/* A link, not a reset button: reset would restore the previously
             submitted values, not clear them. */}
         <Link
           href={state.deleted ? "/dashboard/practicals?deleted=true" : "/dashboard/practicals"}
-          className="text-xs text-ld-text2 underline underline-offset-4 hover:text-ld-text"
+          className="text-ld11 text-ld-text2 underline underline-offset-4 hover:text-ld-text"
         >
           Clear filters
         </Link>
         <span className="flex-1" />
         <Link
           href={state.deleted ? "/dashboard/practicals" : "/dashboard/practicals?deleted=true"}
-          className="text-xs text-ld-text2 underline underline-offset-4 hover:text-ld-text"
+          className="text-ld11 text-ld-text2 underline underline-offset-4 hover:text-ld-text"
         >
           {state.deleted ? "← Back to library" : "View trash"}
         </Link>

@@ -25,7 +25,7 @@ export default function LibraryPagination({
 }) {
   if (totalPages <= 1) {
     return (
-      <p className="mt-4 text-xs text-ld-text2">
+      <p className="mt-4 text-ld11 text-ld-text2">
         {total} {total === 1 ? "practical" : "practicals"}
       </p>
     );
@@ -45,27 +45,27 @@ export default function LibraryPagination({
   return (
     <nav className="mt-5 flex items-center justify-between gap-4" aria-label="Pagination">
       {page > 1 ? (
-        <Link href={hrefFor(page - 1)} className="btn-ld-ghost" rel="prev">
+        <Link href={hrefFor(page - 1)} className="inline-flex items-center gap-1 rounded-ldXs border border-ld-border px-2.5 py-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text" rel="prev">
           ← Previous
         </Link>
       ) : (
         // A disabled span rather than a link, so keyboard and screen-reader
         // users are not offered a control that goes nowhere.
-        <span className="btn-ld-ghost pointer-events-none opacity-40" aria-disabled="true">
+        <span className="inline-flex items-center gap-1 rounded-ldXs border border-ld-border px-2.5 py-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text pointer-events-none opacity-40" aria-disabled="true">
           ← Previous
         </span>
       )}
 
-      <span className="text-xs tabular-nums text-ld-text2">
+      <span className="text-ld11 tabular-nums text-ld-text2">
         Page {page} of {totalPages} · {total} total
       </span>
 
       {page < totalPages ? (
-        <Link href={hrefFor(page + 1)} className="btn-ld-ghost" rel="next">
+        <Link href={hrefFor(page + 1)} className="inline-flex items-center gap-1 rounded-ldXs border border-ld-border px-2.5 py-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text" rel="next">
           Next →
         </Link>
       ) : (
-        <span className="btn-ld-ghost pointer-events-none opacity-40" aria-disabled="true">
+        <span className="inline-flex items-center gap-1 rounded-ldXs border border-ld-border px-2.5 py-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text pointer-events-none opacity-40" aria-disabled="true">
           Next →
         </span>
       )}

@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import AccountSummary from "@/components/dashboard/AccountSummary";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
 import PracticalList from "@/components/dashboard/PracticalList";
-import StatCard from "@/components/dashboard/StatCard";
+import StatRow from "@/components/dashboard/StatRow";
+import Eyebrow from "@/components/ui/Eyebrow";
+import ButtonLink from "@/components/ui/ButtonLink";
 import { canViewHistory } from "@/lib/auth/capabilities";
 import { getViewer } from "@/lib/auth/viewer";
 import { getDashboardSummary } from "@/lib/dashboard/summary";
@@ -34,6 +36,11 @@ import { getDashboardSummary } from "@/lib/dashboard/summary";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * A titled block. Hairline rule under the heading rather than a card border —
+ * the reference builds the dashboard out of rules, not boxes, so four stacked
+ * sections read as one page instead of four panels.
+ */
 function Section({
   title,
   action,
@@ -44,13 +51,15 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="card-ld p-5 sm:p-6">
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 className="text-sm font-bold uppercase tracking-widest text-ld-text">{title}</h2>
+    <section className="min-w-0">
+      <div className="mb-3 flex items-baseline justify-between gap-4 border-b border-ld-border pb-2">
+        <h2 className="font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">
+          {title}
+        </h2>
         {action && (
           <Link
             href={action.href}
-            className="text-xs text-ld-text2 underline underline-offset-4 hover:text-ld-text"
+            className="shrink-0 text-ld11 text-ld-text2 underline decoration-ld-border underline-offset-4 transition-colors hover:text-ld-text hover:decoration-ld-accent"
           >
             {action.label}
           </Link>
@@ -59,6 +68,16 @@ function Section({
       {children}
     </section>
   );
+}
+
+/** "Thursday, 31 July" — fixed locale and UTC so SSR and client agree. */
+function formatToday(): string {
+  return new Date().toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC"
+  });
 }
 
 export default async function DashboardPage() {
@@ -86,21 +105,29 @@ export default async function DashboardPage() {
       
 
       <main className="page-fade-in mx-auto w-full max-w-6xl px-6 py-10">
-        {/* ── Welcome ─────────────────────────────────────────────── */}
-        <p className="section-kicker">— Dashboard</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">
-          {firstName ? `Welcome back, ${firstName}` : "Welcome back"}
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-ld-text2">
-          Your saved practicals, usage and recent account activity.
-        </p>
+        {/* ── Date eyebrow, greeting, primary action ──────────────── */}
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+          <div className="min-w-0">
+            <Eyebrow>{formatToday()}</Eyebrow>
+            <h1 className="mt-3 font-display text-ldTitle font-bold text-ld-text">
+              {firstName ? `Welcome back, ${firstName}` : "Welcome back"}
+            </h1>
+            <p className="mt-3 text-ld13 leading-relaxed text-ld-text2">
+              Your saved practicals, usage and recent account activity.
+            </p>
+          </div>
+          <ButtonLink variant="primary" href="/practical" className="shrink-0">
+            New practical
+          </ButtonLink>
+        </div>
 
         {summary.degraded && (
           // Honest partial failure rather than a blank section the user has to
-          // interpret.
+          // interpret. Neutral rather than danger-coloured: nothing is broken
+          // and no action is required beyond a refresh.
           <p
             role="status"
-            className="mt-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400"
+            className="mt-6 rounded-ldSm border border-ld-border bg-ld-elevated px-3 py-2.5 text-ld12 leading-relaxed text-ld-text2"
           >
             Some parts of your dashboard couldn&apos;t be loaded just now. Try refreshing in a
             moment.
@@ -108,43 +135,43 @@ export default async function DashboardPage() {
         )}
 
         {/* ── Usage / quota / counts ──────────────────────────────── */}
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Generations today"
-            value={summary.usage.generations}
-            used={summary.usage.generations}
-            limit={generationsLimit}
-            hint={
-              generationsLimit === null
-                ? "Unlimited on your plan"
-                : `of ${generationsLimit} per day`
-            }
-          />
-          <StatCard
-            label="Remaining today"
-            value={generationsRemaining === null ? "Unlimited" : generationsRemaining}
-            hint={generationsRemaining === null ? undefined : "Resets at midnight UTC"}
-            accent
-          />
-          <StatCard
-            label="Code Studio runs"
-            value={summary.usage.codeStudioRuns}
-            used={summary.usage.codeStudioRuns}
-            limit={codeStudioLimit}
-            hint={
-              codeStudioLimit === null ? "Unlimited on your plan" : `of ${codeStudioLimit} per day`
-            }
-          />
-          <StatCard
-            label="Saved practicals"
-            value={summary.counts.saved}
-            hint={`${summary.counts.favorites} marked favourite`}
+        <div className="mt-9">
+          <StatRow
+            stats={[
+              {
+                label: "Generations today",
+                value: summary.usage.generations,
+                hint:
+                  generationsLimit === null
+                    ? "Unlimited on your plan"
+                    : `of ${generationsLimit} per day`
+              },
+              {
+                label: "Remaining today",
+                value: generationsRemaining === null ? "Unlimited" : generationsRemaining,
+                hint: generationsRemaining === null ? undefined : "Resets at midnight UTC",
+                accent: true
+              },
+              {
+                label: "Code Studio runs",
+                value: summary.usage.codeStudioRuns,
+                hint:
+                  codeStudioLimit === null
+                    ? "Unlimited on your plan"
+                    : `of ${codeStudioLimit} per day`
+              },
+              {
+                label: "Saved practicals",
+                value: summary.counts.saved,
+                hint: `${summary.counts.favorites} marked favourite`
+              }
+            ]}
           />
         </div>
 
         {/* ── Library + account ───────────────────────────────────── */}
-        <div className="mt-6 grid gap-6 lg:grid-cols-3">
-          <div className="grid gap-6 lg:col-span-2">
+        <div className="mt-10 grid gap-10 lg:grid-cols-3 lg:gap-12">
+          <div className="grid gap-10 lg:col-span-2">
             <Section
               title="Recent practicals"
               action={{ href: "/dashboard/practicals", label: "View all" }}
@@ -169,7 +196,7 @@ export default async function DashboardPage() {
             </Section>
           </div>
 
-          <div className="grid gap-6">
+          <div className="grid gap-10">
             <Section title="Account">
               <AccountSummary viewer={viewer} profile={summary.profile} />
             </Section>

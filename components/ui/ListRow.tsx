@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -11,14 +9,15 @@ import { Favourites } from "@/lib/icons";
  *
  * Layout: mono index · title + meta line · favourite star · date.
  *
- * The star is a real <button> inside the row, not nested in the row's <Link>
- * (a button inside an anchor is invalid HTML and swallows the click). The row
- * link is a stretched overlay instead, which keeps the whole row clickable
- * while leaving the star independently focusable and operable by keyboard.
+ * The row link is a stretched ::after overlay rather than an element wrapping
+ * the whole row. That is what lets `actions` sit beside it: a <button> or
+ * <form> nested inside an <a> is invalid HTML and swallows the click, so the
+ * controls are siblings lifted above the overlay with z-index instead.
  *
- * `onToggleFavourite` is optional: the dashboard renders read-only rows, the
- * library renders interactive ones. When absent the star still renders as a
- * state indicator, just not as a control.
+ * Server Component. Both consumers drive mutations server-side — the library
+ * through Server Action <form>s passed in via `actions`, the dashboard not at
+ * all — so this needs no client JavaScript. Keeping it that way is what lets
+ * /dashboard stay at ~0 kB of route JS.
  */
 export type ListRowProps = {
   /** 1-based position, rendered mono. */
@@ -30,8 +29,15 @@ export type ListRowProps = {
   /** Right-aligned date, already formatted by the caller. */
   date?: string;
   favourite?: boolean;
-  onToggleFavourite?: () => void;
-  favouritePending?: boolean;
+  /**
+   * Row controls, rendered in place of the built-in star.
+   *
+   * The library and trash views drive favourite/restore/delete through Server
+   * Action <form>s so they work with JavaScript disabled; a click callback
+   * cannot express that. They pass their forms here rather than growing their
+   * own row markup, which is how these three views drifted apart before.
+   */
+  actions?: ReactNode;
 };
 
 export default function ListRow({
@@ -41,8 +47,7 @@ export default function ListRow({
   meta,
   date,
   favourite = false,
-  onToggleFavourite,
-  favouritePending = false
+  actions
 }: ListRowProps) {
   return (
     <div className="group relative flex items-center gap-4 border-b border-ld-border py-3.5 transition-colors last:border-b-0 hover:bg-ld-elevated/40">
@@ -68,23 +73,10 @@ export default function ListRow({
         )}
       </div>
 
-      {onToggleFavourite ? (
-        <button
-          type="button"
-          onClick={onToggleFavourite}
-          disabled={favouritePending}
-          aria-pressed={favourite}
-          aria-label={favourite ? `Unfavourite ${title}` : `Favourite ${title}`}
-          // relative + z-10 lifts it above the stretched link's ::after.
-          className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-ldXs transition-colors hover:bg-ld-surface disabled:opacity-50"
-        >
-          <Favourites
-            size={15}
-            strokeWidth={1.6}
-            aria-hidden
-            className={favourite ? "fill-ld-accent text-ld-accent" : "text-ld-rdFaint"}
-          />
-        </button>
+      {actions ? (
+        // relative + z-10 lifts these above the stretched link's ::after so
+        // they remain clickable and focusable.
+        <div className="relative z-10 flex shrink-0 items-center gap-1">{actions}</div>
       ) : (
         favourite && (
           <Favourites

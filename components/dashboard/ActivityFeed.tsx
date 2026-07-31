@@ -66,7 +66,7 @@ export default function ActivityFeed({ entries }: { entries: ActivityEntry[] }) 
         <li key={entry.id} className="flex items-baseline justify-between gap-4 py-2.5">
           <span
             className={`text-sm ${
-              NOTABLE.has(entry.event) ? "font-medium text-amber-600 dark:text-amber-400" : "text-ld-text"
+              NOTABLE.has(entry.event) ? "font-medium text-ld-accent" : "text-ld-text"
             }`}
           >
             {EVENT_LABELS[entry.event] ?? "Account activity"}

@@ -153,7 +153,7 @@ export default async function PracticalDetailPage({
             <h1 className="mt-2 flex items-center gap-3 text-3xl font-bold tracking-tight text-ld-text">
               <span className="min-w-0 break-words">{String(current.title)}</span>
               {isFavorite && (
-                <span className="shrink-0 text-2xl text-amber-500" aria-label="Favourite">
+                <span className="shrink-0 text-2xl text-ld-accent" aria-label="Favourite">
                   ★
                 </span>
               )}
@@ -198,7 +198,7 @@ export default async function PracticalDetailPage({
         {actionError && (
           <p
             role="status"
-            className="mt-4 rounded-lg bg-red-500/10 px-4 py-2.5 text-sm text-red-700 dark:text-red-400"
+            className="mt-4 rounded-ldSm border border-ld-danger/30 bg-ld-danger/10 px-3 py-2.5 text-ld12 text-ld-danger"
           >
             {actionError}
           </p>
@@ -207,7 +207,7 @@ export default async function PracticalDetailPage({
         {isDeleted && (
           <p
             role="status"
-            className="mt-4 rounded-lg bg-amber-500/10 px-4 py-2.5 text-sm text-amber-700 dark:text-amber-400"
+            className="mt-4 rounded-ldSm border border-ld-border bg-ld-elevated px-3 py-2.5 text-ld12 text-ld-text2"
           >
             This practical is in the trash. It has not been destroyed — restore it above to bring it
             back.
@@ -285,7 +285,7 @@ export default async function PracticalDetailPage({
                               v{rev.version_number}
                             </span>
                             {isCurrent && (
-                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              <span className="rounded-ldXs bg-ld-success/15 px-1.5 py-0.5 font-mono text-ld10 font-semibold text-ld-success">
                                 CURRENT
                               </span>
                             )}

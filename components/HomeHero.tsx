@@ -14,7 +14,7 @@ import {
 } from "@/lib/icons";
 import { useHomeScroll } from "@/components/HomeScrollContext";
 import Eyebrow from "@/components/ui/Eyebrow";
-import { ButtonLink } from "@/components/ui/Button";
+import ButtonLink from "@/components/ui/ButtonLink";
 import DocumentPreviewCard from "@/components/ui/DocumentPreviewCard";
 
 type Props = {

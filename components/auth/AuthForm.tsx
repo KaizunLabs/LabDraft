@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/supabase/safe-redirect";
 import Eyebrow from "@/components/ui/Eyebrow";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import ButtonLink from "@/components/ui/ButtonLink";
 import { UnderlinedInput } from "@/components/ui/UnderlinedField";
 
 /**

@@ -51,7 +51,7 @@ export default function AccountSummary({
         <span
           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
             premium
-              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+              ? "bg-ld-danger/10 text-ld-danger"
               : "bg-current/10 text-ld-text"
           }`}
         >
@@ -64,7 +64,7 @@ export default function AccountSummary({
           <span className="max-w-[18ch] truncate">{profile.email ?? "—"}</span>
           {viewer.emailVerified ? (
             <span
-              className="text-emerald-600 dark:text-emerald-400"
+              className="text-ld-success"
               title="Verified"
               aria-label="Email verified"
             >
@@ -74,7 +74,7 @@ export default function AccountSummary({
             // Surfaced rather than hidden: an unverified address silently
             // blocks saving, and a user who does not know that just sees a
             // feature that "doesn't work".
-            <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+            <span className="text-ld11 font-medium text-ld-danger">
               Unverified
             </span>
           )}
