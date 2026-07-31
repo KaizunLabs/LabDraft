@@ -1987,6 +1987,21 @@
     transform: translateY(0) scale(1);
   }
 
+  /* Reduced motion still REVEALS — it just does not travel. Setting
+     `transition: none` alone would be wrong here: the element starts at
+     opacity 0 and is only revealed by a class the IntersectionObserver adds,
+     so the content must still become visible, instantly, rather than being
+     left invisible. */
+  @media (prefers-reduced-motion: reduce) {
+    .reveal-on-scroll {
+      transition: none;
+      transform: none;
+    }
+    .reveal-on-scroll.is-visible {
+      transform: none;
+    }
+  }
+
   @keyframes labdraft-modal-backdrop {
     from {
       opacity: 0;
@@ -2200,28 +2215,6 @@ html[data-ld-theme-wipe] *::after {
   ::view-transition-new(*) {
     animation: none !important;
   }
-}
-
-/* ── Hero click-exit choreography ──────────────────────────────────────────
-   Applied by HomeHero when a CTA/nav click starts the fly-to-navbar handoff.
-   !important intentionally outranks the scroll-driven inline styles that
-   HomeScrollContext writes per-frame — the exit must win from any scroll
-   position. Details leave first, the brand lingers a beat (its clone is
-   mid-flight to the navbar), everything drifts up slightly instead of
-   blinking out. */
-.hero-exit [data-hero-fade] {
-  opacity: 0 !important;
-  transform: translateY(-18px) !important;
-  transition:
-    opacity 260ms cubic-bezier(0.4, 0, 0.6, 1),
-    transform 300ms cubic-bezier(0.4, 0, 0.6, 1);
-}
-.hero-exit [data-hero-fade-brand] {
-  opacity: 0 !important;
-  transform: translateY(-10px) scale(0.985) !important;
-  transition:
-    opacity 200ms cubic-bezier(0.4, 0, 0.6, 1) 60ms,
-    transform 260ms cubic-bezier(0.4, 0, 0.6, 1) 60ms;
 }
 
 /* ── Micro-interactions: checkboxes & toggle chips ───────────────────────── */

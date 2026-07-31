@@ -18,7 +18,7 @@ const PAD_BOTTOM = 70;
  * against its *actual* rendered bounding box and reacts to scroll (fade-in +
  * two lines self-drawing) and mouse movement (tiny parallax on the
  * annotations only), reusing the exact rAF-guarded patterns already proven
- * in HomeScrollContext.tsx (scroll) and PageBackground.tsx (pointer lerp).
+ * in PageBackground.tsx (pointer lerp).
  */
 export default function WordmarkBlueprint() {
   const sectionRef = useRef<HTMLElement>(null);

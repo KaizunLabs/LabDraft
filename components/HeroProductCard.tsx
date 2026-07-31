@@ -5,7 +5,6 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 
 type Props = {
   href: string;
-  onNavClick?: (href: string, e: MouseEvent) => void;
   /** Omit for the site-default copper accent (Programming Lab). */
   accent?: "rust" | "cyan";
   icon: ReactNode;
@@ -99,7 +98,6 @@ function useCardStageParallax(cardRef: React.RefObject<HTMLElement>, stageRef: R
  */
 export default function HeroProductCard({
   href,
-  onNavClick,
   accent,
   icon,
   illustration,
@@ -116,7 +114,6 @@ export default function HeroProductCard({
       ref={cardRef}
       href={href}
       data-accent={accent}
-      onClick={(e) => onNavClick?.(href, e)}
       className="hero-product-card group flex flex-col overflow-hidden rounded-ldMd border border-ld-border bg-ld-surface text-left no-underline transition-colors hover:border-ld-accent"
     >
       {/* 16:9 rather than 4:3 (v1.0.6): the taller stage was what pushed the

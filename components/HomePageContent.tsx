@@ -1,28 +1,21 @@
 "use client";
 
-import { type MouseEvent } from "react";
 import RevealOnScroll from "@/components/RevealOnScroll";
 import Eyebrow from "@/components/ui/Eyebrow";
 import ButtonLink from "@/components/ui/ButtonLink";
 import HomeHero from "@/components/HomeHero";
-import { HomeScrollProvider, useHomeScroll } from "@/components/HomeScrollContext";
 import StatsSection from "@/components/StatsSection";
 import TechMarquee from "@/components/TechMarquee";
 import TrustSection from "@/components/TrustSection";
 import WordmarkBlueprint from "@/components/WordmarkBlueprint";
 
-function HomePageInner() {
-  const { runNavTransition } = useHomeScroll();
-
-  const handleNavClick = (href: string, e: MouseEvent) => {
-    e.preventDefault();
-    runNavTransition(href);
-  };
-
+export default function HomePageContent() {
   return (
     <div className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
       
-      <HomeHero onNavClick={handleNavClick} />
+      <RevealOnScroll>
+        <HomeHero />
+      </RevealOnScroll>
 
       <WordmarkBlueprint />
 
@@ -77,7 +70,6 @@ function HomePageInner() {
               <ButtonLink
                 variant="primary"
                 href="/practical"
-                onClick={(e) => handleNavClick("/practical", e)}
               >
                 Get started free
               </ButtonLink>
@@ -86,13 +78,5 @@ function HomePageInner() {
         </section>
       </RevealOnScroll>
     </div>
-  );
-}
-
-export default function HomePageContent() {
-  return (
-    <HomeScrollProvider>
-      <HomePageInner />
-    </HomeScrollProvider>
   );
 }
