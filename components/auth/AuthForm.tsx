@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/supabase/safe-redirect";
+import Eyebrow from "@/components/ui/Eyebrow";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { UnderlinedInput } from "@/components/ui/UnderlinedField";
 
 /**
  * The sign-in / sign-up surface.
@@ -151,38 +153,43 @@ export default function AuthForm({ next }: { next?: string }) {
 
   if (!supabase) {
     return (
-      <div className="card-ld w-full max-w-md p-6 text-center">
-        <h2 className="text-lg font-bold text-ld-text">Accounts aren&apos;t available</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ld-text2">
+      <div className="w-full max-w-md rounded-ldLg border border-ld-border bg-ld-surface p-7 text-center shadow-ldSoft">
+        <Eyebrow>Unavailable</Eyebrow>
+        <h2 className="mt-3 font-display text-ldTitle font-bold text-ld-text">
+          Accounts aren&apos;t available
+        </h2>
+        <p className="mt-3 text-ld13 leading-relaxed text-ld-text2">
           Sign-in isn&apos;t configured on this deployment. Everything else still works —
           generating practicals, Code Studio and exports don&apos;t need an account.
         </p>
-        <Link href="/" className="btn-ld-ghost mt-6 inline-flex">
-          Back to home
-        </Link>
+        <div className="mt-7 flex justify-center">
+          <ButtonLink href="/" variant="secondary">
+            Back to home
+          </ButtonLink>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="card-ld w-full max-w-md p-6 sm:p-8">
-      <p className="section-kicker">— {mode === "signin" ? "Sign in" : "Create account"}</p>
-      <h1 className="mt-2 text-2xl font-bold tracking-tight text-ld-text">
+    <div className="w-full max-w-md rounded-ldLg border border-ld-border bg-ld-surface p-7 shadow-ldSoft sm:p-9">
+      <Eyebrow>{mode === "signin" ? "Sign in" : "Create account"}</Eyebrow>
+      <h1 className="mt-3 font-display text-ldTitle font-bold text-ld-text">
         {mode === "signin" ? "Welcome back" : "Get started"}
       </h1>
-      <p className="mt-2 text-sm leading-relaxed text-ld-text2">
+      <p className="mt-3 text-ld13 leading-relaxed text-ld-text2">
         {mode === "signin"
           ? "Sign in to save your practicals and sync them across devices."
           : "Create an account to save practicals, keep a history and mark favorites."}
       </p>
 
       {/* ── OAuth ─────────────────────────────────────────────────────── */}
-      <div className="mt-6 grid gap-2">
+      <div className="mt-7 grid gap-2">
         <button
           type="button"
           onClick={() => signInWithProvider("google")}
           disabled={busy}
-          className="btn-ld-ghost flex w-full items-center justify-center gap-3 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-3 rounded-ldSm border border-ld-border px-4 py-2.5 text-ld13 text-ld-text transition-colors hover:border-ld-borderFocus hover:bg-ld-elevated disabled:cursor-not-allowed disabled:opacity-50"
         >
           <GoogleIcon />
           {pending === "google" ? "Redirecting…" : "Continue with Google"}
@@ -191,75 +198,71 @@ export default function AuthForm({ next }: { next?: string }) {
           type="button"
           onClick={() => signInWithProvider("github")}
           disabled={busy}
-          className="btn-ld-ghost flex w-full items-center justify-center gap-3 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-3 rounded-ldSm border border-ld-border px-4 py-2.5 text-ld13 text-ld-text transition-colors hover:border-ld-borderFocus hover:bg-ld-elevated disabled:cursor-not-allowed disabled:opacity-50"
         >
           <GitHubIcon />
           {pending === "github" ? "Redirecting…" : "Continue with GitHub"}
         </button>
       </div>
 
-      <div className="my-6 flex items-center gap-3" aria-hidden="true">
-        <span className="h-px flex-1 bg-current opacity-15" />
-        <span className="text-xs uppercase tracking-widest text-ld-text2">or</span>
-        <span className="h-px flex-1 bg-current opacity-15" />
+      <div className="my-7 flex items-center gap-3" aria-hidden="true">
+        <span className="h-px flex-1 bg-ld-border" />
+        <span className="font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdFaint">or</span>
+        <span className="h-px flex-1 bg-ld-border" />
       </div>
 
       {/* ── Email + password ──────────────────────────────────────────── */}
-      <form onSubmit={handlePasswordSubmit} className="grid gap-3">
-        <div className="grid gap-1.5">
-          <label htmlFor="auth-email" className="text-sm font-medium text-ld-text">
-            Email
-          </label>
-          <input
-            id="auth-email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="input-ld"
-            placeholder="you@college.edu"
-          />
-        </div>
+      <form onSubmit={handlePasswordSubmit} className="grid gap-6">
+        <UnderlinedInput
+          id="auth-email"
+          label="Email"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@college.edu"
+        />
 
-        <div className="grid gap-1.5">
-          <label htmlFor="auth-password" className="text-sm font-medium text-ld-text">
-            Password
-          </label>
-          <input
-            id="auth-password"
-            type="password"
-            required
-            minLength={8}
-            // Tells password managers whether to offer a saved credential or
-            // to generate a new one. Getting this wrong is a common reason
-            // sign-up flows fight with password managers.
-            autoComplete={mode === "signin" ? "current-password" : "new-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="input-ld"
-            placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
-          />
-        </div>
+        <UnderlinedInput
+          id="auth-password"
+          label="Password"
+          type="password"
+          required
+          minLength={8}
+          // Tells password managers whether to offer a saved credential or
+          // to generate a new one. Getting this wrong is a common reason
+          // sign-up flows fight with password managers.
+          autoComplete={mode === "signin" ? "current-password" : "new-password"}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
+        />
 
-        <button type="submit" disabled={busy} className="btn-ld-primary mt-2 w-full disabled:opacity-60">
-          {pending === "password"
-            ? "Working…"
-            : mode === "signin"
-              ? "Sign in"
-              : "Create account"}
-        </button>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={pending === "password"}
+          busyLabel="Working…"
+          className="w-full"
+        >
+          {mode === "signin" ? "Sign in" : "Create account"}
+        </Button>
       </form>
 
       {/* ── Magic link ────────────────────────────────────────────────── */}
-      <button
-        type="button"
-        onClick={handleMagicLink}
-        disabled={busy}
-        className="mt-3 w-full text-sm text-ld-text2 underline underline-offset-4 hover:text-ld-text disabled:opacity-60"
-      >
-        {pending === "magiclink" ? "Sending…" : "Email me a sign-in link instead"}
-      </button>
+      <div className="mt-4 flex justify-center">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={handleMagicLink}
+          disabled={busy}
+          busy={pending === "magiclink"}
+          busyLabel="Sending…"
+        >
+          Email me a sign-in link instead
+        </Button>
+      </div>
 
       {notice && (
         <p
@@ -267,17 +270,17 @@ export default function AuthForm({ next }: { next?: string }) {
           // action that produces no visual focus change.
           role="status"
           aria-live="polite"
-          className={`mt-4 rounded-lg px-3 py-2 text-sm leading-relaxed ${
+          className={`mt-5 rounded-ldSm border px-3 py-2.5 text-ld12 leading-relaxed ${
             notice.kind === "error"
-              ? "bg-red-500/10 text-red-600 dark:text-red-400"
-              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              ? "border-ld-danger/30 bg-ld-danger/10 text-ld-danger"
+              : "border-ld-success/30 bg-ld-success/10 text-ld-success"
           }`}
         >
           {notice.message}
         </p>
       )}
 
-      <p className="mt-6 text-center text-sm text-ld-text2">
+      <p className="mt-7 text-center text-ld12 text-ld-text2">
         {mode === "signin" ? "Don't have an account?" : "Already have an account?"}{" "}
         <button
           type="button"
@@ -285,7 +288,7 @@ export default function AuthForm({ next }: { next?: string }) {
             setMode(mode === "signin" ? "signup" : "signin");
             setNotice(null);
           }}
-          className="font-medium text-ld-text underline underline-offset-4"
+          className="font-medium text-ld-text underline decoration-ld-border underline-offset-4 transition-colors hover:decoration-ld-accent"
         >
           {mode === "signin" ? "Create one" : "Sign in"}
         </button>

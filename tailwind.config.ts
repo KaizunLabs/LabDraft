@@ -31,6 +31,10 @@ const config: Config = {
           accent: "rgb(var(--ld-accent) / <alpha-value>)",
           secondary: "rgb(var(--ld-secondary) / <alpha-value>)",
           warm: "rgb(var(--ld-warm) / <alpha-value>)",
+          /* Status. `warm` is a decorative tint and must not be used for
+             error text — see globals.css. */
+          danger: "rgb(var(--ld-danger) / <alpha-value>)",
+          success: "rgb(var(--ld-success) / <alpha-value>)",
           /* Text/icon colour for an accent-FILLED surface. Theme-dependent:
              white on light-mode sage, near-black on dark-mode sage. */
           onAccent: "rgb(var(--ld-on-accent) / <alpha-value>)",

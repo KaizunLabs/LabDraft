@@ -14,7 +14,7 @@ const STATUS_CLASS: Record<ItemStatus, string> = {
   queued: "text-ld-rdFaint",
   generating: "text-ld-accent",
   done: "text-ld-text2",
-  failed: "text-ld-warm"
+  failed: "text-ld-danger"
 };
 
 export default function BulkQueue({
@@ -42,7 +42,7 @@ export default function BulkQueue({
         </Eyebrow>
         <span
           className={`font-mono text-ld10 tabular-nums tracking-ldEyebrow ${
-            overCap ? "text-ld-warm" : "text-ld-rdFaint"
+            overCap ? "text-ld-danger" : "text-ld-rdFaint"
           }`}
         >
           {items.length} / {MAX_BULK_PRACTICALS}
@@ -97,7 +97,7 @@ export default function BulkQueue({
       </div>
 
       {overCap && (
-        <p role="alert" className="mt-2 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-warm">
+        <p role="alert" className="mt-2 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-danger">
           Over the {MAX_BULK_PRACTICALS}-practical limit — the extra rows will be refused.
         </p>
       )}

@@ -40,9 +40,11 @@ export default async function LoginPage({
   if (user) redirect(next);
 
   return (
+    /* Centred card on the shell's textured background — the shell already
+       provides the texture, so this only has to centre. */
     <main className="page-fade-in mx-auto flex min-h-[80vh] max-w-md flex-col items-center justify-center px-6 py-12">
       <AuthForm next={next} />
-      <p className="mt-6 max-w-sm text-center text-xs leading-relaxed text-ld-text2">
+      <p className="mt-6 max-w-sm text-center text-ld12 leading-relaxed text-ld-rdFaint">
         You don&apos;t need an account to use LabDraft — generating practicals, Code Studio and
         exports all work without signing in.
       </p>

@@ -153,6 +153,24 @@
    Tailwind consumes both (see tailwind.config.ts); after this, a component
    needing a new radius or shadow should add a step here rather than an
    arbitrary bracket value. */
+/* ── Status colours ────────────────────────────────────────────────
+   Error and success need their own tokens. --ld-warm cannot serve as the
+   error colour: its own contract above is "decorative fills/tints only,
+   never text", and the sage accent is the brand, so a failed field reading
+   in it would say "correct".
+
+   Every value below is measured against the surface it actually sits on
+   (#F6F6F4 light, #111210 dark), not assumed. */
+:root {
+  --ld-danger: 179 38 30; /* #B3261E on paper — 6.04:1 */
+  --ld-success: 63 98 18; /* #3F6212 on paper — 6.54:1 */
+}
+
+[data-theme="dark"] {
+  --ld-danger: 242 184 181; /* #F2B8B5 — 11.00:1 on bg, 10.45:1 on surface */
+  --ld-success: 169 185 140; /* #A9B98C — 8.95:1; the sage doubles as success in dark */
+}
+
 :root {
   --ld-radius-xs: 5px;
   --ld-radius-sm: 7px;

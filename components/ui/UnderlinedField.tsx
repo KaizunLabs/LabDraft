@@ -14,8 +14,10 @@ import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAt
  * aria-describedby rather than leaving it visually-adjacent-only.
  *
  * Error state is part of the design, not an afterthought: the rule turns
- * accent-coral and the message renders in the same mono scale as the label, so
- * an invalid field changes weight without changing layout height.
+ * --ld-danger and the message renders in the same mono scale as the label, so
+ * an invalid field changes weight without changing layout height. It uses the
+ * danger token rather than --ld-warm, whose contract is decorative fills only,
+ * and rather than the accent, which is the brand and would read as "correct".
  */
 type Shared = {
   id: string;
@@ -53,7 +55,7 @@ function FieldShell({
           styling apply uniformly across input / textarea / select. */}
       <div
         className={`border-b transition-colors focus-within:border-ld-accent ${
-          error ? "border-ld-warm" : "border-ld-border"
+          error ? "border-ld-danger" : "border-ld-border"
         }`}
       >
         {children}
@@ -63,7 +65,7 @@ function FieldShell({
         <p
           id={`${id}-error`}
           role="alert"
-          className="mt-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-warm"
+          className="mt-1.5 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-danger"
         >
           {error}
         </p>
