@@ -7,18 +7,25 @@ type Props = {
   onClick: () => void;
 };
 
+/**
+ * A large either/or choice — single vs multiple, paste vs upload vs one-by-one.
+ *
+ * Restyled onto tokens: hairline border, accent-tinted icon well, and an accent
+ * border on hover rather than the old lifted glass card. Kept as a <button> so
+ * the whole target stays keyboard-operable.
+ */
 export default function ChoiceCard({ title, description, icon, onClick }: Props) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="choice-card group w-full text-left"
+      className="group w-full rounded-ldMd border border-ld-border bg-ld-surface p-5 text-left transition-colors hover:border-ld-accent hover:bg-ld-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ld-bg"
     >
-      <div className="icon-ld-glass mb-4 h-11 w-11 text-ld-accent transition-colors duration-300 group-hover:text-ld-text">
+      <span className="mb-4 grid h-10 w-10 place-items-center rounded-ldSm bg-ld-accent/10 text-ld-accent transition-colors group-hover:bg-ld-accent group-hover:text-ld-onAccent">
         {icon}
-      </div>
-      <div className="text-lg font-semibold text-ld-text">{title}</div>
-      <p className="mt-2 text-sm leading-relaxed text-ld-text2">{description}</p>
+      </span>
+      <span className="block text-ld15 font-medium text-ld-text">{title}</span>
+      <span className="mt-2 block text-ld12 leading-relaxed text-ld-text2">{description}</span>
     </button>
   );
 }

@@ -145,7 +145,12 @@ export default function AppShell({ children, footer, backgroundVariant = "home" 
           rather than pushing the sidebar off-screen. */}
       <div className="relative z-[1] flex min-w-0 flex-1 flex-col">
         <ShellHeader onOpenDrawer={() => setDrawerOpen(true)} />
-        <main className="min-w-0 flex-1">{children}</main>
+        {/* Deliberately a <div>, not a <main>. Every route already renders its
+            own <main>, and wrapping them produced nested <main> elements on 13
+            pages — invalid HTML, and it gives assistive tech two competing
+            "main" landmarks with the outer one always winning. The shell owns
+            the chrome; the page owns the landmark. */}
+        <div className="min-w-0 flex-1">{children}</div>
         {footer}
       </div>
     </div>

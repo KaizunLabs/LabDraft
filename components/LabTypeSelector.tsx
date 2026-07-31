@@ -22,11 +22,11 @@ export default function LabTypeSelector({
   onChange: (next: LabType) => void;
 }) {
   return (
-    <div className="relative z-[1] mx-auto max-w-4xl animate-labdraft-fade-up">
-      <section className="card-ld card-ld-static hover:!translate-y-0 !p-5">
-        <span className="tag-label mb-2 block">Lab Type</span>
-        <FluidTabs value={value} onChange={onChange} options={LAB_TYPE_OPTIONS} ariaLabel="Lab type" />
-      </section>
+    <div className="relative z-[1] w-full">
+      <span className="mb-2 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">
+        Lab type
+      </span>
+      <FluidTabs value={value} onChange={onChange} options={LAB_TYPE_OPTIONS} ariaLabel="Lab type" />
     </div>
   );
 }
