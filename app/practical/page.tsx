@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BrandingProvider } from "@/components/BrandingContext";
 import BrandingModal from "@/components/BrandingModal";
+import BulkQueue from "@/components/generator/BulkQueue";
 import GeneratorChrome from "@/components/generator/GeneratorChrome";
 import Eyebrow from "@/components/ui/Eyebrow";
 import StageBar from "@/components/ui/StageBar";
@@ -180,38 +181,98 @@ function PracticalGeneratorInner() {
             />
           ) : null}
 
-          {showBulkApp && bulkMethod && labType === "programming" ? (
-            <PracticalBulkForm
-              bulkMethod={bulkMethod}
-              bulk={bulk}
-              onStartOver={() => {
-                setEntryChoice(null);
-                setBulkMethod(null);
-                bulk.resetAll();
-              }}
-              onChangeInputMethod={() => {
-                setBulkMethod(null);
-                bulk.resetMethodSwitch();
-              }}
-              onSwitchToOneByOne={() => setBulkMethod("onebyone")}
-            />
-          ) : null}
+          {/* Bulk: input editors left, queue right. Same split as the single
+              flow, and the same rule — the queue is a sibling that only READS
+              hook state, so the paste/upload/one-by-one editors, the 20-item
+              server cap, the inter-request pause, 429 backoff, retry, cancel
+              and the draft restore are all untouched.
 
-          {showBulkApp && bulkMethod && labType === "general" ? (
-            <GeneralBulkForm
-              bulkMethod={bulkMethod}
-              bulk={generalBulk}
-              onStartOver={() => {
-                setEntryChoice(null);
-                setBulkMethod(null);
-                generalBulk.resetAll();
-              }}
-              onChangeInputMethod={() => {
-                setBulkMethod(null);
-                generalBulk.resetMethodSwitch();
-              }}
-              onSwitchToOneByOne={() => setBulkMethod("onebyone")}
-            />
+              The queue moves ABOVE the editors below lg rather than being
+              hidden: unlike the single flow's preview it is real progress
+              information, and hiding it on a phone would hide the only
+              feedback a long run has. */}
+          {showBulkApp && bulkMethod ? (
+            <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)] lg:gap-14">
+              <div className="order-2 min-w-0 lg:order-1">
+                {labType === "programming" ? (
+                  <PracticalBulkForm
+                    bulkMethod={bulkMethod}
+                    bulk={bulk}
+                    onStartOver={() => {
+                      setEntryChoice(null);
+                      setBulkMethod(null);
+                      bulk.resetAll();
+                    }}
+                    onChangeInputMethod={() => {
+                      setBulkMethod(null);
+                      bulk.resetMethodSwitch();
+                    }}
+                    onSwitchToOneByOne={() => setBulkMethod("onebyone")}
+                  />
+                ) : (
+                  <GeneralBulkForm
+                    bulkMethod={bulkMethod}
+                    bulk={generalBulk}
+                    onStartOver={() => {
+                      setEntryChoice(null);
+                      setBulkMethod(null);
+                      generalBulk.resetAll();
+                    }}
+                    onChangeInputMethod={() => {
+                      setBulkMethod(null);
+                      generalBulk.resetMethodSwitch();
+                    }}
+                    onSwitchToOneByOne={() => setBulkMethod("onebyone")}
+                  />
+                )}
+              </div>
+
+              <aside className="order-1 min-w-0 lg:order-2">
+                <div className="lg:sticky lg:top-6">
+                  {/* Normalised here rather than inside BulkQueue: the two
+                      flows label an item differently (`aim` vs `title`) and
+                      carry different result types, and the queue has no
+                      business knowing which produced its rows. */}
+                  <BulkQueue
+                    items={
+                      labType === "programming"
+                        ? bulk.bulkPracticalsList.map((p) => ({
+                            number: p.number,
+                            label: p.aim
+                          }))
+                        : generalBulk.bulkPracticalsList.map((p) => ({
+                            number: p.number,
+                            label: p.title
+                          }))
+                    }
+                    progress={
+                      labType === "programming" ? bulk.bulkProgress : generalBulk.bulkProgress
+                    }
+                    doneNumbers={
+                      new Set(
+                        (labType === "programming"
+                          ? bulk.bulkResults
+                          : generalBulk.bulkResults
+                        )?.map((r) => r.practicalNumber) ?? []
+                      )
+                    }
+                    failedNumbers={
+                      new Set(
+                        (labType === "programming"
+                          ? bulk.failedItems
+                          : generalBulk.failedItems
+                        ).map((f) => f.number)
+                      )
+                    }
+                    generating={
+                      labType === "programming"
+                        ? bulk.bulkGenerating
+                        : generalBulk.bulkGenerating
+                    }
+                  />
+                </div>
+              </aside>
+            </div>
           ) : null}
 
           {/* Two-column split: form left, live preview right. The preview is a

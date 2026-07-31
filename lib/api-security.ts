@@ -12,6 +12,7 @@ import {
   MAX_GENERAL_INSTRUCTIONS_LENGTH,
   MAX_GENERAL_TITLE_LENGTH
 } from "./general-practical";
+import { MAX_BULK_PRACTICALS } from "./bulk-limits";
 import { isValidLanguageName } from "./language";
 import { isValidLanguageOrStack, STACK_SEPARATOR } from "./technologies";
 import {
@@ -604,7 +605,10 @@ export function validateCodeStudioInput(body: unknown): { ok: true; data: CodeSt
 }
 
 const MAX_BULK_TEXT_BYTES = 100 * 1024;
-export const MAX_BULK_PRACTICALS = 20;
+/* Re-exported so every existing importer keeps working. The value moved to
+   lib/bulk-limits.ts so the client can display it without importing this
+   module, which pulls in the provider gateway. Enforcement stays here. */
+export { MAX_BULK_PRACTICALS };
 
 export function validateParsePracticalsInput(body: unknown): { ok: true; text: string } | SecurityDeny {
   if (!body || typeof body !== "object") {
