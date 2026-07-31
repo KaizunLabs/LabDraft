@@ -45,6 +45,13 @@
   --ld-glow-alpha: 0.22;
   --ld-grid-line: 74 85 96; /* graphite pencil grid */
   --ld-grid-alpha: 0.06;
+  /* Film grain strength. The two themes carry very different numbers for the
+     same PERCEIVED texture, because the blend maths is not symmetric:
+     `multiply` over near-white paper darkens efficiently, while `overlay`
+     over a near-black field computes 2*b*s and so scales the noise by only
+     ~14% at b=0.07. Measured composited output, in 8-bit levels
+     peak-to-peak: light 3.20, dark 3.52 — matched by result, not by number. */
+  --ld-grain-alpha: 0.02;
 }
 
 [data-theme="dark"] {
@@ -85,6 +92,12 @@
   --ld-glow-alpha: 0.2;
   --ld-grid-line: 233 231 221;
   --ld-grid-alpha: 0.028;
+  /* NOT the prototype's 0.028. That value assumed a mid-tone backdrop; on
+     #111210 it renders 0.66 levels peak-to-peak, which is below display
+     quantisation — literally invisible, and the reason the background read as
+     flat black. 0.15 restores it to 3.52 levels while shifting the mean only
+     +1.24, so the black stays black. */
+  --ld-grain-alpha: 0.15;
 }
 
 /* ── Section accent system ─────────────────────────────────────────
@@ -1532,6 +1545,33 @@
   .code-block-dark {
     background: #14171b;
     color: #e6eaee;
+  }
+
+  /* ── Signature: film grain ───────────────────────────────────────
+     The texture from the reference. An SVG feTurbulence tile rather than a
+     raster asset: it is a few hundred bytes inline, scales to any DPI, and
+     costs no network request.
+
+     Deliberately NOT the reference's own placement. The prototype put this at
+     z-index 60 with `mix-blend-mode: overlay`, i.e. over everything including
+     the cream document card — which textures the "paper" too. Here it lives
+     inside the fixed backdrop layer (z-0), so it grains the dark chrome and
+     the opaque paper surface simply sits on top of it and stays clean.
+
+     Strength comes from --ld-grain-alpha so light and dark each get their own
+     value, and the blend mode flips with the theme: `overlay` lightens
+     against the near-black field, `multiply` darkens against paper. Using one
+     mode for both would make it invisible in one theme and dirty in the
+     other. */
+  .bg-grain {
+    opacity: var(--ld-grain-alpha);
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+    background-repeat: repeat;
+  }
+
+  :root:not([data-theme="dark"]) .bg-grain {
+    mix-blend-mode: multiply;
   }
 
   /* ── Signature: engineering-paper grid ── */

@@ -27,7 +27,13 @@ type Props = {
  */
 export default function Sidebar({ collapsed, onToggle, onNavigate }: Props) {
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden border-r border-ld-border bg-ld-inset">
+    <div className="relative flex h-full w-full min-w-0 flex-col overflow-hidden border-r border-ld-border bg-ld-inset">
+      {/* The rail carries its own grain. The shared backdrop paints at z-0 and
+          this panel's background is fully opaque above it, so without this the
+          sidebar would be the one flat surface left on screen. Same class and
+          same token as the backdrop, so both move together. */}
+      <div className="bg-grain pointer-events-none absolute inset-0" aria-hidden="true" />
+
       {/* Brand + collapse control. Fixed height so it lines up with the header
           bar across the content column. */}
       <div className="flex h-ldHeader shrink-0 items-center gap-2 border-b border-ld-border px-3">

@@ -159,6 +159,11 @@ export default function PageBackground({ variant = "home" }: Props) {
         <RegistrationMark className="bottom-6 left-5 md:left-10" />
         <RegistrationMark className="bottom-6 right-5 md:right-10" />
       </div>
+
+      {/* Film grain, last so it sits over the glows, grid and marks — but
+          still inside this z-0 backdrop, so every page surface above it
+          (cards, the cream document preview) stays untextured. */}
+      <div className="bg-grain absolute inset-0" />
     </div>
   );
 }
