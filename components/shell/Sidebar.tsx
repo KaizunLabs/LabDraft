@@ -1,9 +1,6 @@
 "use client";
 
-import Link from "next/link";
 
-import LabDraftLogo from "@/components/LabDraftLogo";
-import SidebarAuthBlock from "@/components/shell/SidebarAuthBlock";
 import SidebarNav from "@/components/shell/SidebarNav";
 import { Collapse, Expand } from "@/lib/icons";
 
@@ -34,55 +31,30 @@ export default function Sidebar({ collapsed, onToggle, onNavigate }: Props) {
           same token as the backdrop, so both move together. */}
       <div className="bg-grain pointer-events-none absolute inset-0" aria-hidden="true" />
 
-      {/* Brand + collapse control. Fixed height so it lines up with the header
-          bar across the content column. */}
-      <div className="flex h-ldHeader shrink-0 items-center gap-2 border-b border-ld-border px-3">
-        <Link
-          href="/"
-          onClick={onNavigate}
-          className="flex min-w-0 items-center gap-2 rounded-ldXs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent"
-        >
-          <LabDraftLogo className="h-[22px] w-[22px] shrink-0" />
-          {!collapsed && (
-            <span className="truncate font-display text-ld15 font-bold tracking-[-0.01em] text-ld-text">
-              LabDraft
-            </span>
-          )}
-        </Link>
-        {!collapsed && (
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label="Collapse sidebar"
-            aria-expanded={!collapsed}
-            className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-ldXs text-ld-muted transition-colors hover:bg-ld-elevated hover:text-ld-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent"
-          >
-            <Collapse size={16} strokeWidth={1.6} aria-hidden />
-          </button>
-        )}
-      </div>
-
-      {/* Expand control, shown only while collapsed — the collapse button's slot
-          is taken by the centred logo at rail width. */}
-      {collapsed && (
+      {/* Collapse control only. The brand moved to the header — two logos on
+          one screen is one too many. */}
+      <div className="flex h-ldHeader shrink-0 items-center border-b border-ld-border px-3">
         <button
           type="button"
           onClick={onToggle}
-          aria-label="Expand sidebar"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}
-          className="mx-auto mt-2 grid h-7 w-7 shrink-0 place-items-center rounded-ldXs text-ld-muted transition-colors hover:bg-ld-elevated hover:text-ld-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent"
+          className={`grid h-7 w-7 shrink-0 place-items-center rounded-ldXs text-ld-muted transition-colors hover:bg-ld-elevated hover:text-ld-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent ${
+            collapsed ? "mx-auto" : "ml-auto"
+          }`}
         >
-          <Expand size={16} strokeWidth={1.6} aria-hidden />
+          {collapsed ? (
+            <Expand size={16} strokeWidth={1.6} aria-hidden />
+          ) : (
+            <Collapse size={16} strokeWidth={1.6} aria-hidden />
+          )}
         </button>
-      )}
+      </div>
 
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
         <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
       </nav>
 
-      <div className="shrink-0 border-t border-ld-border p-2">
-        <SidebarAuthBlock collapsed={collapsed} />
-      </div>
     </div>
   );
 }

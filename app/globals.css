@@ -2283,3 +2283,138 @@ input[type="checkbox"]:checked {
     transform: scale(1);
   }
 }
+
+
+/* ── Drafting document ────────────────────────────────────────────────
+   NOT inside @layer components, deliberately. The per-line classes are built
+   as `dd-${slot}` template strings in DraftingDocument.tsx, so the literal
+   names never appear in any file Tailwind scans. Anything inside a Tailwind
+   layer that Tailwind cannot see a use for is purged — which stripped every
+   slot rule and every keyframe from the build, leaving the shutters with
+   `animation-name: none` and the document permanently blank. Plain top-level
+   CSS is not purged. */
+/* ── Drafting document: the hero's centrepiece ──────────────────────
+   A lab manual writing itself, section by section.
+
+   Every reveal is a paper-coloured shutter over the line, scaled from
+   scaleX(1) to scaleX(0) with transform-origin: right — so the text is
+   uncovered left-to-right, like it is being written. Transform and opacity
+   only: no clip-path, no width animation, nothing that touches layout.
+
+   Each line gets its own keyframe rather than a shared animation with a
+   delay. A shared keyframe plus animation-delay phase-shifts the LOOP too,
+   so lines would re-hide on their own staggered schedule and the document
+   would never be whole. Encoding each line's window inside a full-cycle
+   keyframe means every line holds revealed until the cycle ends, the
+   document completes, and the reset happens while the card is faded out —
+   invisible. */
+
+.dd-doc {
+  animation: dd-cycle var(--dd-cycle) linear infinite;
+}
+
+.dd-rv {
+  position: relative;
+}
+
+.dd-rv::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  background: rgb(var(--ld-rd-paper));
+  transform-origin: right center;
+  animation-duration: var(--dd-cycle);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-iteration-count: infinite;
+}
+
+/* Code lines sit on the dark block, so their shutter is that colour. */
+.dd-rv-code::after {
+  background: rgb(var(--ld-rd-code-bg));
+}
+
+/* Terminal caret at the end of the code, as in the reference. */
+.dd-caret {
+  animation: dd-caret-in var(--dd-cycle) steps(1) infinite;
+}
+.dd-caret > span {
+  animation: dd-blink 1.05s steps(2, jump-none) infinite;
+}
+
+@keyframes dd-cycle {
+  0%, 88% { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+
+@keyframes dd-blink {
+  0% { opacity: 1; }
+  100% { opacity: 0.15; }
+}
+
+@keyframes dd-caret-in {
+  0%, 50.833% { opacity: 0; }
+  50.889%, 100% { opacity: 1; }
+}
+
+.dd-dept::after { animation-name: dd-w-dept; }
+@keyframes dd-w-dept { 0%, 2.222% { transform: scaleX(1); } 4.722%, 100% { transform: scaleX(0); } }
+.dd-course::after { animation-name: dd-w-course; }
+@keyframes dd-w-course { 0%, 4.444% { transform: scaleX(1); } 6.944%, 100% { transform: scaleX(0); } }
+.dd-prno::after { animation-name: dd-w-prno; }
+@keyframes dd-w-prno { 0%, 4.444% { transform: scaleX(1); } 6.944%, 100% { transform: scaleX(0); } }
+.dd-rule::after { animation-name: dd-w-rule; }
+@keyframes dd-w-rule { 0%, 6.111% { transform: scaleX(1); } 8.611%, 100% { transform: scaleX(0); } }
+.dd-t1::after { animation-name: dd-w-t1; }
+@keyframes dd-w-t1 { 0%, 8.333% { transform: scaleX(1); } 10.833%, 100% { transform: scaleX(0); } }
+.dd-t2::after { animation-name: dd-w-t2; }
+@keyframes dd-w-t2 { 0%, 10.556% { transform: scaleX(1); } 13.056%, 100% { transform: scaleX(0); } }
+.dd-aimL::after { animation-name: dd-w-aimL; }
+@keyframes dd-w-aimL { 0%, 13.333% { transform: scaleX(1); } 15.833%, 100% { transform: scaleX(0); } }
+.dd-aim1::after { animation-name: dd-w-aim1; }
+@keyframes dd-w-aim1 { 0%, 15.0% { transform: scaleX(1); } 17.5%, 100% { transform: scaleX(0); } }
+.dd-aim2::after { animation-name: dd-w-aim2; }
+@keyframes dd-w-aim2 { 0%, 16.667% { transform: scaleX(1); } 19.167%, 100% { transform: scaleX(0); } }
+.dd-thL::after { animation-name: dd-w-thL; }
+@keyframes dd-w-thL { 0%, 20.0% { transform: scaleX(1); } 22.5%, 100% { transform: scaleX(0); } }
+.dd-th1::after { animation-name: dd-w-th1; }
+@keyframes dd-w-th1 { 0%, 21.667% { transform: scaleX(1); } 24.167%, 100% { transform: scaleX(0); } }
+.dd-th2::after { animation-name: dd-w-th2; }
+@keyframes dd-w-th2 { 0%, 23.333% { transform: scaleX(1); } 25.833%, 100% { transform: scaleX(0); } }
+.dd-th3::after { animation-name: dd-w-th3; }
+@keyframes dd-w-th3 { 0%, 25.0% { transform: scaleX(1); } 27.5%, 100% { transform: scaleX(0); } }
+.dd-alL::after { animation-name: dd-w-alL; }
+@keyframes dd-w-alL { 0%, 28.333% { transform: scaleX(1); } 30.833%, 100% { transform: scaleX(0); } }
+.dd-al1::after { animation-name: dd-w-al1; }
+@keyframes dd-w-al1 { 0%, 30.0% { transform: scaleX(1); } 32.5%, 100% { transform: scaleX(0); } }
+.dd-al2::after { animation-name: dd-w-al2; }
+@keyframes dd-w-al2 { 0%, 31.667% { transform: scaleX(1); } 34.167%, 100% { transform: scaleX(0); } }
+.dd-al3::after { animation-name: dd-w-al3; }
+@keyframes dd-w-al3 { 0%, 33.333% { transform: scaleX(1); } 35.833%, 100% { transform: scaleX(0); } }
+.dd-al4::after { animation-name: dd-w-al4; }
+@keyframes dd-w-al4 { 0%, 35.0% { transform: scaleX(1); } 37.5%, 100% { transform: scaleX(0); } }
+.dd-cdL::after { animation-name: dd-w-cdL; }
+@keyframes dd-w-cdL { 0%, 38.333% { transform: scaleX(1); } 40.833%, 100% { transform: scaleX(0); } }
+.dd-c1::after { animation-name: dd-w-c1; }
+@keyframes dd-w-c1 { 0%, 40.0% { transform: scaleX(1); } 42.5%, 100% { transform: scaleX(0); } }
+.dd-c2::after { animation-name: dd-w-c2; }
+@keyframes dd-w-c2 { 0%, 41.389% { transform: scaleX(1); } 43.889%, 100% { transform: scaleX(0); } }
+.dd-c3::after { animation-name: dd-w-c3; }
+@keyframes dd-w-c3 { 0%, 42.778% { transform: scaleX(1); } 45.278%, 100% { transform: scaleX(0); } }
+.dd-c4::after { animation-name: dd-w-c4; }
+@keyframes dd-w-c4 { 0%, 44.167% { transform: scaleX(1); } 46.667%, 100% { transform: scaleX(0); } }
+.dd-c5::after { animation-name: dd-w-c5; }
+@keyframes dd-w-c5 { 0%, 45.556% { transform: scaleX(1); } 48.056%, 100% { transform: scaleX(0); } }
+.dd-c6::after { animation-name: dd-w-c6; }
+@keyframes dd-w-c6 { 0%, 46.944% { transform: scaleX(1); } 49.444%, 100% { transform: scaleX(0); } }
+.dd-c7::after { animation-name: dd-w-c7; }
+@keyframes dd-w-c7 { 0%, 48.333% { transform: scaleX(1); } 50.833%, 100% { transform: scaleX(0); } }
+
+/* Reduced motion: the FINISHED document, not a blank card. Every shutter is
+   retired to its end state and the loop is stopped, so a reader who opts out
+   of motion sees the completed manual rather than an empty page. */
+@media (prefers-reduced-motion: reduce) {
+  .dd-doc { animation: none; opacity: 1; }
+  .dd-rv::after { animation: none; transform: scaleX(0); }
+  .dd-caret { animation: none; opacity: 1; }
+  .dd-caret > span { animation: none; opacity: 1; }
+}

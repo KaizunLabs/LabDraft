@@ -13,7 +13,7 @@ import {
 } from "@/lib/icons";
 import Eyebrow from "@/components/ui/Eyebrow";
 import ButtonLink from "@/components/ui/ButtonLink";
-import DocumentPreviewCard from "@/components/ui/DocumentPreviewCard";
+import DraftingDocument from "@/components/ui/DraftingDocument";
 
 /**
  * The fold, matching the home reference: eyebrow, oversized headline, subcopy,
@@ -77,17 +77,7 @@ export default function HomeHero() {
               Hidden below lg: at that width it would push the actions off the
               fold, and it is illustrative rather than informational. */}
           <div className="hidden min-w-0 lg:block">
-            <DocumentPreviewCard
-              status="Drafting"
-              meta="CS-301 · Practical 04"
-              title="Implement a binary search tree and traverse it in-order."
-              sections={[
-                { label: "Aim", skeleton: ["92%", "68%"] },
-                { label: "Theory", skeleton: ["97%", "100%", "88%", "54%"] },
-                { label: "Algorithm", skeleton: ["74%", "81%", "63%"] },
-                { label: "Code", skeleton: ["58%", "86%", "71%", "44%"] }
-              ]}
-            />
+<DraftingDocument />
           </div>
         </div>
 

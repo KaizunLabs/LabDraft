@@ -26,16 +26,17 @@ function activeLabels(pathname: string, search = ""): string[] {
 
 describe("sidebar active state", () => {
   it("marks exactly one item on each unambiguous route", () => {
-    expect(activeLabels("/")).toEqual(["Home"]);
     expect(activeLabels("/dashboard")).toEqual(["Dashboard"]);
-    expect(activeLabels("/code-studio")).toEqual(["Code Studio"]);
+    expect(activeLabels("/dashboard/settings")).toEqual(["Settings"]);
     expect(activeLabels("/feedback")).toEqual(["Feedback"]);
   });
 
-  it("does not let Home match every route as a path prefix", () => {
-    // "/" is a prefix of everything; Home is exact-only for this reason.
-    expect(activeLabels("/feedback")).not.toContain("Home");
-    expect(activeLabels("/code-studio")).not.toContain("Home");
+  it("marks nothing on routes the header owns", () => {
+    // Home, the lab manuals and Code Studio moved to the top nav. The sidebar
+    // must not light up on them — it no longer contains them at all.
+    expect(activeLabels("/")).toEqual([]);
+    expect(activeLabels("/code-studio")).toEqual([]);
+    expect(activeLabels("/practical", "type=programming")).toEqual([]);
   });
 
   it("does not let Dashboard stay lit on its nested Library route", () => {
@@ -47,11 +48,6 @@ describe("sidebar active state", () => {
   it("separates Library from Favourites on the shared pathname", () => {
     expect(activeLabels("/dashboard/practicals")).toEqual(["Library"]);
     expect(activeLabels("/dashboard/practicals", "favorites=true")).toEqual(["Favourites"]);
-  });
-
-  it("separates the two lab manuals on the shared /practical pathname", () => {
-    expect(activeLabels("/practical", "type=programming")).toEqual(["Programming Lab Manual"]);
-    expect(activeLabels("/practical", "type=general")).toEqual(["General Lab Manual"]);
   });
 
   it("marks a detail route under Library", () => {
@@ -72,13 +68,11 @@ describe("sidebar active state", () => {
     }
   });
 
-  it("lists the nine static destinations in the specified order", () => {
+  it("lists only the destinations the header does not carry", () => {
+    // Home / Code Studio / both lab manuals live in the top nav now; repeating
+    // them here would put two routes to the same place on one screen.
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
-      "Home",
       "Dashboard",
-      "Code Studio",
-      "Programming Lab Manual",
-      "General Lab Manual",
       "Library",
       "Favourites",
       "Settings",

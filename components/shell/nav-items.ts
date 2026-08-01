@@ -1,19 +1,11 @@
 import {
-  CodeStudio,
   Dashboard,
   Favourites,
   Feedback,
-  GeneralLab,
-  Home,
   Library,
-  ProgrammingLab,
   Settings,
   type LucideIcon
 } from "@/lib/icons";
-// Reused rather than hand-writing "?type=general": these builders own the
-// canonical param names (lib/deep-link.ts), so the sidebar cannot drift out of
-// step with what the page's parser accepts.
-import { buildCodeStudioHref, buildGeneralHref, buildProgrammingHref } from "@/lib/search-index";
 
 export type NavItem = {
   label: string;
@@ -34,29 +26,18 @@ export type NavItem = {
 };
 
 /**
- * The sidebar, in the order the design specifies.
+ * The sidebar's destinations.
  *
- * Sign in / Sign up is deliberately NOT here — it is session-dependent and
- * renders through SidebarAuthBlock, which sits between Settings and Feedback
- * in the rendered list. Putting it in this array would mean the shell had to
- * special-case one entry while mapping.
+ * Deliberately only what the HEADER does not already carry. Home, the two lab
+ * manuals and Code Studio moved up to the top nav; repeating them here would
+ * put two routes to the same place on screen at once. What is left is the
+ * signed-in workspace — everything the header has no room for.
+ *
+ * Sign in is not here either: it is session-dependent and now lives in the
+ * header beside the theme toggle.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { label: "Home", href: "/", icon: Home, exact: true },
   { label: "Dashboard", href: "/dashboard", icon: Dashboard, exact: true },
-  { label: "Code Studio", href: buildCodeStudioHref({}), icon: CodeStudio },
-  {
-    label: "Programming Lab Manual",
-    href: buildProgrammingHref({}),
-    icon: ProgrammingLab,
-    params: { type: "programming" }
-  },
-  {
-    label: "General Lab Manual",
-    href: buildGeneralHref({}),
-    icon: GeneralLab,
-    params: { type: "general" }
-  },
   { label: "Library", href: "/dashboard/practicals", icon: Library },
   {
     label: "Favourites",
@@ -64,8 +45,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: Favourites,
     params: { favorites: "true" }
   },
-  // NOTE: /dashboard/settings does not exist yet — this item is in the order
-  // the design specifies, but the route is unbuilt and will 404 until it is.
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
   { label: "Feedback", href: "/feedback", icon: Feedback }
 ] as const;
