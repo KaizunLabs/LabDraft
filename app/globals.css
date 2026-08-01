@@ -50,8 +50,11 @@
      `multiply` over near-white paper darkens efficiently, while `overlay`
      over a near-black field computes 2*b*s and so scales the noise by only
      ~14% at b=0.07. Measured composited output, in 8-bit levels
-     peak-to-peak: light 3.20, dark 3.52 — matched by result, not by number. */
-  --ld-grain-alpha: 0.02;
+     peak-to-peak: light 8.01, dark 8.20 — matched by result, not by number.
+     Raised from an earlier 3.2/3.5 pass that read as too flat against the
+     design reference; this is roughly double, still well short of visible
+     banding. */
+  --ld-grain-alpha: 0.05;
 }
 
 [data-theme="dark"] {
@@ -95,9 +98,11 @@
   /* NOT the prototype's 0.028. That value assumed a mid-tone backdrop; on
      #111210 it renders 0.66 levels peak-to-peak, which is below display
      quantisation — literally invisible, and the reason the background read as
-     flat black. 0.15 restores it to 3.52 levels while shifting the mean only
-     +1.24, so the black stays black. */
-  --ld-grain-alpha: 0.15;
+     flat black. An earlier pass landed on 0.15 (3.52 p-p), which was still
+     judged too flat against the design reference. 0.35 is roughly double
+     that — 8.20 levels peak-to-peak, mean shift +2.89 — clearly perceivable
+     as grain without lifting the black into visible grey banding. */
+  --ld-grain-alpha: 0.35;
 }
 
 /* ── Section accent system ─────────────────────────────────────────
