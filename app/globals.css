@@ -39,6 +39,16 @@
 
   --ld-inset-bg: 238 238 235; /* pill track, subtle wells */
   --ld-shadow: 30 36 41; /* shadow tint */
+  /* Sidebar sheen: a soft top highlight fading into a faint bottom taper —
+     the vertical falloff a brushed-metal or frosted-glass panel picks up
+     under overhead light. --ld-glow-a (220) is actually DARKER than
+     --ld-inset-bg (238) here, so it would read as a smudge rather than a
+     highlight; --ld-sheen-highlight is its own token, matching
+     --ld-btn-primary-fg's white. The bottom taper reuses --ld-shadow, which
+     already exists for this exact "ink" role. */
+  --ld-sheen-highlight: 255 255 255;
+  --ld-sheen-top-alpha: 0.5;
+  --ld-sheen-bottom-alpha: 0.04;
   --ld-glow-a: 220 220 220; /* ambient glow: light grey */
   --ld-glow-b: 120 128 136; /* ambient glow: graphite */
   --ld-glow-c: 140 158 110; /* #8C9E6E ambient glow: deeper sage */
@@ -89,6 +99,15 @@
 
   --ld-inset-bg: 13 14 11; /* #0D0E0B — rail / deep wells */
   --ld-shadow: 0 0 0;
+  /* --ld-text's cream rather than pure white — a true-white highlight on a
+     near-black rail reads as a light leak, not a material sheen. Kept at a
+     low alpha for the same reason: the surface is already dark, so it takes
+     very little lightening at the top edge to register. --ld-shadow is
+     already pure black here, so its alpha alone controls how far the rail
+     deepens toward the foot. */
+  --ld-sheen-highlight: 233 231 221;
+  --ld-sheen-top-alpha: 0.05;
+  --ld-sheen-bottom-alpha: 0.4;
   --ld-glow-a: 100 100 110; /* light grey in dark mode */
   --ld-glow-b: 110 120 130;
   --ld-glow-c: 150 168 115; /* #96A873 deeper sage glow (dark) */
@@ -1577,6 +1596,38 @@
 
   :root:not([data-theme="dark"]) .bg-grain {
     mix-blend-mode: multiply;
+  }
+
+  /* ── Sidebar sheen ────────────────────────────────────────────────
+     A soft top highlight fading by the upper third, plus a faint bottom
+     taper — the vertical light falloff a brushed-metal or frosted-glass
+     panel picks up under overhead light, not a diagonal "shine swipe" (that
+     reads as plastic/glossy-button, which the brief explicitly rules out).
+
+     Both stops are driven by tokens so the effect flips correctly per theme:
+     see --ld-sheen-highlight / --ld-sheen-top-alpha / --ld-sheen-bottom-alpha
+     in :root and [data-theme="dark"]. Deliberately low alpha in both — the
+     brief's "never competes with nav item legibility or the active-route
+     highlight" is a hard requirement, and both are `pointer-events: none` so
+     they cannot intercept a click meant for a nav item underneath.
+
+     `background-image` on this separate overlay div rather than adding the
+     gradients to the rail's own background — the rail's fill is
+     --ld-inset-bg on the sidebar element itself, and this sits as its own
+     absolutely-positioned layer above it, same pattern as .bg-grain right
+     above. */
+  .sidebar-sheen {
+    background-image:
+      linear-gradient(
+        to bottom,
+        rgb(var(--ld-sheen-highlight) / var(--ld-sheen-top-alpha)) 0%,
+        transparent 38%
+      ),
+      linear-gradient(
+        to top,
+        rgb(var(--ld-shadow) / var(--ld-sheen-bottom-alpha)) 0%,
+        transparent 30%
+      );
   }
 
   /* ── Signature: engineering-paper grid ── */
