@@ -108,7 +108,7 @@ export default function PracticalSingleForm({
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="section-kicker">— SINGLE PRACTICAL</p>
-            <h1 className="mt-2 flex items-center gap-2.5 text-3xl font-extrabold tracking-[-0.02em] text-ld-text md:text-4xl">
+            <h1 className="mt-2 flex items-center gap-2.5 text-4xl font-extrabold text-ld-text md:text-ldTitle">
               <span className="lab-mode-badge">
                 <IconCodeBrackets className="h-5 w-5" />
               </span>
