@@ -86,11 +86,16 @@ export default function DraftingDocument({ className = "" }: { className?: strin
           <Line slot="course" className="font-display text-ld15 font-bold text-ld-paperInk">
             Data Structures — Lab Manual
           </Line>
+          {/* Course CODE alongside the practical number, matching the
+              metadata idiom DocumentPreviewCard uses ("CS-301 · Practical 4").
+              The code was named in this file's own docstring but never
+              rendered, so the header read as a course title with no
+              identifier. */}
           <Line
             slot="prno"
             className="shrink-0 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-paperMuted"
           >
-            PR. 04
+            CS-301 · PR. 04
           </Line>
         </div>
 
