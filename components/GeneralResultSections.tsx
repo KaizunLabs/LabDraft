@@ -73,10 +73,14 @@ export default function GeneralResultSections({
         return (
           <section
             key={`${section.title}-${i}`}
-            className="card-ld card-ld-static lab-result-card hover:!translate-y-0 !p-5"
+            className="card-ld card-ld-static lab-result-card hover:!translate-y-0 !p-5 min-w-0"
           >
-            <h2 className="tag-label text-ld-accent">{section.title}</h2>
-            <div className="mt-3 text-base leading-relaxed text-ld-text">
+            {/* `min-w-0` on the card because it is a grid item, whose automatic
+                minimum size is its min-content width; `break-words` on the
+                title so an unbreakable one is wrapped rather than pushed
+                through the border. Same containment fix as ResultSections. */}
+            <h2 className="tag-label break-words text-ld-accent">{section.title}</h2>
+            <div className="mt-3 min-w-0 text-base leading-relaxed text-ld-text">
               {MONO_TITLE_RE.test(section.title) ? (
                 <div className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ld-text2">
                   {section.content}

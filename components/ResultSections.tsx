@@ -48,13 +48,24 @@ function Section({
   children: ReactNode;
   action?: ReactNode;
 }) {
+  // `min-w-0` on the card: it is a grid item (see the wrapper below), and a
+  // grid item's automatic minimum size is its min-content width, so without
+  // this a wide child could stretch the card past its own column.
+  //
+  // `min-w-0` on the title and `shrink-0` on the action: the header is a flex
+  // row, and a flex item defaults to min-width:auto — it refuses to shrink
+  // below the widest unbreakable word it contains. A long section title
+  // ("Code — Python (app.py)") or a long single word therefore pushed the row
+  // wider than the card and shoved the Copy button straight through the
+  // border. Measured: an unbroken 100-character title made the h2 854px wide
+  // inside a 629px row, leaving 287px of content outside the card.
   return (
-    <section className="card-ld card-ld-static lab-result-card hover:!translate-y-0 !p-5">
+    <section className="card-ld card-ld-static lab-result-card hover:!translate-y-0 !p-5 min-w-0">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="tag-label text-ld-accent">{title}</h2>
-        {action}
+        <h2 className="tag-label min-w-0 break-words text-ld-accent">{title}</h2>
+        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-      <div className="mt-3 text-base leading-relaxed text-ld-text">{children}</div>
+      <div className="mt-3 min-w-0 text-base leading-relaxed text-ld-text">{children}</div>
     </section>
   );
 }

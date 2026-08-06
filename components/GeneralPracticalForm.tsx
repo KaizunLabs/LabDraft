@@ -234,7 +234,10 @@ export default function GeneralPracticalForm({
         ) : null}
       </section>
 
-      <section className="card-ld card-ld-static hover:!translate-y-0">
+      {/* `min-w-0` so this outer card cannot be stretched by a wide result
+          card inside it — same grid-item minimum-size rule as the section
+          cards themselves. */}
+      <section className="card-ld card-ld-static hover:!translate-y-0 min-w-0">
         <h2 className="text-lg font-semibold text-ld-text">Output</h2>
         <p className="mt-1 text-sm text-ld-text2">Generated results will appear here.</p>
 
