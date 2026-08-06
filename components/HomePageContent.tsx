@@ -4,60 +4,33 @@ import RevealOnScroll from "@/components/RevealOnScroll";
 import Eyebrow from "@/components/ui/Eyebrow";
 import ButtonLink from "@/components/ui/ButtonLink";
 import HomeHero from "@/components/HomeHero";
-import StatsSection from "@/components/StatsSection";
-import TechMarquee from "@/components/TechMarquee";
-import TrustSection from "@/components/TrustSection";
-import WordmarkBlueprint from "@/components/WordmarkBlueprint";
 
+/**
+ * The landing page, deliberately short.
+ *
+ * It used to run to roughly six and a half screens: hero, an oversized
+ * LABDRAFT watermark, a trusted-by list of universities, a "Everything you
+ * need" feature restatement, a by-the-numbers block, a technologies marquee,
+ * and only then the closing call to action. A visitor had to scroll a long
+ * way to learn anything the hero had not already told them.
+ *
+ * What remains is the shortest path from arriving to starting: the fold (with
+ * the three product cards inside HomeHero), and one closing action. Everything
+ * else moved to /about, which is where a reader who actually wants the longer
+ * story goes — see app/about/page.tsx.
+ *
+ * The "Everything you need" block moved too, though it was not part of the
+ * watermark/trust/stats/marquee group. It restated the same three products the
+ * hero cards already link to, one screen further down, so on a page this short
+ * it was pure duplication. On /about it earns its place as the "what it does"
+ * beat of the narrative.
+ */
 export default function HomePageContent() {
   return (
     <div className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
-      
       <RevealOnScroll>
         <HomeHero />
       </RevealOnScroll>
-
-      <WordmarkBlueprint />
-
-      <TrustSection />
-
-      <section className="mx-auto max-w-6xl px-6 py-16 md:py-24">
-        <RevealOnScroll>
-          <Eyebrow>Features</Eyebrow>
-          <h2 className="mt-3 max-w-3xl font-display text-ldTitle font-bold text-ld-text">
-            Everything you need.
-          </h2>
-        </RevealOnScroll>
-
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
-          {[
-            {
-              title: "Programming Lab Generator",
-              body: "Input your aim. Get theory, algorithm, code and output — formatted and ready. Bulk-generate a whole semester into one PDF."
-            },
-            {
-              title: "General Practical Generator",
-              body: "Science and engineering labs beyond code — procedures, observations, and results for any subject."
-            },
-            {
-              title: "Code Studio",
-              body: "Simulate output or generate code in Python, C++, Java, Terminal and more."
-            }
-          ].map((card, i) => (
-            <RevealOnScroll key={card.title} delay={i * 80}>
-              <article className="group h-full rounded-ldMd border border-ld-border bg-ld-surface p-7 transition-colors hover:border-ld-accent">
-                <h3 className="text-ld15 font-medium tracking-[-0.01em] text-ld-text">
-                  {card.title}
-                </h3>
-                <p className="mt-3 text-ld13 leading-relaxed text-ld-text2">{card.body}</p>
-              </article>
-            </RevealOnScroll>
-          ))}
-        </div>
-      </section>
-
-      <StatsSection />
-      <TechMarquee />
 
       <RevealOnScroll>
         <section className="relative overflow-hidden border-y border-ld-border bg-ld-surface">
@@ -66,12 +39,14 @@ export default function HomePageContent() {
             <h2 className="mt-3 max-w-2xl font-display text-ldTitle font-bold text-ld-text [text-wrap:balance]">
               Ready to never write a practical manually again?
             </h2>
-            <div className="mt-9">
-              <ButtonLink
-                variant="primary"
-                href="/practical"
-              >
+            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
+              <ButtonLink variant="primary" href="/practical">
                 Get started free
+              </ButtonLink>
+              {/* The way through to everything the landing page no longer
+                  carries, for the reader who wants it. */}
+              <ButtonLink variant="secondary" href="/about">
+                How it works
               </ButtonLink>
             </div>
           </div>
