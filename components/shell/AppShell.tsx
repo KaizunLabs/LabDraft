@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
 import PageBackground, { type PageBackgroundVariant } from "@/components/PageBackground";
@@ -42,18 +42,37 @@ export default function AppShell({ children, footer, backgroundVariant = "home" 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
 
+  /** The expanded desktop panel, for focus management. */
+  const panelRef = useRef<HTMLElement>(null);
+  /** The collapse/expand control inside the panel. Focus returns here when the
+   *  overlay is dismissed by Escape or an outside click, so a keyboard user is
+   *  put back on the control that opened it rather than at the top of the page. */
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  /** True only when the CURRENT expansion came from a user action. Restoring a
+   *  persisted "expanded" state on mount must not steal focus into the panel. */
+  const userExpandedRef = useRef(false);
+
   useEffect(() => {
     try {
-      setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "true");
+      // Only an explicit stored "false" restores the expanded state. An empty
+      // store now means COLLAPSED, which is the opposite of the old default —
+      // deliberate, because expanding is no longer a layout change but an
+      // overlay with a scrim, and greeting a first-time visitor with a panel
+      // covering the page would be indefensible. An existing user's explicit
+      // preference is still restored exactly.
+      setCollapsed(localStorage.getItem(COLLAPSE_KEY) !== "false");
     } catch {
-      // Private-mode or blocked storage — fall back to expanded.
-      setCollapsed(false);
+      // Private-mode or blocked storage — fall back to the rail.
+      setCollapsed(true);
     }
   }, []);
 
   const toggle = useCallback(() => {
     setCollapsed((prev) => {
-      const next = !prev;
+      const next = !(prev ?? true);
+      // Expanding is now what opens an overlay, so remember whether THIS
+      // expansion was user-driven (see userExpandedRef above).
+      userExpandedRef.current = !next;
       try {
         localStorage.setItem(COLLAPSE_KEY, String(next));
       } catch {
@@ -61,6 +80,21 @@ export default function AppShell({ children, footer, backgroundVariant = "home" 
       }
       return next;
     });
+  }, []);
+
+  /** Collapses the overlay and returns focus to the control that opened it. */
+  const dismissPanel = useCallback(() => {
+    setCollapsed((prev) => {
+      if (prev !== false) return prev;
+      try {
+        localStorage.setItem(COLLAPSE_KEY, "true");
+      } catch {
+        // Best-effort, as above.
+      }
+      return true;
+    });
+    userExpandedRef.current = false;
+    toggleRef.current?.focus();
   }, []);
 
   // Keyboard toggle. Ctrl/Cmd+B is the convention (VS Code, Linear) and does
@@ -71,17 +105,67 @@ export default function AppShell({ children, footer, backgroundVariant = "home" 
         e.preventDefault();
         toggle();
       }
-      if (e.key === "Escape") setDrawerOpen(false);
+      if (e.key === "Escape") {
+        setDrawerOpen(false);
+        dismissPanel();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggle]);
+  }, [toggle, dismissPanel]);
 
   // Route change closes the drawer. Without this it stays open over the new
   // page after tapping a link on mobile.
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
+
+  /**
+   * Focus handling for the expanded desktop panel.
+   *
+   * The panel is behaviourally modal — it has a scrim and dismisses on an
+   * outside click — so leaving focus loose in the dimmed, click-blocked page
+   * behind it would be incoherent for a keyboard or screen-reader user. Focus
+   * moves in on a USER-driven expansion (never on a restored one, which would
+   * hijack focus on page load) and Tab cycles within the panel until it closes.
+   */
+  useEffect(() => {
+    if (collapsed !== false) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    // Desktop only: below md the panel is display:none and the separate mobile
+    // drawer owns this interaction.
+    if (!window.matchMedia("(min-width: 768px)").matches) return;
+
+    if (userExpandedRef.current) {
+      (toggleRef.current ?? panel).focus();
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const focusable = panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      // Wrap at both ends, and pull focus back in if it has escaped entirely.
+      if (!panel.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [collapsed]);
 
   // Prevent the page behind the drawer from scrolling while it is open.
   useEffect(() => {
@@ -93,7 +177,10 @@ export default function AppShell({ children, footer, backgroundVariant = "home" 
     };
   }, [drawerOpen]);
 
-  const isCollapsed = collapsed ?? false;
+  // Collapsed until storage says otherwise — see the read effect above.
+  const isCollapsed = collapsed ?? true;
+  /** The desktop panel is an overlay only while expanded. */
+  const overlayOpen = collapsed === false;
 
   return (
     <div className="relative flex min-h-dvh bg-ld-bg text-ld-text">
@@ -101,25 +188,47 @@ export default function AppShell({ children, footer, backgroundVariant = "home" 
           was mounted per-page and nine routes had none. */}
       <PageBackground variant={backgroundVariant} />
 
-      {/* Desktop sidebar. `md:` and up only; below that it is the drawer. */}
-      {/* Width is a conditional class, not a data-attribute + CSS rule.
-          `min-w-0` is load-bearing, and only `width` is transitioned — both
-          were learned the hard way:
+      {/* Desktop rail SPACER. `md:` and up only; below that it is the drawer.
 
-          1. This <aside> is a flex item, and a flex item's automatic minimum
-             size is its content's min-content width. Left at `auto` it floors
-             the element, so the class flips to w-ldSidebarCollapsed and the
-             rail still measures 260px.
-          2. Transitioning `min-width` alongside `width` reintroduces the same
-             stall: the animating min-width pins the used width at the start
-             value for the whole transition and it never settles at 64px.
-             Measured — killing the transition snapped it to 64px instantly. */}
+          This is the whole fix for "expanding the sidebar shoves the page
+          sideways". Previously the <aside> itself was the flex item and its
+          width animated 64px -> 260px, so the content column was re-laid-out on
+          every toggle and every element in it moved ~196px.
+
+          Now the only thing in flow is this fixed-width spacer, reserving the
+          COLLAPSED rail width and nothing more. It never changes size, so no
+          toggle can move page content. The panel below is position:fixed and
+          expands OVER the page instead — which also retires the old flex-item
+          min-width hazard entirely, since a fixed element is not a flex item. */}
+      <div className="hidden w-ldSidebarCollapsed shrink-0 md:block" aria-hidden />
+
+      {/* Scrim. Desktop only — the mobile drawer carries its own. Sits above
+          the content column (z-[1]) and below the panel, so the expanded rail
+          reads as floating above a dimmed page, and any click that lands on the
+          page dismisses it. */}
+      {overlayOpen && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Collapse sidebar"
+          onClick={dismissPanel}
+          className="shell-scrim fixed inset-0 z-30 hidden md:block"
+        />
+      )}
+
+      {/* Desktop panel: fixed, so its width is purely visual and costs the
+          layout nothing. Only `width` transitions. */}
       <aside
-        className={`sticky top-0 z-20 hidden h-dvh min-w-0 shrink-0 overflow-hidden transition-[width] duration-300 ease-ldShell motion-reduce:transition-none md:block ${
-          isCollapsed ? "w-ldSidebarCollapsed" : "w-ldSidebar"
+        ref={panelRef}
+        tabIndex={-1}
+        role={overlayOpen ? "dialog" : undefined}
+        aria-modal={overlayOpen ? true : undefined}
+        aria-label={overlayOpen ? "Navigation" : undefined}
+        className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 overflow-hidden transition-[width] duration-300 ease-ldShell focus:outline-none motion-reduce:transition-none md:block ${
+          isCollapsed ? "w-ldSidebarCollapsed" : "w-ldSidebar shell-panel-raised"
         }`}
       >
-        <Sidebar collapsed={isCollapsed} onToggle={toggle} />
+        <Sidebar collapsed={isCollapsed} onToggle={toggle} toggleRef={toggleRef} />
       </aside>
 
       {/* Mobile overlay drawer. */}

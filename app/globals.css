@@ -65,6 +65,12 @@
      design reference; this is roughly double, still well short of visible
      banding. */
   --ld-grain-alpha: 0.05;
+
+  /* Overlay treatments for the expanded sidebar. Light theme dims far less:
+     over a near-white page a heavy scrim reads as a black curtain rather than
+     a recessed background, and the panel needs less shadow to separate. */
+  --ld-scrim-alpha: 0.18;
+  --ld-panel-shadow-alpha: 0.1;
 }
 
 [data-theme="dark"] {
@@ -122,6 +128,11 @@
      that — 8.20 levels peak-to-peak, mean shift +2.89 — clearly perceivable
      as grain without lifting the black into visible grey banding. */
   --ld-grain-alpha: 0.35;
+
+  /* Dark chrome needs a deeper scrim to register at all against an already
+     dark page, and a stronger drop shadow to lift the panel off it. */
+  --ld-scrim-alpha: 0.5;
+  --ld-panel-shadow-alpha: 0.45;
 }
 
 /* ── Section accent system ─────────────────────────────────────────
@@ -1596,6 +1607,25 @@
 
   :root:not([data-theme="dark"]) .bg-grain {
     mix-blend-mode: multiply;
+  }
+
+  /* ── Shell overlay: scrim + raised panel ──────────────────────────
+     The expanded sidebar is an overlay, not a layout change, so it needs the
+     two treatments that make an overlay legible: a dimmed page behind it and a
+     visible edge in front. Both are driven by --ld-shadow so they follow the
+     theme rather than assuming a dark chrome — in light theme the same tint at
+     a lower alpha reads as a soft grey wash instead of a black curtain. */
+  .shell-scrim {
+    background: rgb(var(--ld-shadow) / var(--ld-scrim-alpha));
+    backdrop-filter: blur(1px);
+  }
+
+  /* Elevation only, no border: the panel already carries its own right-hand
+     hairline (border-r on the rail), and doubling it read as a seam. */
+  .shell-panel-raised {
+    box-shadow:
+      0 0 0 1px rgb(var(--ld-shadow) / 0.06),
+      0 16px 48px rgb(var(--ld-shadow) / var(--ld-panel-shadow-alpha));
   }
 
   /* ── Sidebar sheen ────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 "use client";
 
 
+import type { RefObject } from "react";
+
 import SidebarNav from "@/components/shell/SidebarNav";
 import { Collapse, Expand } from "@/lib/icons";
 
@@ -9,6 +11,9 @@ type Props = {
   onToggle: () => void;
   /** Closes the mobile drawer after navigating. No-op on desktop. */
   onNavigate?: () => void;
+  /** Lets the shell return focus here when the expanded overlay is dismissed
+   *  by Escape or an outside click. */
+  toggleRef?: RefObject<HTMLButtonElement>;
 };
 
 /**
@@ -22,7 +27,7 @@ type Props = {
  * Active marking is delegated to isNavItemActive() so this component and the
  * mobile drawer cannot disagree about which item is current.
  */
-export default function Sidebar({ collapsed, onToggle, onNavigate }: Props) {
+export default function Sidebar({ collapsed, onToggle, onNavigate, toggleRef }: Props) {
   return (
     <div className="relative flex h-full w-full min-w-0 flex-col overflow-hidden border-r border-ld-border bg-ld-inset">
       {/* Two decorative backdrop layers. Both are `absolute inset-0` with no
@@ -53,6 +58,7 @@ export default function Sidebar({ collapsed, onToggle, onNavigate }: Props) {
           fixed position land within ~3px of each other). */}
       <div className="relative flex h-ldHeader shrink-0 items-center border-b border-ld-border px-3">
         <button
+          ref={toggleRef}
           type="button"
           onClick={onToggle}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
