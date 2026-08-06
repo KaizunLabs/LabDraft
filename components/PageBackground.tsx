@@ -91,7 +91,30 @@ export default function PageBackground({ variant = "home" }: Props) {
   const studioLayout = variant === "code-studio";
 
   return (
-    <div ref={wrapRef} className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
+    /* `bg-ld-bg` is the fix for the flat background, and it is not cosmetic.
+
+       This wrapper is `fixed` with a `z-index`, so it creates a stacking
+       context. `mix-blend-mode` can only blend an element with the backdrop
+       INSIDE its own stacking context, and the page's base colour was painted
+       by an ancestor outside this one — so the grain layer below had nothing
+       of substance to blend against and its contribution collapsed to almost
+       nothing. Painting the base colour here puts it inside the group, so the
+       grain blends against the real chrome colour and the result no longer
+       depends on how a given engine treats group isolation.
+
+       Measured on the composited output (overlay, 160px tile, dark #111210):
+       blending against the base gives 9.4 levels peak-to-peak, while the
+       isolated-group reading gives 54.7 and a mean luminance of 47 against a
+       base of 17.6 — a milky grey wash rather than grain. Pinning the colour
+       here is what makes the first outcome the only possible one.
+
+       Visually redundant with the ancestor's own `bg-ld-bg` (same token, same
+       value), so nothing else about the page changes. */
+    <div
+      ref={wrapRef}
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-ld-bg"
+      aria-hidden
+    >
       {/* Ambient glows (behind the grid) */}
       <div data-depth="70" className="absolute" style={{ left: "-12vw", top: "-14vh" }}>
         <div

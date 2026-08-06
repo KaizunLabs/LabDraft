@@ -64,7 +64,14 @@
      Raised from an earlier 3.2/3.5 pass that read as too flat against the
      design reference; this is roughly double, still well short of visible
      banding. */
-  --ld-grain-alpha: 0.05;
+  /* Light theme blends with multiply (see .bg-grain), which bites far harder
+     on a near-white base than overlay does on a dark one, so the number is
+     much smaller for the same rendered result. Measured on the composited
+     output over #f7f7f5: 0.11 gives ~9.8 levels peak-to-peak, matching dark's
+     9.4 — the two themes are matched by what they RENDER, not by sharing a
+     number. Was 0.05 (~4.4 levels), which sat under the threshold where the
+     texture reads as anything at all. */
+  --ld-grain-alpha: 0.11;
 
   /* Overlay treatments for the expanded sidebar. Light theme dims far less:
      over a near-white page a heavy scrim reads as a black curtain rather than
@@ -127,7 +134,18 @@
      judged too flat against the design reference. 0.35 is roughly double
      that — 8.20 levels peak-to-peak, mean shift +2.89 — clearly perceivable
      as grain without lifting the black into visible grey banding. */
-  --ld-grain-alpha: 0.35;
+  /* Measured on the composited output, overlay over #111210, once the base
+     colour is actually inside the blend group (see PageBackground):
+
+       0.15   1.9 levels peak-to-peak   invisible
+       0.35   4.6                       borderline — this is what shipped
+       0.65   7.9
+       0.80   9.4  chosen               mean 17.6 -> 20.9, so black stays black
+
+     Overlay computes 2*b*s below mid-grey, which scales the noise to roughly
+     14% of its range against a base this dark — that is why the alpha has to
+     be so much higher here than in light theme to land in the same place. */
+  --ld-grain-alpha: 0.8;
 
   /* Dark chrome needs a deeper scrim to register at all against an already
      dark page, and a stronger drop shadow to lift the panel off it. */
