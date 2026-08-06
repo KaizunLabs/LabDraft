@@ -122,7 +122,17 @@ function bodyParagraph(text: string): Paragraph {
   });
 }
 
-function monoParagraphs(text: string, shaded: boolean): Paragraph[] {
+/**
+ * `bold` matches the PDF's code weight (see MONO_CODE_STYLE in
+ * labManualPdf.ts): Courier New is a light face, and at 10pt on the shaded
+ * block a listing reads faint. Courier New Bold is metric-compatible, so
+ * column alignment inside the block is unaffected.
+ *
+ * Opt-in rather than always-on because this helper also renders the Expected
+ * Output block, which is console prose rather than source and is deliberately
+ * left at normal weight.
+ */
+function monoParagraphs(text: string, shaded: boolean, bold = false): Paragraph[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   return lines.map(
     (line) =>
@@ -131,7 +141,7 @@ function monoParagraphs(text: string, shaded: boolean): Paragraph[] {
           ? { type: ShadingType.CLEAR, fill: "F5F6F8" }
           : undefined,
         spacing: { after: 0 },
-        children: [new TextRun({ text: line || " ", size: 20, font: MONO_FONT })]
+        children: [new TextRun({ text: line || " ", size: 20, font: MONO_FONT, bold })]
       })
   );
 }
@@ -338,11 +348,11 @@ function practicalChildren(
       const heading = block.label
         ? `Code — ${block.technology} (${block.label})`
         : `Code — ${block.technology}`;
-      children.push(sectionLabel(heading), ...monoParagraphs(block.code.trim(), true));
+      children.push(sectionLabel(heading), ...monoParagraphs(block.code.trim(), true, true));
     }
     children.push(...figuresFor("code"));
   } else if (result.code?.trim()) {
-    children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true), ...figuresFor("code"));
+    children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true, true), ...figuresFor("code"));
   }
   if (result.steps && result.steps.length > 0) {
     children.push(

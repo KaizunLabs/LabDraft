@@ -33,6 +33,26 @@ const INNER_PAD = 16;
 const FONT_SERIF = "times";
 const FONT_MONO = "courier";
 
+/**
+ * Weight for CODE specifically.
+ *
+ * Base-14 Courier is a light typewriter face: at 9pt, black on the near-white
+ * code box, its thin stems leave very little ink and the listing reads faint.
+ * Courier-Bold fixes that at zero cost — it is also base-14, so nothing is
+ * embedded and the PDF does not grow by a single byte.
+ *
+ * Safe because the two weights are metric-compatible (600/1000 em advance for
+ * every glyph in both), so wrap arithmetic and column alignment are unchanged.
+ * That is not assumed — see tests/pdfCodeFont.test.ts, which asserts identical
+ * advances and an identical wrap width, so a future jsPDF that changed its
+ * base-14 metrics would fail loudly rather than silently reflow every listing.
+ *
+ * Deliberately scoped to code. The terminal session block below stays at
+ * normal weight: it is light-on-dark, where thin strokes are already legible,
+ * and bolding a whole transcript reads as shouting.
+ */
+const MONO_CODE_STYLE = "bold";
+
 /** App accent (terracotta coral, --ld-accent) — used sparingly on the
  *  certificate/index front matter so it matches the site theme. */
 const ACCENT: [number, number, number] = [179, 77, 52];
@@ -285,7 +305,10 @@ export function wrapCodeRow(row: string, maxChars: number): string[] {
 }
 
 function wrapCodeLines(doc: jsPDF, code: string, maxW: number, monoSize: number): string[] {
-  doc.setFont(FONT_MONO, "normal");
+  // Measured in the weight it is DRAWN in: monoCharWidth() reads whichever
+  // font is currently set, so measuring in one weight and drawing in another
+  // is exactly how a wrap width silently goes wrong.
+  doc.setFont(FONT_MONO, MONO_CODE_STYLE);
   doc.setFontSize(monoSize);
   const out: string[] = [];
   const maxChars = Math.max(1, Math.floor(maxW / monoCharWidth(doc, monoSize)));
@@ -331,7 +354,7 @@ function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
   const pad = 10;
   const monoSize = 9;
   const lineH = 11;
-  ctx.doc.setFont(FONT_MONO, "normal");
+  ctx.doc.setFont(FONT_MONO, MONO_CODE_STYLE);
   ctx.doc.setFontSize(monoSize);
   const maxInner = ctx.box.innerWidth - pad * 2;
   const allLines = wrapCodeLines(ctx.doc, code, maxInner, monoSize);
@@ -355,7 +378,7 @@ function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
     ctx.doc.roundedRect(ctx.box.innerLeft, y, ctx.box.innerWidth, boxH, 4, 4, "FD");
 
     ctx.doc.setTextColor(0, 0, 0);
-    ctx.doc.setFont(FONT_MONO, "normal");
+    ctx.doc.setFont(FONT_MONO, MONO_CODE_STYLE);
     ctx.doc.setFontSize(monoSize);
     let ty = y + pad + monoSize * 0.72;
     for (const ln of chunk) {
