@@ -86,6 +86,27 @@ function PracticalGeneratorInner() {
   const singleFormRef = useRef<HTMLDivElement>(null);
   useFlipShift(singleFormRef, singlePreviewVisible);
 
+  // Bulk gets the SAME deferred-panel rule and the SAME transition. The queue
+  // is real progress information, so unlike the single flow's preview it stays
+  // once a run has happened — but showing it before the first Generate meant a
+  // permanently empty panel and a left-aligned form with a dead right gutter,
+  // which is exactly what the single flow was fixed for.
+  //
+  // `restoredDraft` is excluded deliberately. A draft restored from a previous
+  // session repopulates `bulkResults` without repopulating the ROWS, so the
+  // queue would render as an empty "0 / 20 — practicals appear here" panel
+  // before the user has done anything: precisely the dead panel this rule
+  // exists to remove. The hook already clears the flag the moment a run
+  // starts, so a genuine run still shows the queue immediately.
+  const activeBulk = labType === "programming" ? bulk : generalBulk;
+  const bulkQueueVisible =
+    activeBulk.bulkGenerating ||
+    activeBulk.failedItems.length > 0 ||
+    ((activeBulk.bulkResults?.length ?? 0) > 0 && !activeBulk.restoredDraft);
+
+  const bulkFormRef = useRef<HTMLDivElement>(null);
+  useFlipShift(bulkFormRef, bulkQueueVisible);
+
   const showLabTypeGate = !labTypeChosen;
   const showWelcome = labTypeChosen && entryChoice === null;
   const showBulkMethodPicker = entryChoice === "multiple" && bulkMethod === null;
@@ -203,8 +224,19 @@ function PracticalGeneratorInner() {
               information, and hiding it on a phone would hide the only
               feedback a long run has. */}
           {showBulkApp && bulkMethod ? (
-            <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)] lg:gap-14">
-              <div className="order-2 min-w-0 lg:order-1">
+            <div
+              className={
+                bulkQueueVisible
+                  ? "flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] lg:gap-14"
+                  : ""
+              }
+            >
+              <div
+                ref={bulkFormRef}
+                className={`min-w-0${
+                  bulkQueueVisible ? " order-2 lg:order-1" : " mx-auto w-full max-w-2xl"
+                }`}
+              >
                 {labType === "programming" ? (
                   <PracticalBulkForm
                     bulkMethod={bulkMethod}
@@ -238,7 +270,8 @@ function PracticalGeneratorInner() {
                 )}
               </div>
 
-              <aside className="order-1 min-w-0 lg:order-2">
+              {bulkQueueVisible ? (
+              <aside className="order-1 min-w-0 animate-labdraft-fade-up lg:order-2">
                 <div className="lg:sticky lg:top-6">
                   {/* Normalised here rather than inside BulkQueue: the two
                       flows label an item differently (`aim` vs `title`) and
@@ -283,6 +316,7 @@ function PracticalGeneratorInner() {
                   />
                 </div>
               </aside>
+              ) : null}
             </div>
           ) : null}
 
