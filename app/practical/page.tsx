@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BrandingProvider } from "@/components/BrandingContext";
 import BrandingModal from "@/components/BrandingModal";
@@ -21,6 +21,7 @@ import { useBulkGeneralPracticalGeneration } from "@/hooks/useBulkGeneralPractic
 import { useBulkPracticalGeneration, type BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import { useGeneralPracticalForm } from "@/hooks/useGeneralPracticalForm";
 import { useSinglePracticalForm } from "@/hooks/useSinglePracticalForm";
+import { useFlipShift } from "@/hooks/useFlipShift";
 import { readPracticalDeepLink } from "@/lib/deep-link";
 import type { LabType } from "@/lib/general-practical";
 
@@ -74,6 +75,16 @@ function PracticalGeneratorInner() {
     setLabType(next);
     setLabTypeChosen(true);
   }
+
+  // The single flow's preview exists only once the user has actually started a
+  // generation — see the note at its render site. Derived from the SAME hook
+  // state the form already exposes, so nothing about form state moves here.
+  const activeSingleForm = labType === "programming" ? singleForm : generalForm;
+  const singlePreviewVisible = activeSingleForm.loading || Boolean(activeSingleForm.result);
+
+  // Plays the form's centred -> left-column move as a composited transform.
+  const singleFormRef = useRef<HTMLDivElement>(null);
+  useFlipShift(singleFormRef, singlePreviewVisible);
 
   const showLabTypeGate = !labTypeChosen;
   const showWelcome = labTypeChosen && entryChoice === null;
@@ -275,16 +286,34 @@ function PracticalGeneratorInner() {
             </div>
           ) : null}
 
-          {/* Two-column split: form left, live preview right. The preview is a
-              sticky sibling rather than something the forms render, so their
-              internals — validation, rate-limit handling, screenshot slots,
-              export flow — are untouched by this layout.
+          {/* FORM-FIRST until the user actually generates.
 
-              Single column below lg: the preview is illustrative, and at that
-              width it would push the form's actions off-screen. */}
+              Before Generate there is no preview column at all: the form is
+              centred and owns the page. A permanent two-column split with a
+              skeleton document on the right showed the user a dead panel
+              illustrating content that does not exist yet, which is both noise
+              and a small lie about what the app is doing.
+
+              The preview column appears the moment a request is in flight
+              (`loading`) and stays once there is a result, so it only ever
+              shows a document that is genuinely being — or has been — written.
+
+              Both states cap the form at the SAME max-w-2xl (42rem, which is
+              also the first grid track), so the form's WIDTH never changes
+              across the switch and only its x position does. That is what lets
+              the transition be a pure translate — see useFlipShift. */}
           {showSingleApp ? (
-            <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] lg:gap-14">
-              <div className="min-w-0">
+            <div
+              className={
+                singlePreviewVisible
+                  ? "grid gap-10 lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] lg:gap-14"
+                  : ""
+              }
+            >
+              <div
+                ref={singleFormRef}
+                className={`min-w-0${singlePreviewVisible ? "" : " mx-auto w-full max-w-2xl"}`}
+              >
                 {labType === "programming" ? (
                   <PracticalSingleForm
                     form={singleForm}
@@ -304,24 +333,28 @@ function PracticalGeneratorInner() {
                 )}
               </div>
 
-              <aside className="hidden min-w-0 lg:block">
-                <div className="sticky top-6">
-                  <GeneratorPreview
-                    labType={labType}
-                    subject={labType === "programming" ? singleForm.subject : generalForm.subject}
-                    practicalNumber={
-                      labType === "programming"
-                        ? singleForm.practicalNumber
-                        : generalForm.practicalNumber
-                    }
-                    aim={labType === "programming" ? singleForm.aim : generalForm.aim}
-                    loading={labType === "programming" ? singleForm.loading : generalForm.loading}
-                    hasResult={Boolean(
-                      labType === "programming" ? singleForm.result : generalForm.result
-                    )}
-                  />
-                </div>
-              </aside>
+              {/* Hidden below lg in the visible state as before: at that width
+                  a second column would push the form's actions off-screen. */}
+              {singlePreviewVisible ? (
+                <aside className="hidden min-w-0 animate-labdraft-fade-up lg:block">
+                  <div className="sticky top-6">
+                    <GeneratorPreview
+                      labType={labType}
+                      subject={labType === "programming" ? singleForm.subject : generalForm.subject}
+                      practicalNumber={
+                        labType === "programming"
+                          ? singleForm.practicalNumber
+                          : generalForm.practicalNumber
+                      }
+                      aim={labType === "programming" ? singleForm.aim : generalForm.aim}
+                      loading={labType === "programming" ? singleForm.loading : generalForm.loading}
+                      hasResult={Boolean(
+                        labType === "programming" ? singleForm.result : generalForm.result
+                      )}
+                    />
+                  </div>
+                </aside>
+              ) : null}
             </div>
           ) : null}
         </div>
