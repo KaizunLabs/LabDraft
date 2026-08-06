@@ -32,6 +32,18 @@ const GENERATION_MODE_OPTIONS = [
   { value: "stack", label: "Technology Stack" }
 ] as const;
 
+const BULK_MODE_OPTIONS = [
+  { value: "accurate", label: "Accurate" },
+  { value: "fast", label: "Fast" }
+] as const;
+
+/** One line each, so the trade-off is legible at the point of choosing rather
+ *  than buried in a tooltip. Deliberately concrete about the cost of each. */
+const BULK_MODE_COPY: Record<(typeof BULK_MODE_OPTIONS)[number]["value"], string> = {
+  accurate: "Consistent voice across every practical, but slower.",
+  fast: "Quicker, but the writing voice may vary between practicals."
+};
+
 export default function PracticalBulkForm({
   bulkMethod,
   bulk,
@@ -56,6 +68,8 @@ export default function PracticalBulkForm({
     setGenerationMode,
     stack,
     setStack,
+    bulkMode,
+    setBulkMode,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
@@ -253,6 +267,17 @@ export default function PracticalBulkForm({
         </div>
 
         <div className="mt-4">
+          <span className="tag-label mb-2 block">Generation Speed</span>
+          <FluidTabs
+            value={bulkMode}
+            onChange={setBulkMode}
+            options={BULK_MODE_OPTIONS}
+            ariaLabel="Generation speed"
+          />
+          <p className="mt-2 text-xs text-ld-text2">{BULK_MODE_COPY[bulkMode]}</p>
+        </div>
+
+        <div className="mt-4">
           <EnvironmentField value={bulkEnvironment} onChange={setBulkEnvironment} idPrefix="bulk-environment" />
           <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
         </div>
@@ -337,8 +362,10 @@ export default function PracticalBulkForm({
         ) : null}
 
         <div className="info-tip-coral mt-6 text-sm leading-relaxed text-ld-text2">
-          <span className="font-semibold text-ld-text">Tip:</span> Bulk generation pauses
-          briefly between practicals to stay within free API limits.
+          <span className="font-semibold text-ld-text">Tip:</span>{" "}
+          {bulkMode === "fast"
+            ? "Fast mode generates several practicals at once and paces itself to stay within free API limits."
+            : "Bulk generation pauses briefly between practicals to stay within free API limits."}
         </div>
 
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -406,9 +433,13 @@ export default function PracticalBulkForm({
 
           {bulkResults.some((item) => item.result.steps && item.result.steps.length > 0) ? (
             <div className="mt-4 space-y-2">
-              {exportItems.map((item) =>
+              {exportItems.map((item, index) =>
                 item.result.steps && item.result.steps.length > 0 ? (
-                  <details key={item.practicalNumber} className="panel-ld">
+                  // Composite key: numbering uniqueness is enforced before a
+                  // run starts (validateBulkNumbering), but a restored draft
+                  // predating that check could still hold duplicates, and
+                  // duplicate React keys mis-associate open/closed state.
+                  <details key={`${item.practicalNumber}-${index}`} className="panel-ld">
                     <summary className="cursor-pointer text-sm font-medium text-ld-text">
                       Practical {item.practicalNumber} — review Output & attach screenshots
                     </summary>

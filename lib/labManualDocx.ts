@@ -330,7 +330,18 @@ function practicalChildren(
       ...figuresFor("algorithm")
     );
   }
-  if (result.code?.trim()) {
+  // One labelled block per technology for a stack practical; the flat `code`
+  // string, unchanged, for a single-language one.
+  if (result.codeBlocks?.length) {
+    for (const block of result.codeBlocks) {
+      if (!block.code.trim()) continue;
+      const heading = block.label
+        ? `Code — ${block.technology} (${block.label})`
+        : `Code — ${block.technology}`;
+      children.push(sectionLabel(heading), ...monoParagraphs(block.code.trim(), true));
+    }
+    children.push(...figuresFor("code"));
+  } else if (result.code?.trim()) {
     children.push(sectionLabel("Code"), ...monoParagraphs(result.code.trim(), true), ...figuresFor("code"));
   }
   if (result.steps && result.steps.length > 0) {

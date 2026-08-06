@@ -7,7 +7,7 @@ import {
   type TaskType
 } from "@/lib/ai/config";
 import { generate as gatewayGenerate } from "@/lib/ai/gateway";
-import { pickDistributedProvider } from "@/lib/ai/distribution";
+import { pickDistributedProvider, pickReassignedProvider } from "@/lib/ai/distribution";
 import { recordMalformedOutput, recordParsedSuccess, soonestRecoveryMs } from "@/lib/ai/health";
 import { isRetryableSameProvider, type AiCallOptions } from "@/lib/ai/types";
 import { remainingMs, type Deadline } from "@/lib/deadline";
@@ -99,7 +99,14 @@ export async function generateCompletion(
         deadline,
         // Undefined for single generation and for small jobs — those keep
         // the plain priority-order chain untouched.
-        preferProvider: pickDistributedProvider(opts?.bulk, task)
+        //
+        // The fallback covers Accurate mode, which deliberately declines to
+        // distribute while the primary is healthy: a practical being RE-sent
+        // after a failure must still start somewhere other than the provider
+        // that just refused it, even though the job as a whole is staying
+        // single-voice. First attempts are unaffected (both return undefined).
+        preferProvider:
+          pickDistributedProvider(opts?.bulk, task) ?? pickReassignedProvider(opts?.bulk, task)
       }
     );
     onMark?.("ai_response");

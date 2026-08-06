@@ -11,6 +11,8 @@
  * GROQ_API_KEY present, exactly as it did before multi-provider support.
  */
 
+import { MAX_CONCURRENT_REQUESTS } from "@/lib/bulk-limits";
+
 /** Stable provider identifiers. Adding a provider starts here. */
 export const PROVIDER_IDS = ["groq", "gemini", "openrouter", "nvidia"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -256,10 +258,17 @@ export const BULK_CONFIG = {
    *  authorial voice across the manual. Distribution still kicks in the
    *  moment that provider starts cooling. */
   preferSingleModelWhenHealthy: envBool("PREFER_SINGLE_MODEL_WHEN_HEALTHY", true),
-  /** In-flight practicals. Clamped by the server's own MAX_CONCURRENT guard
-   *  (lib/api-security.ts) — this pool sits underneath the existing limits,
-   *  it never raises them. */
-  concurrency: envInt("BULK_CONCURRENCY", 3)
+  /**
+   * In-flight practicals in Fast mode. Hard-clamped to the server's own
+   * per-IP concurrency cap: this pool sits UNDERNEATH the existing limits and
+   * can never raise them, so BULK_CONCURRENCY can only ever lower it. Setting
+   * it higher than the cap would just manufacture 429s for the extra
+   * requests, which is why the clamp is here rather than left to the caller.
+   *
+   * Accurate mode ignores this entirely and stays sequential — one practical
+   * at a time is what keeps the manual in one voice.
+   */
+  concurrency: Math.min(envInt("BULK_CONCURRENCY", MAX_CONCURRENT_REQUESTS), MAX_CONCURRENT_REQUESTS)
 } as const;
 
 export const HEALTH_CONFIG = {

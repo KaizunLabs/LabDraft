@@ -72,7 +72,9 @@ export default function ResultSections({
   onToggleAutoScreenshots,
   onAutoFillScreenshot
 }: Props) {
-  const [copied, setCopied] = useState(false);
+  /** Which block's Copy button is showing "Copied!" — a stack practical has
+   *  several, so a plain boolean would flash them all at once. */
+  const [copied, setCopied] = useState<string | null>(null);
 
   // Read the live screenshots map inside the async auto-render loop without
   // re-triggering the effect on every fill (which would re-enter the loop).
@@ -138,16 +140,31 @@ export default function ResultSections({
     );
   }
 
-  async function copyCode() {
-    if (!result.code) return;
+  async function copyText(key: string, text: string) {
     try {
-      await navigator.clipboard.writeText(result.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied(null), 1200);
     } catch {
       // Clipboard copy might fail in insecure contexts or certain browsers
     }
   }
+
+  function copyButton(key: string, text: string) {
+    return (
+      <button
+        type="button"
+        onClick={() => copyText(key, text)}
+        className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text"
+      >
+        {copied === key ? "Copied!" : "Copy"}
+      </button>
+    );
+  }
+
+  // A stack practical carries one labelled block per technology; a
+  // single-language one carries the flat `code` string exactly as before.
+  const codeBlocks = result.codeBlocks?.length ? result.codeBlocks : null;
 
   const showStandaloneToggle =
     !steps?.length && figureItems.length > 0 && Boolean(onToggleAutoScreenshots);
@@ -187,19 +204,29 @@ export default function ResultSections({
         </Section>
       ) : null}
 
-      {result.code ? (
-        <Section
-          title="Code"
-          action={
-            <button
-              type="button"
-              onClick={copyCode}
-              className="rounded-lg border border-ld-border px-2.5 py-1 text-xs font-medium text-ld-text2 transition-colors hover:border-ld-borderFocus hover:text-ld-text"
+      {codeBlocks ? (
+        <>
+          {codeBlocks.map((block, i) => (
+            <Section
+              key={`${block.technology}-${i}`}
+              title={
+                block.label ? `Code — ${block.technology} (${block.label})` : `Code — ${block.technology}`
+              }
+              action={copyButton(`block-${i}`, block.code)}
             >
-              {copied ? "Copied!" : "Copy"}
-            </button>
-          }
-        >
+              <pre className="code-block-dark max-h-[420px] overflow-x-auto rounded-xl p-4 font-mono text-[13px] leading-relaxed">
+                <code>
+                  <SyntaxishCode code={block.code} />
+                </code>
+              </pre>
+              {/* Figures anchored to "code" belong under the last block, not
+                  repeated under every one. */}
+              {i === codeBlocks.length - 1 ? renderFigures("code") : null}
+            </Section>
+          ))}
+        </>
+      ) : result.code ? (
+        <Section title="Code" action={copyButton("code", result.code)}>
           <pre className="code-block-dark max-h-[420px] overflow-x-auto rounded-xl p-4 font-mono text-[13px] leading-relaxed">
             <code>
               <SyntaxishCode code={result.code} />

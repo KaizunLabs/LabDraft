@@ -16,6 +16,47 @@
  *  be safely re-indented from a collapsed single line, so it is left as-is. */
 const BRACE_LANGUAGES = new Set(["C", "C++", "Java"]);
 
+/**
+ * Languages where a leading `#` really is a line comment.
+ *
+ * An ALLOW-list, not a deny-list, and that distinction is load-bearing. The
+ * previous rule was "strip `#` unless the language is C/C++/Java", which quietly
+ * corrupted every other language that uses `#` for something real: a CSS hex
+ * colour (`color: #ff0000`) or id selector (`#hero`) was truncated at the `#`,
+ * as was an HTML fragment link (`href="#about"`). That went unnoticed while
+ * multi-technology practicals were merged into one blob under a joined language
+ * name — the blob matched no known language and got the permissive default.
+ *
+ * Matching is substring-based on the lowercased name so custom/"Other"
+ * languages ("Python 3", "Bash scripting") still resolve correctly.
+ */
+const HASH_COMMENT_LANGUAGES = [
+  "python",
+  "bash",
+  "shell",
+  "terminal",
+  "linux command",
+  "powershell",
+  "ruby",
+  "perl",
+  "yaml",
+  "makefile",
+  "dockerfile",
+  "r"
+];
+
+/** True when `#` should be treated as starting a comment for this language.
+ *  Unrecognized languages are deliberately excluded: leaving a stray comment in
+ *  is a cosmetic miss, while truncating a line at a `#` that meant something
+ *  else destroys the code. */
+function usesHashComments(language: string): boolean {
+  const lang = language.trim().toLowerCase();
+  if (!lang) return false;
+  // Exact "r" only — substring matching would hit almost every language name.
+  if (lang === "r") return true;
+  return HASH_COMMENT_LANGUAGES.some((name) => name !== "r" && lang.includes(name));
+}
+
 const INDENT = "    ";
 
 /** Real source never nests this deep. Capping stops a pathological input
@@ -311,10 +352,11 @@ function stripBlockAndHtmlComments(code: string): string {
  * educational programs this app generates, not a full per-language parser:
  * block comments (`/* *\/`) and HTML comments (`<!-- -->`) are stripped
  * everywhere; `//` line comments everywhere except Python (which never uses
- * them); `#` line comments everywhere except C/C++/Java (where `#` is a
- * preprocessor directive, not a comment) — shebangs and preprocessor lines
- * are preserved even outside that set as a safety net for stack/"Other"
- * languages; Python docstrings sitting in the canonical
+ * them); `#` line comments ONLY for the languages that actually use `#` that
+ * way (see HASH_COMMENT_LANGUAGES) — everywhere else `#` means a hex colour,
+ * an id selector, a fragment link or a preprocessor directive, and stripping
+ * at it destroyed the line; shebangs and preprocessor lines are preserved as a
+ * safety net regardless; Python docstrings sitting in the canonical
  * module/def/class-header position are removed as the "docstrings used as
  * comments" the rule calls out; SQL's `--` is only stripped for SQL, since
  * it's also a valid decrement/subtraction operator elsewhere.
@@ -343,7 +385,7 @@ export function stripComments(code: string, language: string): string {
       .join("\n");
   }
 
-  if (!isCFamily) {
+  if (usesHashComments(language)) {
     out = out
       .split("\n")
       .map((line) => {

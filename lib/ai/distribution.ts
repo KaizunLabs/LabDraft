@@ -1,6 +1,7 @@
 import { BULK_CONFIG, TASK_ROUTING, type ProviderId, type TaskType } from "@/lib/ai/config";
 import { isHealthy } from "@/lib/ai/health";
 import { getProvider, resolveChain } from "@/lib/ai/registry";
+import type { BulkJobContext, BulkMode } from "@/lib/bulk-limits";
 
 /**
  * Work-splitting for bulk (multi-practical) jobs.
@@ -25,33 +26,55 @@ import { getProvider, resolveChain } from "@/lib/ai/registry";
  * immediately for any job at or above the threshold, trading voice
  * consistency for speed and quota headroom.
  *
+ * That env flag is the OPERATOR-level default. A bulk job may also carry an
+ * explicit per-request `mode` (see lib/bulk-limits.ts), which overrides it for
+ * that job only:
+ *
+ *   "accurate" — stay single-voice on the primary; fan out only if the primary
+ *                is genuinely down, whatever the env flag says.
+ *   "fast"     — fan out on SIZE alone once at/above the threshold, regardless
+ *                of primary health.
+ *   undefined  — env-driven, i.e. byte-for-byte the previous behaviour.
+ *
  * This module only CHOOSES a provider. It never bypasses the rate limit,
  * concurrency cap, duplicate detection or daily budget in
  * lib/api-security.ts — those run before any of this is reached.
  */
 
-export type BulkContext = {
-  /** 0-based position of this practical within its job. */
-  index: number;
-  /** Total practicals in the job. */
-  total: number;
-};
+/** Re-exported under its historical name so existing callers keep compiling;
+ *  the shape itself now lives in lib/bulk-limits.ts (see the note there on why
+ *  it cannot live next to the router). */
+export type BulkContext = BulkJobContext;
 
 /**
  * Whether a job of `total` practicals should be spread across providers.
  *
- * Returns false for small jobs regardless of health — the failover chain
- * already handles those, and fanning out a 3-item job buys nothing while
- * costing voice consistency.
+ * Returns false for small jobs regardless of health or mode — the failover
+ * chain already handles those, and fanning out a 3-item job buys nothing
+ * while costing voice consistency.
  */
-export function shouldDistribute(total: number, task: TaskType = "default"): boolean {
+export function shouldDistribute(
+  total: number,
+  task: TaskType = "default",
+  mode?: BulkMode
+): boolean {
   if (total < BULK_CONFIG.distributeThreshold) return false;
 
   const chain = resolveChain(task);
   // Nothing to spread across.
   if (chain.length < 2) return false;
 
-  if (!BULK_CONFIG.preferSingleModelWhenHealthy) return true;
+  // Fast: size alone is the trigger. The user has explicitly accepted that
+  // voice may vary between practicals in exchange for the job finishing
+  // sooner, so primary health is not consulted at all.
+  if (mode === "fast") return true;
+
+  // Accurate: one voice for the whole manual. Fanning out is a genuine last
+  // resort — only once the primary can no longer serve the job. This ignores
+  // PREFER_SINGLE_MODEL_WHEN_HEALTHY=false on purpose: the user's per-job
+  // choice outranks the operator's default for that job.
+  // No mode supplied: fall through to the env-configured default below.
+  if (mode === undefined && !BULK_CONFIG.preferSingleModelWhenHealthy) return true;
 
   // Primary still healthy: keep the job on one model for a consistent voice.
   // The instant it cools, this flips to true and the rest of the job fans out.
@@ -79,17 +102,52 @@ function configuredPrimary(task: TaskType): ProviderId | undefined {
  * that the gateway pins to the head of the chain — the remaining providers
  * still follow as failover, so a pinned provider failing costs that one
  * practical, not the job.
+ *
+ * `bulk.attempt` offsets the slot, which is what makes job-level reassignment
+ * real rather than nominal: practical 5 that failed on its first provider is
+ * re-sent with attempt=1 and lands on the NEXT healthy provider instead of
+ * being handed back to the one that just declined it. (The health tracker
+ * usually has the failed provider cooling by then and resolveChain drops it
+ * anyway — the offset is what guarantees a different slot even when it does
+ * not, e.g. a one-off malformed response that did not trip the breaker.)
  */
 export function pickDistributedProvider(
   bulk: BulkContext | undefined,
   task: TaskType = "default"
 ): ProviderId | undefined {
   if (!bulk || bulk.total < 1) return undefined;
-  if (!shouldDistribute(bulk.total, task)) return undefined;
+  if (!shouldDistribute(bulk.total, task, bulk.mode)) return undefined;
 
   const chain = resolveChain(task);
   if (chain.length === 0) return undefined;
 
-  const slot = ((bulk.index % chain.length) + chain.length) % chain.length;
+  const offset = Number.isInteger(bulk.attempt) ? (bulk.attempt as number) : 0;
+  const slot = (((bulk.index + offset) % chain.length) + chain.length) % chain.length;
   return chain[slot].id;
+}
+
+/**
+ * Provider preference for a bulk practical in ACCURATE mode that is being
+ * reassigned after a failure.
+ *
+ * Accurate deliberately returns undefined from pickDistributedProvider while
+ * the primary is healthy — that is the whole point of the mode. But a
+ * practical the chain has already refused still deserves a different starting
+ * provider on its retry, so this offsets from the head of the healthy chain by
+ * the attempt number. Returns undefined on the first attempt (nothing has
+ * failed yet, so the plain priority chain is correct) and whenever there is
+ * nothing to move to.
+ */
+export function pickReassignedProvider(
+  bulk: BulkContext | undefined,
+  task: TaskType = "default"
+): ProviderId | undefined {
+  if (!bulk) return undefined;
+  const attempt = Number.isInteger(bulk.attempt) ? (bulk.attempt as number) : 0;
+  if (attempt <= 0) return undefined;
+
+  const chain = resolveChain(task);
+  if (chain.length < 2) return undefined;
+
+  return chain[attempt % chain.length].id;
 }

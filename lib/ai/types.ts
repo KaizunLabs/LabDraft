@@ -1,4 +1,5 @@
 import type { ProviderId, TaskType } from "@/lib/ai/config";
+import type { BulkJobContext } from "@/lib/bulk-limits";
 
 /**
  * The provider contract every AI backend implements (lib/ai/providers/*).
@@ -19,11 +20,12 @@ import type { ProviderId, TaskType } from "@/lib/ai/config";
 export type AiCallOptions = {
   temperature?: number;
   maxTokens?: number;
-  /** Position of this call within a bulk job, when it belongs to one. Lets
-   *  the gateway spread a large job across providers' separate quotas
+  /** Position of this call within a bulk job, when it belongs to one, plus
+   *  the job's Accurate/Fast intent and which reassignment round this is.
+   *  Lets the gateway spread a large job across providers' separate quotas
    *  (see lib/ai/distribution.ts). Absent for single generation, which keeps
    *  the plain priority-order chain. */
-  bulk?: { index: number; total: number };
+  bulk?: BulkJobContext;
 };
 
 /** Token accounting, when the provider reports it. Every field is optional —

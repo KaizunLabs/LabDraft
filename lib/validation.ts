@@ -167,6 +167,45 @@ export function validateBulkGeneralForm(fields: BulkGeneralFormFields): FieldErr
   return errors;
 }
 
+/**
+ * Validates the practical NUMBERING of a resolved bulk list.
+ *
+ * Separate from validateBulkForm because the numbers come from whichever input
+ * method is active (typed rows, pasted text, or an uploaded document parsed by
+ * the model), so this runs once on the resolved list rather than per-field.
+ *
+ * Uniqueness is enforced rather than assumed, because the practical number is
+ * used as an identity key downstream, not merely as a sort key:
+ * `screenshotSlotKey`/`figureSlotKey` (lib/screenshots.ts) derive a slot from
+ * `${practicalNumber}:${index}`. Two practicals sharing a number therefore
+ * share screenshot and figure slots — the auto-render loop sees the first
+ * one's capture already present and skips the second, so a practical silently
+ * displays and EXPORTS another practical's image. That is a correctness bug in
+ * the produced document, which is why this blocks the run instead of warning.
+ *
+ * The lower bound matters too: an empty number input yields `Number("") === 0`,
+ * which the server rejects with a generic "Invalid input provided." — the user
+ * would see a practical fail with no indication that the number was the cause.
+ */
+export function validateBulkNumbering(items: readonly { number: number }[]): string | undefined {
+  const seen = new Map<number, number>();
+  for (const item of items) {
+    const n = item.number;
+    if (!Number.isInteger(n) || n < 1 || n > 100) {
+      return `Practical numbers must be whole numbers between 1 and 100${
+        Number.isFinite(n) ? ` (found ${n})` : ""
+      }. Fix the numbering and try again.`;
+    }
+    seen.set(n, (seen.get(n) ?? 0) + 1);
+  }
+  for (const [number, count] of seen) {
+    if (count > 1) {
+      return `Practical number ${number} is used ${count} times. Each practical needs its own number — duplicates would share screenshots and figures in the exported manual.`;
+    }
+  }
+  return undefined;
+}
+
 export type BulkFormFields = {
   subject: string;
   language: string;

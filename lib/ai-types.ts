@@ -234,12 +234,46 @@ export function normalizeSections(input: unknown): PracticalSection[] {
   return ordered.length <= 1 && !Array.isArray(input) ? [...PRACTICAL_SECTIONS] : ordered;
 }
 
+/**
+ * One labelled code block within the Code section.
+ *
+ * Exists because a multi-technology practical has genuinely separate source
+ * per technology — an HTML page, its stylesheet and the Python backend are
+ * three files, not one. Before this they were forced into a single `code`
+ * string (the only shape the schema allowed), which merged three languages
+ * into an unlabelled blob AND handed that blob to normalizeCodeBlock under the
+ * joined language name "Python + HTML + CSS" — where the `#` comment-stripper
+ * ran (no C-family match) and truncated CSS hex colours, while the `//`
+ * stripper was skipped (the joined name contains "python"). Splitting the
+ * field is what lets each block be normalized under its OWN language.
+ *
+ * `label` subdivides a technology that warrants more than one block (e.g. two
+ * HTML pages, or a schema file separate from its queries). Null when the
+ * technology has exactly one block, which is the common case.
+ */
+export type CodeBlock = {
+  /** The technology this block is written in — one of the user's selected
+   *  technologies, verbatim, so it can be used both as the display label and
+   *  as the language passed to normalizeCodeBlock. */
+  technology: string;
+  /** Optional finer label within the technology, e.g. a filename. */
+  label?: string | null;
+  code: string;
+};
+
 /** Every field optional so unselected sections simply don't appear in the result. */
 export type PracticalResult = {
   aim?: string;
   theory?: string;
   algorithm?: string;
+  /** Single-technology practicals only — unchanged in shape and meaning. */
   code?: string;
+  /** Multi-technology (stack) practicals only: one or more labelled blocks per
+   *  selected technology, in selection order. Mutually exclusive with `code`
+   *  in practice — a stack job populates this, a single-language job
+   *  populates `code` — so every renderer checks `codeBlocks` first and falls
+   *  back to `code`. */
+  codeBlocks?: CodeBlock[];
   expectedOutput?: string;
   conclusion?: string;
   /** Populated instead of `expectedOutput` when the resolved environment is

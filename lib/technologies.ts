@@ -65,6 +65,26 @@ export function joinStack(items: readonly string[]): string {
   return items.join(STACK_SEPARATOR);
 }
 
+/** True when a resolved `language` string names several technologies rather
+ *  than one. The single check every stack-aware branch reads through. */
+export function isStackLanguage(language: string): boolean {
+  return language.includes(STACK_SEPARATOR);
+}
+
+/**
+ * The individual technologies inside a resolved `language` string.
+ *
+ * Returns a single-element array for an ordinary language, so callers can
+ * treat both uniformly. Order is the user's selection order, which is what
+ * the per-technology code sections are rendered in.
+ */
+export function splitStack(language: string): string[] {
+  return language
+    .split(STACK_SEPARATOR)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 export function isKnownTechnology(name: string): boolean {
   return (TECHNOLOGIES as readonly string[]).includes(name);
 }

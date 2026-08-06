@@ -12,10 +12,12 @@ import {
 } from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
-import { validateBulkForm, type FieldErrors } from "@/lib/validation";
+import { validateBulkForm, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import { deriveLanguageSelection, resolveLanguage } from "@/lib/language";
 import { joinStack, STACK_SEPARATOR, type GenerationMode } from "@/lib/technologies";
+import { DEFAULT_BULK_MODE, type BulkMode } from "@/lib/bulk-limits";
+import { runBulkJob, type BulkChunk, type RunAttemptContext } from "@/lib/practicals/bulk-runner";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
@@ -33,9 +35,9 @@ export type BulkResultItem = { practicalNumber: number; result: PracticalResult 
 export type FailedBulkItem = { number: number; aim: string; error: string };
 
 const DRAFT_KEY = "labdraft_bulk_results_draft";
-/** Base pause between requests; the server allows 10/min so ~4s keeps us safely under. */
-const BASE_PAUSE_MS = 4000;
-/** Backoff waits after a 429 before retrying the same practical. */
+/** Backoff waits after a 429 before retrying the same practical. Still needed
+ *  as a backstop: the runner's pacer keeps the job under the per-minute limit,
+ *  but another tab (or a shared IP) can consume the same budget. */
 const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
 
 type Draft = {
@@ -114,6 +116,13 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   // batch (one stack for every practical, same scope as language/subject).
   const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
   const [stack, setStack] = useState<string[]>([]);
+
+  // Accurate (default) keeps the whole job on one model for a consistent
+  // authorial voice; Fast fans it out across every healthy provider and runs
+  // several practicals at once. Only meaningful for bulk — a single practical
+  // has nothing to fan out — so the toggle is bulk-only and this state never
+  // reaches the single-practical form.
+  const [bulkMode, setBulkMode] = useState<BulkMode>(DEFAULT_BULK_MODE);
 
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
@@ -258,10 +267,12 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     async (
       p: BulkItem,
       signal: AbortSignal,
-      /** Position within this job. Sent so the server can spread a large
-       *  manual across providers' separate quotas instead of draining one.
-       *  Purely advisory — it cannot widen any server-side limit. */
-      bulk?: { index: number; total: number }
+      /** Position within this job, plus the job's Accurate/Fast intent and
+       *  which reassignment round this is. Sent so the server can spread a
+       *  large manual across providers' separate quotas instead of draining
+       *  one, and so a practical that already failed starts somewhere else.
+       *  Purely advisory — none of it can widen any server-side limit. */
+      bulk?: { index: number; total: number; mode: BulkMode; attempt: number }
     ): Promise<BulkResultItem> => {
       // Retry with backoff when the server rate-limits us mid-run.
       for (let attempt = 0; ; attempt++) {
@@ -275,7 +286,14 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
             language: effectiveBulkLanguage,
             sections: toRequestSections(sections),
             environment: bulkEnvironment,
-            ...(bulk ? { bulkIndex: bulk.index, bulkTotal: bulk.total } : {}),
+            ...(bulk
+              ? {
+                  bulkIndex: bulk.index,
+                  bulkTotal: bulk.total,
+                  bulkMode: bulk.mode,
+                  bulkAttempt: bulk.attempt
+                }
+              : {}),
             ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
           }),
           // Combined with a per-attempt timeout: aborts on either the run's
@@ -328,69 +346,75 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       setBulkError(null);
       setRestoredDraft(false);
 
-      const results: BulkResultItem[] = [...existing];
-      const failed: FailedBulkItem[] = [];
-      let cancelled = false;
       const jobStartedAt = performance.now();
+      // Chunks carry their ORIGINAL position, which is the only thing the
+      // recombine keys off. Under Fast-mode concurrency the workers finish in
+      // whatever order the providers respond, so ordering can no longer be a
+      // side effect of the loop the way it was when this ran sequentially.
+      const chunks: BulkChunk<BulkItem>[] = list.map((item, index) => ({ index, item }));
 
-      for (let i = 0; i < list.length; i++) {
-        if (isStale()) return;
-        if (controller.signal.aborted) {
-          cancelled = true;
-          failed.push(
-            ...list.slice(i).map((item) => ({
-              ...item,
-              error: "Cancelled before generation"
-            }))
-          );
-          break;
-        }
-        setBulkProgress({ current: i + 1, total: list.length, phase: "generating" });
-        try {
-          const item = await fetchOnePractical(list[i], controller.signal, {
-            index: i,
-            total: list.length
+      const summary = await runBulkJob<BulkItem, BulkResultItem>({
+        chunks,
+        mode: bulkMode,
+        signal: controller.signal,
+        // A whole-run cancellation must not burn the reassignment budget:
+        // there is nothing to reassign to. A per-request TIMEOUT also surfaces
+        // as an AbortError but leaves controller.signal unaborted, and that
+        // one IS worth reassigning — same distinction the old loop drew.
+        isFatal: (e) =>
+          e instanceof DOMException && e.name === "AbortError" && controller.signal.aborted,
+        runOne: (item, context: RunAttemptContext) =>
+          fetchOnePractical(item, controller.signal, {
+            index: context.index,
+            total: context.total,
+            mode: context.mode,
+            attempt: context.attempt
+          }),
+        onResult: (ordered) => {
+          if (isStale()) return;
+          // Persist on every success — a finished practical must survive
+          // anything that happens to the rest of the batch. `ordered` is
+          // already sorted by original index, so a mid-run refresh never
+          // restores a scrambled draft.
+          commitResults([...existing, ...ordered.map((r) => r.value)]);
+        },
+        onSettled: (outcome, completed, total) => {
+          if (isStale()) return;
+          if (outcome.ok) incrementPracticals(1);
+          setBulkProgress({
+            current: Math.min(completed + 1, total),
+            total,
+            phase: "generating"
           });
+        },
+        // The pacer replaced the old fixed inter-request sleep, so it is now
+        // the thing that makes a job visibly wait. Keep reporting that as the
+        // existing "pausing" phase rather than letting the bar sit still.
+        onPacing: (waiting) => {
           if (isStale()) return;
-          results.push(item);
-          // Persist right away — this practical must survive anything that
-          // happens to the rest of the batch.
-          commitResults(results);
-          incrementPracticals(1);
-        } catch (e) {
-          if (isStale()) return;
-          // An AbortError can come from two different signals combined
-          // inside fetchOnePractical: this run's own cancel/discard signal,
-          // or the per-request timeout layered on top of it. Only the
-          // former is a whole-run cancellation — a timeout is a per-item
-          // failure like any other, and the run continues to the next one.
-          if (e instanceof DOMException && e.name === "AbortError" && controller.signal.aborted) {
-            cancelled = true;
-            failed.push(
-              ...list.slice(i).map((item) => ({
-                ...item,
-                error: "Cancelled before generation"
-              }))
-            );
-            break;
-          }
-          failed.push({ ...list[i], error: friendlyFetchErrorMessage(e, "Unknown error") });
+          setBulkProgress((prev) =>
+            prev ? { ...prev, phase: waiting ? "pausing" : "generating" } : prev
+          );
         }
-        if (i < list.length - 1 && !controller.signal.aborted) {
-          setBulkProgress({ current: i + 2, total: list.length, phase: "pausing" });
-          await sleep(BASE_PAUSE_MS, controller.signal);
-        }
-      }
+      });
 
       if (isStale()) return;
+
+      const results: BulkResultItem[] = [...existing, ...summary.results.map((r) => r.value)];
+      const cancelled = summary.cancelled;
+      const failed: FailedBulkItem[] = summary.failures.map(({ index, error }) => ({
+        ...list[index],
+        error
+      }));
 
       // One-line summary per bulk job. Deliberately carries NO provider names:
       // which model served each practical is server-side information (see the
       // gateway's per-request `[LabDraft AI]` lines, which do record it), and
       // the client must not learn or leak it.
       console.info(
-        `[LabDraft AI] bulk job total=${list.length} succeeded=${results.length - existing.length} ` +
-          `failed=${failed.length} elapsed=${Math.round(performance.now() - jobStartedAt)}ms` +
+        `[LabDraft AI] bulk job mode=${bulkMode} total=${list.length} ` +
+          `succeeded=${results.length - existing.length} failed=${failed.length} ` +
+          `elapsed=${Math.round(performance.now() - jobStartedAt)}ms` +
           (cancelled ? " cancelled=true" : "")
       );
 
@@ -416,7 +440,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       setBulkGenerating(false);
       setBulkProgress(null);
     },
-    [commitResults, fetchOnePractical]
+    [bulkMode, commitResults, fetchOnePractical]
   );
 
   async function handleGenerateAll() {
@@ -504,6 +528,18 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
         setBulkGenerating(false);
         setBulkProgress(null);
         setBulkError("Add at least one practical with an aim.");
+        return;
+      }
+
+      // The one choke point every input method converges on — typed rows,
+      // pasted text and an uploaded document's parsed numbers all land here.
+      // Checked BEFORE the destructive reset below, so a numbering mistake
+      // never costs the user their previous batch or saved draft.
+      const numberingError = validateBulkNumbering(list);
+      if (numberingError) {
+        setBulkGenerating(false);
+        setBulkProgress(null);
+        setBulkError(numberingError);
         return;
       }
 
@@ -660,6 +696,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setBulkCustomLanguage("");
     setGenerationMode("single");
     setStack([]);
+    setBulkMode(DEFAULT_BULK_MODE);
     setBulkEnvironment("auto");
     setShowExecutionPath(false);
     setExecutionPath("");
@@ -705,6 +742,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setGenerationMode,
     stack,
     setStack,
+    bulkMode,
+    setBulkMode,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,

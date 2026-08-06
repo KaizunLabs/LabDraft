@@ -681,7 +681,21 @@ function drawPracticalBody(
     y = drawFiguresForSection(ctx, result.figures, "algorithm", practicalNumber, screenshots, y);
   }
 
-  if (result.code?.trim()) {
+  // A multi-technology practical prints one labelled Code block per
+  // technology; a single-language one prints the flat `code` string exactly as
+  // it always has.
+  if (result.codeBlocks?.length) {
+    for (const block of result.codeBlocks) {
+      if (!block.code.trim()) continue;
+      const heading = block.label
+        ? `Code — ${block.technology} (${block.label})`
+        : `Code — ${block.technology}`;
+      y = ensureSectionFits(ctx, y, measureCodeBlockHeight(ctx.doc, block.code, ctx.box.innerWidth));
+      y = drawSectionLabel(ctx, heading, y);
+      y = drawCodeBlock(ctx, block.code, y);
+    }
+    y = drawFiguresForSection(ctx, result.figures, "code", practicalNumber, screenshots, y);
+  } else if (result.code?.trim()) {
     y = ensureSectionFits(ctx, y, measureCodeBlockHeight(ctx.doc, result.code, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, "Code", y);
     y = drawCodeBlock(ctx, result.code, y);

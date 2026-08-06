@@ -1,4 +1,5 @@
-import type { PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
+import type { CodeBlock, PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
+import { isStackLanguage, splitStack } from "@/lib/technologies";
 import {
   getLanguagePromptHint,
   isTerminalEnvironment,
@@ -32,7 +33,10 @@ export const maxDuration = 60;
 /** Descriptions injected into the schema per section, keyed by the JSON field
  *  name. Excludes `steps` — it's never a direct section->field target (see
  *  SECTION_TO_FIELD), only synthesized in place of `expectedOutput` below. */
-const FIELD_SCHEMA_HINT: Record<Exclude<keyof PracticalResult, "steps" | "figures">, string> = {
+const FIELD_SCHEMA_HINT: Record<
+  Exclude<keyof PracticalResult, "steps" | "figures" | "codeBlocks">,
+  string
+> = {
   aim: 'string',
   theory: 'string (200-300 words)',
   algorithm: 'string (step-by-step; use numbered steps like "1. ...\\n2. ...")',
@@ -61,16 +65,36 @@ const STEPS_SCHEMA_HINT =
 const FIGURES_SCHEMA_HINT =
   'array of 0-4 objects (omit or use [] when no figure would genuinely help), each: { "section": one of "theory"|"algorithm"|"code"|"output"|"conclusion" (which section the figure belongs under; MUST be a section you were asked to generate), "caption": string (a short "Figure: ..." label, 3-8 words), "spec": object (ONE of: {"tool":"vscode","filename":string,"language":string,"code":string (the practical\'s own code, verbatim),"terminalOutput":string (what the integrated terminal shows when it runs, or "")} | {"tool":"console","title":string,"command":string (the run command, or ""),"stdout":string} | {"tool":"table","title":string,"columns":[string],"rows":[[string]]} | {"tool":"diagram","title":string,"svg":string (a self-contained <svg>...</svg>, viewBox set, no scripts, no external refs, plain shapes + <text> labels only)} | {"tool":"gui","title":string,"app":"tkinter"|"pygame"|"matplotlib"|"generic","svg":string (the window CONTENTS as a self-contained <svg>...</svg>; the window frame/title bar is added for you)}) }';
 
+/** Schema entry replacing the flat `code` string when the practical spans
+ *  several technologies. One entry per selected technology (more when a
+ *  technology genuinely needs subdividing), each carrying its own source —
+ *  which is what lets every block be validated and normalized under its own
+ *  language instead of under the joined stack name. */
+function codeBlocksSchemaHint(technologies: string[]): string {
+  return (
+    `array of objects, one per technology in this exact order: ${technologies
+      .map((t) => JSON.stringify(t))
+      .join(", ")}. Each: { "technology": exactly one of ${technologies
+      .map((t) => JSON.stringify(t))
+      .join("|")}, "label": string | null (a short filename-style label like "index.html" or "app.py"; use it ONLY when one technology genuinely needs more than one block, otherwise null), "code": string (properly formatted code for THAT technology only; no markdown fences; NO comments of any kind — see requirements) }. ` +
+    `Every listed technology MUST appear at least once. Never put one technology's source inside another's block.`
+  );
+}
+
 function buildResponseSchema(
   fields: (keyof PracticalResult)[],
   useSteps: boolean,
-  useFigures: boolean
+  useFigures: boolean,
+  /** Non-null only for a multi-technology practical that requested Code. */
+  codeTechnologies: string[] | null
 ): string {
-  const lines = fields.map((f) =>
-    f === "expectedOutput" && useSteps
-      ? `  "steps": ${STEPS_SCHEMA_HINT}`
-      : `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<keyof PracticalResult, "steps" | "figures">]}`
-  );
+  const lines = fields.map((f) => {
+    if (f === "expectedOutput" && useSteps) return `  "steps": ${STEPS_SCHEMA_HINT}`;
+    if (f === "code" && codeTechnologies) {
+      return `  "codeBlocks": ${codeBlocksSchemaHint(codeTechnologies)}`;
+    }
+    return `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<keyof PracticalResult, "steps" | "figures" | "codeBlocks">]}`;
+  });
   if (useFigures) lines.push(`  "figures": ${FIGURES_SCHEMA_HINT}`);
   return `{\n${lines.join(",\n")}\n}`;
 }
@@ -117,15 +141,67 @@ function safeNormalizeCode(value: string, language: string): string {
   }
 }
 
+/**
+ * Validates the model's `codeBlocks` array for a multi-technology practical.
+ * Returns null (-> one retry, see generateParsed) when it does not hold
+ * together as per-technology source, which is the same contract `steps` has:
+ * this IS the Code section, so it must parse or be regenerated.
+ *
+ * Each block is normalized under its OWN technology — the fix for the root
+ * cause, since normalizeCodeBlock's comment rules are language-specific and
+ * the joined stack name matched the wrong ones for every technology in it.
+ */
+function parseCodeBlocks(value: unknown, technologies: string[]): CodeBlock[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+
+  const allowed = new Map(technologies.map((t) => [t.toLowerCase(), t]));
+  const blocks: CodeBlock[] = [];
+
+  for (const item of value) {
+    if (!item || typeof item !== "object") return null;
+    const { technology, label, code } = item as Record<string, unknown>;
+    if (typeof technology !== "string" || typeof code !== "string") return null;
+    // Snap to the user's own spelling so the label, the normalizer's language
+    // and the export heading all agree, and reject anything not selected —
+    // a block for a technology nobody asked for has nowhere to render.
+    const canonical = allowed.get(technology.trim().toLowerCase());
+    if (!canonical) return null;
+    const normalized = safeNormalizeCode(code, canonical);
+    if (!normalized.trim()) return null;
+    blocks.push({
+      technology: canonical,
+      label: typeof label === "string" && label.trim() ? label.trim() : null,
+      code: normalized
+    });
+  }
+
+  // Every selected technology must be represented; a stack job that silently
+  // dropped one is exactly the failure this whole change exists to fix.
+  const covered = new Set(blocks.map((b) => b.technology));
+  if (technologies.some((t) => !covered.has(t))) return null;
+
+  // Strict order by the user's selection, so the rendered sections match the
+  // stack they picked regardless of what order the model emitted them in.
+  const rank = new Map(technologies.map((t, i) => [t, i]));
+  return blocks
+    .map((block, i) => ({ block, i }))
+    .sort((a, b) => (rank.get(a.block.technology)! - rank.get(b.block.technology)!) || a.i - b.i)
+    .map(({ block }) => block);
+}
+
 /** Builds a parser that only requires the fields for the requested sections;
  *  any extra keys the model returns are dropped. The `code` field is
  *  normalized here — the single boundary every consumer (screen, PDF, DOCX)
- *  reads through — so none of them has to cope with malformed source. */
+ *  reads through — so none of them has to cope with malformed source. A
+ *  multi-technology practical takes the `codeBlocks` path instead, where the
+ *  same normalization runs per block under that block's own language. */
 function makeParser(
   fields: (keyof PracticalResult)[],
   language: string,
   useSteps: boolean,
-  requestedSections: PracticalSection[]
+  requestedSections: PracticalSection[],
+  /** Non-null only for a multi-technology practical that requested Code. */
+  codeTechnologies: string[] | null
 ) {
   return function parsePracticalResult(content: string): PracticalResult | null {
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
@@ -136,6 +212,12 @@ function makeParser(
         const steps = parseTerminalSteps(parsed.steps);
         if (steps === null) return null;
         result.steps = steps;
+        continue;
+      }
+      if (field === "code" && codeTechnologies) {
+        const blocks = parseCodeBlocks(parsed.codeBlocks, codeTechnologies);
+        if (blocks === null) return null;
+        result.codeBlocks = blocks;
         continue;
       }
       if (typeof parsed[field] !== "string") return null;
@@ -219,7 +301,11 @@ export async function POST(req: Request) {
     // are for the things steps can't express (a summary table, a topology
     // diagram) — the prompt below says so explicitly.
     const useFigures = sections.some((s) => s !== "aim");
-    const responseSchema = buildResponseSchema(fields, useSteps, useFigures);
+    // A multi-technology practical gets one labelled code block per selected
+    // technology instead of one merged string. Null for a single-language
+    // practical, which keeps the flat `code` field byte-for-byte as before.
+    const codeTechnologies = wantsCode && isStackLanguage(language) ? splitStack(language) : null;
+    const responseSchema = buildResponseSchema(fields, useSteps, useFigures, codeTechnologies);
 
     const WRITING_PERSPECTIVES = [
       "concept-first (introducing theoretical concepts and definitions before showing applications)",
@@ -260,10 +346,22 @@ export async function POST(req: Request) {
       );
     }
     if (has("theory")) requirements.push('The "theory" field must be 200-300 words.');
+    if (codeTechnologies) {
+      requirements.push(
+        `This practical spans ${codeTechnologies.length} technologies. Return "codeBlocks" with a SEPARATE block per technology (${codeTechnologies.join(
+          ", "
+        )}) — never one merged listing. Each block contains only that technology's own source: markup in the HTML block, stylesheet rules in the CSS block, server/script code in its own block, and so on. The blocks must fit together as one working project (matching file names, matching class/id names, matching routes and data shapes) so a reader could actually run them side by side.`
+      );
+      requirements.push(
+        'Add a second block for the same technology ONLY when the practical genuinely needs more than one file of it (e.g. two pages, or a schema separate from its queries); give each such block a short "label" like "index.html". A technology with one file must have exactly one block with "label": null.'
+      );
+    }
     if (wantsCode) {
       requirements.push("The code must compile/run as appropriate for the chosen language.");
       requirements.push(
-        'The "code" field must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception. Any explanation belongs in the theory/algorithm sections, never inside the code.'
+        codeTechnologies
+          ? 'Every "code" value inside "codeBlocks" must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception. Any explanation belongs in the theory/algorithm sections, never inside the code.'
+          : 'The "code" field must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception. Any explanation belongs in the theory/algorithm sections, never inside the code.'
       );
     }
     if (wantsOutput && useSteps) {
@@ -393,7 +491,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       // It cannot widen any limit — rate limiting, concurrency, duplicate
       // detection and the daily budget have all already run above.
       { temperature: 0.2, maxTokens: 4096, bulk },
-          makeParser(fields, language, useSteps, sections),
+      makeParser(fields, language, useSteps, sections, codeTechnologies),
       deadline,
       timer.mark
     );

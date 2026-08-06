@@ -12,7 +12,15 @@ import {
   MAX_GENERAL_INSTRUCTIONS_LENGTH,
   MAX_GENERAL_TITLE_LENGTH
 } from "./general-practical";
-import { MAX_BULK_PRACTICALS } from "./bulk-limits";
+import {
+  HOUR_LIMIT,
+  isBulkMode,
+  type BulkJobContext,
+  MAX_BULK_PRACTICALS,
+  MAX_CHUNK_REASSIGNMENTS,
+  MAX_CONCURRENT_REQUESTS,
+  MINUTE_LIMIT
+} from "./bulk-limits";
 import { isValidLanguageName } from "./language";
 import { isValidLanguageOrStack, STACK_SEPARATOR } from "./technologies";
 import {
@@ -30,10 +38,11 @@ export { checkDailyBudget };
 const MAX_BODY_BYTES = 200 * 1024;
 const MINUTE_WINDOW_MS = 60_000;
 const HOUR_WINDOW_MS = 3_600_000;
-const MINUTE_LIMIT = 10;
-// High enough that a student can run several 20-practical bulk jobs in one hour.
-const HOUR_LIMIT = 150;
-const MAX_CONCURRENT = 3;
+// Rate/concurrency ceilings now live in lib/bulk-limits.ts (client-safe) so
+// the bulk runner can pace itself below the very numbers enforced here,
+// instead of guessing with a magic sleep. Enforcement is unchanged and still
+// happens only in this module — the client copy is advisory pacing.
+const MAX_CONCURRENT = MAX_CONCURRENT_REQUESTS;
 const DUPLICATE_WINDOW_MS = 3_000;
 
 type IpRecord = {
@@ -350,9 +359,10 @@ export type GenerateInput = {
   programInputs?: string;
   additionalInstructions?: string;
   environment: PracticalEnvironment;
-  /** Position within a bulk job, used only to spread work across providers.
-   *  Advisory: it can never widen quotas or bypass any guard above. */
-  bulk?: { index: number; total: number };
+  /** Position within a bulk job, plus the job's Accurate/Fast intent, used
+   *  only to spread work across providers. Advisory: it can never widen
+   *  quotas or bypass any guard above. */
+  bulk?: BulkJobContext;
 };
 
 const MAX_PROGRAM_INPUTS_LENGTH = 1000;
@@ -408,7 +418,7 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
   // provider serves the request, never whether the request is allowed. Both
   // values are bounded so a hostile client cannot use them to steer routing
   // beyond the real chain length.
-  let bulk: { index: number; total: number } | undefined;
+  let bulk: BulkJobContext | undefined;
   if (raw.bulkTotal !== undefined || raw.bulkIndex !== undefined) {
     const index = Number(raw.bulkIndex);
     const total = Number(raw.bulkTotal);
@@ -420,7 +430,20 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
       total <= MAX_BULK_PRACTICALS &&
       index < total
     ) {
-      bulk = { index, total };
+      // The job's Accurate/Fast intent, and which reassignment round this is.
+      // Both are as advisory as index/total: they steer WHICH provider serves
+      // the request, never whether it is served. An absent or invalid mode
+      // falls back to the operator-level env defaults, which is exactly the
+      // behaviour of every caller that predates this field.
+      const mode = isBulkMode(raw.bulkMode) ? raw.bulkMode : undefined;
+      // Clamped: a hostile client cannot walk the round-robin further than
+      // the reassignment budget the runner itself is allowed.
+      const rawAttempt = Number(raw.bulkAttempt);
+      const attempt =
+        Number.isInteger(rawAttempt) && rawAttempt >= 0
+          ? Math.min(rawAttempt, MAX_CHUNK_REASSIGNMENTS)
+          : 0;
+      bulk = { index, total, mode, attempt };
     }
     // Silently ignored when malformed: routing is a performance concern, and
     // rejecting an otherwise-valid generation over it would be user-hostile.

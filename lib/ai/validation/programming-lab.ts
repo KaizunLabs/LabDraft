@@ -75,6 +75,18 @@ const IMPORT_HEURISTICS: Partial<Record<string, { use: RegExp; importer: RegExp;
   ]
 };
 
+/** Resolves the Code section's text regardless of how it is stored: the flat
+ *  `code` string for a single-language practical, or the concatenated
+ *  per-technology blocks for a stack one. Without this a stack practical would
+ *  read as a missing Code section, since `result.code` is undefined there. */
+function codeText(result: PracticalResult): string {
+  if (!isBlank(result.code)) return result.code as string;
+  if (result.codeBlocks?.length) {
+    return result.codeBlocks.map((b) => b.code).join("\n\n");
+  }
+  return "";
+}
+
 /** Resolves the Output section's text regardless of how it is stored:
  *  `expectedOutput` for IDE practicals, or the `steps[]` transcript for
  *  terminal ones. Returns "" when neither is present. */
@@ -95,8 +107,11 @@ export function validateProgrammingLab(
   const requiredSet = new Set<PracticalSection>(required);
 
   // Per-section text, resolving the output section's dual storage.
-  const textOf = (section: PracticalSection): string =>
-    section === "output" ? outputText(result) : (result[section as keyof PracticalResult] as string) ?? "";
+  const textOf = (section: PracticalSection): string => {
+    if (section === "output") return outputText(result);
+    if (section === "code") return codeText(result);
+    return ((result[section as keyof PracticalResult] as string) ?? "");
+  };
 
   // ── Presence, emptiness, placeholder, per required section ──────────────
   for (const section of required) {
@@ -120,12 +135,31 @@ export function validateProgrammingLab(
   }
 
   // ── Code-specific checks ────────────────────────────────────────────────
-  if (requiredSet.has("code") && !isBlank(result.code)) {
-    const code = result.code as string;
+  if (requiredSet.has("code") && !isBlank(codeText(result))) {
+    const code = codeText(result);
 
     if (!hasBalancedCodeFences(code)) {
       builder.issue("broken-code-block", "Code block has an unbalanced Markdown fence (```).", "code");
       builder.suggest("Fix the Code section — it has an unterminated ``` fence.");
+    }
+
+    // Per-technology check, newly possible: a stack's joined language name
+    // ("Python + HTML + CSS") resolves to null via toKnownLanguage, so before
+    // the code section was split this check silently did nothing for every
+    // stack practical. Each block now carries its own technology, so each can
+    // be checked against the language it claims to be.
+    for (const block of result.codeBlocks ?? []) {
+      const blockLanguage = toKnownLanguage(block.technology);
+      if (!blockLanguage) continue;
+      const detected = detectLanguage(block.code);
+      if (languageSignatureScore(block.code, blockLanguage) === 0 && detected && detected !== blockLanguage) {
+        builder.warn(
+          "language-mismatch",
+          `The ${block.technology} code block reads like ${detected}.`,
+          "code"
+        );
+        builder.suggest(`Confirm the ${block.technology} block contains ${block.technology}, not ${detected}.`);
+      }
     }
 
     const known = toKnownLanguage(options.language);
@@ -159,10 +193,10 @@ export function validateProgrammingLab(
   if (
     requiredSet.has("code") &&
     requiredSet.has("output") &&
-    !isBlank(result.code) &&
+    !isBlank(codeText(result)) &&
     !isBlank(outputText(result))
   ) {
-    if (weaklyRelated(outputText(result), result.code as string, 0.1)) {
+    if (weaklyRelated(outputText(result), codeText(result), 0.1)) {
       builder.warn(
         "output-code-mismatch",
         "Output shares almost no vocabulary with the code — it may not reflect this program.",
@@ -177,9 +211,9 @@ export function validateProgrammingLab(
     requiredSet.has("algorithm") &&
     requiredSet.has("code") &&
     !isBlank(result.algorithm) &&
-    !isBlank(result.code)
+    !isBlank(codeText(result))
   ) {
-    if (weaklyRelated(result.algorithm as string, result.code as string, 0.08)) {
+    if (weaklyRelated(result.algorithm as string, codeText(result), 0.08)) {
       builder.warn(
         "algorithm-code-mismatch",
         "Algorithm shares almost no vocabulary with the code — they may describe different logic.",
