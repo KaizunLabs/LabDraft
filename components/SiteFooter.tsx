@@ -43,6 +43,9 @@ export default function SiteFooter() {
               >
                 Bulk Generation
               </Link>
+              <Link href="/about" className="transition-colors hover:text-ld-text">
+                About &amp; How to Use
+              </Link>
             </nav>
           </div>
 
