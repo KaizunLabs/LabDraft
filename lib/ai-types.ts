@@ -95,8 +95,39 @@ export type WiresharkPacket = {
  * model's own generated data. All variants are optional to the pipeline: an
  * absent or invalid spec falls back to the terminal skin (command + stdout).
  */
+/**
+ * Which desktop the auto-rendered terminal figure imitates.
+ *
+ * Separate from `variant` (which shell/distro) because the two are orthogonal
+ * questions that happen to be answered together: `variant` decides the prompt
+ * for a Linux window, `os` decides the window chrome and, for "windows",
+ * swaps the session to PowerShell. Defaults to WINDOWS — most students
+ * submitting a lab manual are running one.
+ */
+export const TERMINAL_OS_OPTIONS = ["windows", "mac"] as const;
+export type TerminalOs = (typeof TERMINAL_OS_OPTIONS)[number];
+
+export const DEFAULT_TERMINAL_OS: TerminalOs = "windows";
+
+export const TERMINAL_OS_LABELS: Record<TerminalOs, string> = {
+  windows: "Windows",
+  mac: "macOS / Linux"
+};
+
+export function isTerminalOs(value: unknown): value is TerminalOs {
+  return typeof value === "string" && (TERMINAL_OS_OPTIONS as readonly string[]).includes(value);
+}
+
 export type ScreenshotSpec =
-  | { tool: "terminal"; variant: "kali" | "linux"; command: string; stdout: string }
+  | {
+      tool: "terminal";
+      variant: "kali" | "linux";
+      command: string;
+      stdout: string;
+      /** Absent means the historical macOS chrome, so any spec written before
+       *  this option existed still renders exactly as it used to. */
+      os?: TerminalOs;
+    }
   | { tool: "nmap"; target: string; startedAt: string; elapsed: string; ports: NmapPort[] }
   | { tool: "jadx"; className: string; packageTree: string[]; decompiledJava: string }
   | { tool: "wireshark"; filter: string; packets: WiresharkPacket[] }

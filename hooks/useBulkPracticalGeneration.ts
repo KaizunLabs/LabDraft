@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import {
+  DEFAULT_TERMINAL_OS,
   OPTIONAL_SECTIONS,
   resolveEffectiveEnvironment,
   type PracticalEnvironment,
   type PracticalLanguage,
   type PracticalResult,
-  type PracticalSection
+  type PracticalSection,
+  type TerminalOs
 } from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
@@ -159,6 +161,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   // "auto" (the default) applies to every practical in this batch, same
   // scope as language/subject — see resolveEffectiveEnvironment (ai-types.ts).
   const [bulkEnvironment, setBulkEnvironment] = useState<PracticalEnvironment>("auto");
+  // Applies to every practical in this batch, same scope as language/subject.
+  const [bulkTerminalOs, setBulkTerminalOsState] = useState<TerminalOs>(DEFAULT_TERMINAL_OS);
   const effectiveBulkEnvironment = useMemo(
     () => resolveEffectiveEnvironment(bulkEnvironment, effectiveBulkLanguage, bulkSubject),
     [bulkEnvironment, effectiveBulkLanguage, bulkSubject]
@@ -177,8 +181,19 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     attachScreenshot,
     autoAttachScreenshot,
     removeScreenshot,
+    refreshAutoScreenshots,
     resetScreenshots
   } = useScreenshotMap();
+
+  /** See the single form's setTerminalOs — changing the style changes how the
+   *  figures are drawn, so auto captures are dropped and refilled. */
+  const setBulkTerminalOs = useCallback(
+    (next: TerminalOs) => {
+      setBulkTerminalOsState(next);
+      refreshAutoScreenshots();
+    },
+    [refreshAutoScreenshots]
+  );
 
   useEffect(() => {
     setSectionsState(loadSectionPrefs());
@@ -698,6 +713,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setStack([]);
     setBulkMode(DEFAULT_BULK_MODE);
     setBulkEnvironment("auto");
+    setBulkTerminalOsState(DEFAULT_TERMINAL_OS);
     setShowExecutionPath(false);
     setExecutionPath("");
     setAdditionalInstructions("");
@@ -747,6 +763,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
+    bulkTerminalOs,
+    setBulkTerminalOs,
     effectiveBulkEnvironment,
     screenshots,
     includeScreenshots,

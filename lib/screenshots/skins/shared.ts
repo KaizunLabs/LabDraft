@@ -36,8 +36,45 @@ export function trafficLights(): string {
   return `<span style="display:inline-flex;align-items:center;">${dot("#ff5f57")}${dot("#febc2e")}${dot("#28c840")}</span>`;
 }
 
-/** Wraps a skin body in a window frame with a titlebar. `accent` tints the
- *  titlebar text; `bg`/`titlebarBg` set the window and bar colors. */
+/**
+ * Which OS the window chrome imitates.
+ *
+ * "mac" is the original look every skin was written against — rounded corners
+ * and traffic lights. "windows" is the Windows Terminal / VS Code integrated
+ * terminal look: square corners, caption buttons on the RIGHT, title aligned
+ * left after a small tab strip.
+ *
+ * Only the generic terminal skin offers the choice today; the tool-specific
+ * skins (nmap, jadx, wireshark, burp) keep the default, since a Windows-framed
+ * jadx would be claiming something about the capture that nobody asked for.
+ */
+export type WindowChrome = "mac" | "windows";
+
+export const DEFAULT_WINDOW_CHROME: WindowChrome = "mac";
+
+/** Minimise / maximise / close, drawn as strokes rather than glyphs so they
+ *  render identically without depending on Segoe MDL2 being installed. */
+function captionButtons(fg: string): string {
+  const box = (inner: string) =>
+    `<span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:22px;">${inner}</span>`;
+  const line = (style: string) =>
+    `<span style="display:inline-block;background:${fg};${style}"></span>`;
+  return (
+    `<span style="display:inline-flex;align-items:center;">` +
+    box(line("width:10px;height:1px;")) +
+    box(`<span style="display:inline-block;width:9px;height:9px;border:1px solid ${fg};"></span>`) +
+    box(
+      `<span style="position:relative;display:inline-block;width:10px;height:10px;">` +
+        line("position:absolute;left:0;top:4px;width:10px;height:1px;transform:rotate(45deg);") +
+        line("position:absolute;left:0;top:4px;width:10px;height:1px;transform:rotate(-45deg);") +
+        `</span>`
+    ) +
+    `</span>`
+  );
+}
+
+/** Wraps a skin body in a window frame with a titlebar. `chrome` selects the
+ *  macOS or Windows treatment; `titlebarBg`/`bodyBg` set the colours. */
 export function windowFrame(opts: {
   title: string;
   titlebarBg: string;
@@ -46,7 +83,24 @@ export function windowFrame(opts: {
   width: number;
   body: string;
   showLights?: boolean;
+  chrome?: WindowChrome;
 }): string {
+  const chrome = opts.chrome ?? DEFAULT_WINDOW_CHROME;
+
+  if (chrome === "windows") {
+    // Square corners, a tighter shadow, and the title left-aligned with the
+    // caption buttons hard right — the three cues that read as "Windows"
+    // rather than "macOS" at a glance.
+    return `<div style="width:${opts.width}px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,0.42);font-family:${SANS_STACK};border:1px solid rgba(255,255,255,0.06);">
+  <div style="display:flex;align-items:center;background:${opts.titlebarBg};padding:0 0 0 12px;height:32px;">
+    <span style="color:${opts.titlebarFg};font-size:12px;font-weight:400;letter-spacing:0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.title)}</span>
+    <span style="flex:1;"></span>
+    ${captionButtons(opts.titlebarFg)}
+  </div>
+  <div style="background:${opts.bodyBg};">${opts.body}</div>
+</div>`;
+  }
+
   const lights = opts.showLights === false ? "" : trafficLights();
   return `<div style="width:${opts.width}px;border-radius:10px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,0.35);font-family:${SANS_STACK};">
   <div style="display:flex;align-items:center;gap:10px;background:${opts.titlebarBg};padding:9px 12px;">

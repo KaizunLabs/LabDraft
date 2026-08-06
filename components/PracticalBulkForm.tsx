@@ -73,6 +73,8 @@ export default function PracticalBulkForm({
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
+    bulkTerminalOs,
+    setBulkTerminalOs,
     effectiveBulkEnvironment,
     screenshots,
     includeScreenshots,
@@ -278,7 +280,15 @@ export default function PracticalBulkForm({
         </div>
 
         <div className="mt-4">
-          <EnvironmentField value={bulkEnvironment} onChange={setBulkEnvironment} idPrefix="bulk-environment" />
+          <EnvironmentField
+            value={bulkEnvironment}
+            onChange={setBulkEnvironment}
+            idPrefix="bulk-environment"
+            os={bulkTerminalOs}
+            onOsChange={setBulkTerminalOs}
+            language={effectiveBulkLanguage}
+            subject={bulkSubject}
+          />
           <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
         </div>
 
@@ -450,6 +460,7 @@ export default function PracticalBulkForm({
                         practicalNumber={item.practicalNumber}
                         language={effectiveBulkLanguage}
                         environment={effectiveBulkEnvironment === "kali" ? "kali" : "linux"}
+                        terminalOs={bulkTerminalOs}
                         screenshots={screenshots}
                         onAttachScreenshot={attachScreenshot}
                         onRemoveScreenshot={removeScreenshot}

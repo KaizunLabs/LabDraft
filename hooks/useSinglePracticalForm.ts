@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import {
   OPTIONAL_SECTIONS,
   resolveEffectiveEnvironment,
+  DEFAULT_TERMINAL_OS,
   type PracticalEnvironment,
+  type TerminalOs,
   type PracticalLanguage,
   type PracticalResult,
   type PracticalSection
@@ -70,6 +72,10 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
   // who never touches this sees any change in behavior. See
   // resolveEffectiveEnvironment (lib/ai-types.ts).
   const [environment, setEnvironment] = useState<PracticalEnvironment>("auto");
+  // Which desktop the auto-rendered terminal figures imitate. Defaults to
+  // Windows (see DEFAULT_TERMINAL_OS) — most students submitting a lab manual
+  // are on one, and the previous macOS-only look was the odd default.
+  const [terminalOs, setTerminalOsState] = useState<TerminalOs>(DEFAULT_TERMINAL_OS);
   // Screenshot slots for terminal-environment steps, keyed by
   // lib/screenshots.ts's screenshotSlotKey. Session-only — never persisted,
   // reset on every new generation. Auto-rendered tool-skin captures and
@@ -83,8 +89,21 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
     attachScreenshot,
     autoAttachScreenshot,
     removeScreenshot,
+    refreshAutoScreenshots,
     resetScreenshots
   } = useScreenshotMap();
+
+  /** Changing the terminal style changes how the figures are DRAWN, so the
+   *  already-rendered auto captures are dropped and refilled from the new
+   *  spec. Without this the preview and the export would keep showing the
+   *  previous desktop's chrome. User uploads are untouched. */
+  const setTerminalOs = useCallback(
+    (next: TerminalOs) => {
+      setTerminalOsState(next);
+      refreshAutoScreenshots();
+    },
+    [refreshAutoScreenshots]
+  );
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -202,6 +221,8 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
     setPracticalNumber,
     environment,
     setEnvironment,
+    terminalOs,
+    setTerminalOs,
     effectiveEnvironment,
     screenshots,
     includeScreenshots,

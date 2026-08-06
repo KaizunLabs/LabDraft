@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { PracticalResult, PracticalSection } from "@/lib/ai-types";
+import type { PracticalResult, PracticalSection, TerminalOs } from "@/lib/ai-types";
 import GeneratedFigures, { type FigureItem } from "@/components/GeneratedFigures";
 import ScreenshotSlot from "@/components/ScreenshotSlot";
 import type { ScreenshotAsset } from "@/lib/screenshots";
@@ -23,6 +23,10 @@ type Props = {
    *  matches what the PDF/DOCX exports show. */
   language?: string;
   environment?: "linux" | "kali";
+  /** Which desktop the auto-rendered terminal figures imitate. Undefined keeps
+   *  the historical macOS chrome, so callers that predate the option are
+   *  unaffected. */
+  terminalOs?: TerminalOs;
   screenshots?: Record<string, ScreenshotAsset>;
   onAttachScreenshot?: (slotKey: string, asset: ScreenshotAsset) => void;
   onRemoveScreenshot?: (slotKey: string) => void;
@@ -76,6 +80,7 @@ export default function ResultSections({
   practicalNumber = 1,
   language = "Python",
   environment = "linux",
+  terminalOs,
   screenshots,
   onAttachScreenshot,
   onRemoveScreenshot,
@@ -112,7 +117,7 @@ export default function ResultSections({
         if (!step.screenshotHint) continue;
         const slotKey = screenshotSlotKey(practicalNumber, i);
         if (screenshotsRef.current?.[slotKey]) continue;
-        const spec = resolveStepScreenshotSpec(step, environment);
+        const spec = resolveStepScreenshotSpec(step, environment, terminalOs);
         if (!spec) continue;
         const asset = await renderSpecToPng(spec);
         if (!cancelled && asset) onAutoFillScreenshot(slotKey, asset);
@@ -122,7 +127,7 @@ export default function ResultSections({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [steps, autoScreenshots, environment, practicalNumber, onAutoFillScreenshot]);
+  }, [steps, autoScreenshots, environment, terminalOs, practicalNumber, onAutoFillScreenshot]);
 
   // Section-anchored figures (available in every environment, unlike step
   // screenshots). Indexed by the figure's position in result.figures so the

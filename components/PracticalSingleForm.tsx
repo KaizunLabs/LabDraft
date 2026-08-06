@@ -57,6 +57,8 @@ export default function PracticalSingleForm({
     setStack,
     effectiveLanguage,
     environment,
+    terminalOs,
+    setTerminalOs,
     setEnvironment,
     effectiveEnvironment,
     screenshots,
@@ -269,7 +271,15 @@ export default function PracticalSingleForm({
             </label>
           ) : null}
 
-          <EnvironmentField value={environment} onChange={setEnvironment} idPrefix="single-environment" />
+          <EnvironmentField
+            value={environment}
+            onChange={setEnvironment}
+            idPrefix="single-environment"
+            os={terminalOs}
+            onOsChange={setTerminalOs}
+            language={effectiveLanguage}
+            subject={subject}
+          />
 
           <SectionPicker idPrefix="single" selected={sections} onChange={setSections} />
 
@@ -348,6 +358,7 @@ export default function PracticalSingleForm({
                 practicalNumber={practicalNumber}
                 language={effectiveLanguage}
                 environment={effectiveEnvironment === "kali" ? "kali" : "linux"}
+                terminalOs={terminalOs}
                 screenshots={screenshots}
                 onAttachScreenshot={attachScreenshot}
                 onRemoveScreenshot={removeScreenshot}

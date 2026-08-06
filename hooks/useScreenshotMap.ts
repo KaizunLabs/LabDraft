@@ -66,6 +66,26 @@ export function useScreenshotMap() {
     }
   }, []);
 
+  /**
+   * Drops only the AUTO-rendered slots, keeping user uploads and leaving the
+   * auto toggle on, so the render loop refills them from the current spec.
+   *
+   * Needed because the loop skips any slot that is already filled: without
+   * this, changing something that alters how a figure is DRAWN (the Mac /
+   * Windows terminal style) would leave the previous render in place, and the
+   * exported PDF would disagree with the control the user just moved.
+   */
+  const refreshAutoScreenshots = useCallback(() => {
+    setScreenshots((prev) => {
+      const next: Record<string, ScreenshotAsset> = {};
+      for (const [key, asset] of Object.entries(prev)) {
+        if (sourcesRef.current[key] === "user") next[key] = asset;
+        else delete sourcesRef.current[key];
+      }
+      return next;
+    });
+  }, []);
+
   const resetScreenshots = useCallback(() => {
     sourcesRef.current = {};
     setScreenshots({});
@@ -81,6 +101,7 @@ export function useScreenshotMap() {
     attachScreenshot,
     autoAttachScreenshot,
     removeScreenshot,
+    refreshAutoScreenshots,
     resetScreenshots
   };
 }

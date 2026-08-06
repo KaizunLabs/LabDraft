@@ -8,9 +8,11 @@
  */
 import {
   GUI_APPS,
+  isTerminalOs,
   MAX_FIGURES_PER_PRACTICAL,
   PRACTICAL_SECTIONS,
   type GuiApp,
+  type TerminalOs,
   type NmapPort,
   type PracticalFigure,
   type PracticalSection,
@@ -146,7 +148,12 @@ export function parseScreenshotSpec(raw: unknown): ScreenshotSpec | null {
       const command = reqStr(r.command);
       if (!command) return null;
       const variant = r.variant === "linux" ? "linux" : "kali";
-      return { tool: "terminal", variant, command, stdout: str(r.stdout) ?? "" };
+      // `os` is optional and only honoured when valid: a model that emits
+      // nothing (or nonsense) leaves it undefined, which renders as the
+      // historical macOS chrome. The USER's choice is applied downstream by
+      // withTerminalOs, so it wins over whatever the model happened to say.
+      const os = isTerminalOs(r.os) ? r.os : undefined;
+      return { tool: "terminal", variant, command, stdout: str(r.stdout) ?? "", os };
     }
     case "nmap": {
       const target = reqStr(r.target);
@@ -267,13 +274,34 @@ export function parseFigures(raw: unknown): PracticalFigure[] {
 /** Fallback spec when a step has a screenshotHint but no (valid) structured
  *  `screenshot`: render a faithful terminal window from its command + output.
  *  The Kali/Linux variant is inferred from the resolved environment. */
-export function deriveTerminalSpec(step: TerminalStep, environment: "linux" | "kali"): ScreenshotSpec {
+export function deriveTerminalSpec(
+  step: TerminalStep,
+  environment: "linux" | "kali",
+  os?: TerminalOs
+): ScreenshotSpec {
   return {
     tool: "terminal",
     variant: environment === "linux" ? "linux" : "kali",
     command: step.command,
-    stdout: step.observation
+    stdout: step.observation,
+    os
   };
+}
+
+/**
+ * Applies the user's chosen desktop to a terminal spec.
+ *
+ * Only the generic terminal skin has a Windows treatment, so every other tool
+ * spec passes through untouched — a Windows-framed nmap or jadx window would
+ * be asserting something about the capture that the user never chose.
+ *
+ * The user's choice deliberately overrides any `os` the model emitted: the
+ * dropdown is an explicit statement about the machine the student is running
+ * on, and the model has no way to know that.
+ */
+export function withTerminalOs(spec: ScreenshotSpec, os: TerminalOs | undefined): ScreenshotSpec {
+  if (!os || spec.tool !== "terminal") return spec;
+  return { ...spec, os };
 }
 
 /** The effective spec for a step's screenshot slot: its validated structured
@@ -281,8 +309,9 @@ export function deriveTerminalSpec(step: TerminalStep, environment: "linux" | "k
  *  no screenshotHint (no slot at all). */
 export function resolveStepScreenshotSpec(
   step: TerminalStep,
-  environment: "linux" | "kali"
+  environment: "linux" | "kali",
+  os?: TerminalOs
 ): ScreenshotSpec | null {
   if (!step.screenshotHint) return null;
-  return step.screenshot ?? deriveTerminalSpec(step, environment);
+  return withTerminalOs(step.screenshot ?? deriveTerminalSpec(step, environment, os), os);
 }
