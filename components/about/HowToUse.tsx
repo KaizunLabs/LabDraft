@@ -66,13 +66,13 @@ const STEPS: Step[] = [
   {
     id: "choose",
     title: "Pick a lab type",
-    body: "Open the generator and choose the kind of practical you are writing — a Programming Lab for anything with code, or a General Practical for physics, chemistry and other non-programming subjects. Then choose whether you are generating a single practical or a whole semester in bulk.",
+    body: "Open the generator and choose the kind of practical you are writing — an Engineering Lab Manual for anything with code, or a General Practical for physics, chemistry and other non-programming subjects. Then choose whether you are generating a single practical or a whole semester in bulk.",
     scene: (
       <div className="tut-scene">
         <div className="tut-row">
           <div className="tut-card tut-card-pick">
             <span className="tut-card-icon" aria-hidden />
-            <span className="tut-card-title">Programming Lab</span>
+            <span className="tut-card-title">Engineering Lab Manual</span>
             <ClickLabel>Click</ClickLabel>
           </div>
           <div className="tut-card">

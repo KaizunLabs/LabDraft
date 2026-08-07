@@ -61,7 +61,7 @@ export default function GeneratorChrome({
             onClick={() => onLabTypeChange("programming")}
             className={tab(labType === "programming")}
           >
-            Programming Lab
+            Engineering Lab Manual
           </button>
           <button
             type="button"

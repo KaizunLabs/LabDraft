@@ -41,7 +41,7 @@ export const metadata: Metadata = {
  *  cards. Here it is the "what it does" beat, before the walkthrough. */
 const PRODUCTS = [
   {
-    title: "Programming Lab Generator",
+    title: "Engineering Lab Manual Generator",
     body: "Input your aim. Get theory, algorithm, code and output — formatted and ready. Bulk-generate a whole semester into one PDF."
   },
   {

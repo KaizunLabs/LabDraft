@@ -29,7 +29,7 @@ export default function SiteFooter() {
                 href={buildProgrammingHref({})}
                 className="transition-colors hover:text-ld-text"
               >
-                Programming Lab
+                Engineering Lab Manual
               </Link>
               <Link href={buildGeneralHref({})} className="transition-colors hover:text-ld-text">
                 General Practical

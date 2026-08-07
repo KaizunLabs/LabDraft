@@ -4,15 +4,15 @@ import FluidTabs from "@/components/FluidTabs";
 import type { PracticalLabType } from "@/lib/lab-types";
 
 const LAB_TYPE_OPTIONS = [
-  { value: "programming", label: "Programming Lab" },
+  { value: "programming", label: "Engineering Lab Manual" },
   { value: "general", label: "General Practical Lab" }
 ] as const;
 
 /**
  * Lab Type switcher shown at the top of the single-practical generator:
- * Programming Lab (the pre-existing generator, untouched) vs General
- * Practical Lab. Fluid segmented control shared with every other mode
- * switcher in the app.
+ * Engineering Lab Manual (the pre-existing generator, untouched — its value is
+ * still "programming") vs General Practical Lab. Fluid segmented control shared
+ * with every other mode switcher in the app.
  */
 export default function LabTypeSelector({
   value,

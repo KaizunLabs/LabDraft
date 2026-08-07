@@ -87,7 +87,7 @@ export default function HomeHero() {
             href="/practical?type=programming"
             icon={<IconCodeBrackets className="h-5 w-5" />}
             illustration={<ProgrammingIllustration />}
-            title="Programming Lab"
+            title="Engineering Lab Manual"
             description="Aim to theory, algorithm, code and output — formatted and ready."
             cta="Generate now"
           />

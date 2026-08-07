@@ -50,17 +50,17 @@ describe("search index shape", () => {
 });
 
 describe("ranking", () => {
-  it("surfaces both Programming Lab modes and Code Studio for a shared language", () => {
+  it("surfaces both Engineering Lab Manual modes and Code Studio for a shared language", () => {
     const results = titles("Python");
-    expect(results).toContain("Programming Lab: Python (Single Practical)");
-    expect(results).toContain("Programming Lab: Python (Multiple Practicals)");
+    expect(results).toContain("Engineering Lab Manual: Python (Single Practical)");
+    expect(results).toContain("Engineering Lab Manual: Python (Multiple Practicals)");
     expect(results).toContain("Code Studio: Python");
   });
 
   it("leads with the generator that owns the language, then Code Studio", () => {
     expect(titles("Python").slice(0, 3)).toEqual([
-      "Programming Lab: Python (Single Practical)",
-      "Programming Lab: Python (Multiple Practicals)",
+      "Engineering Lab Manual: Python (Single Practical)",
+      "Engineering Lab Manual: Python (Multiple Practicals)",
       "Code Studio: Python"
     ]);
   });
@@ -109,7 +109,7 @@ describe("ranking", () => {
   it("falls back to the products when nothing has been searched yet", () => {
     const entries = defaultEntries([]);
     expect(entries.length).toBeGreaterThan(0);
-    expect(entries.map((e) => e.title)).toContain("Programming Lab");
+    expect(entries.map((e) => e.title)).toContain("Engineering Lab Manual");
   });
 
   it("puts resolvable recents first and drops stale ids", () => {

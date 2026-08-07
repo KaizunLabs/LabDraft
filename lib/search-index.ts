@@ -36,7 +36,7 @@ export type SearchEntry = {
   product: SearchProduct;
   /** Primary line, e.g. "Python (Single Practical)". */
   title: string;
-  /** Where this lands, e.g. "Programming Lab". */
+  /** Where this lands, e.g. "Engineering Lab Manual". */
   destination: string;
   description: string;
   href: string;
@@ -47,7 +47,7 @@ export type SearchEntry = {
    *  rather than tuned per entry: a product's own landing row must outrank
    *  its 40 subject rows when its name is typed, and a subject match should
    *  lead with the generator that owns it before its Code Studio namesake
-   *  ("Python" -> Programming Lab single, multiple, then Code Studio).
+   *  ("Python" -> Engineering Lab Manual single, multiple, then Code Studio).
    *  See SEARCH_BOOST below for the four values in play. */
   boost: number;
 };
@@ -55,7 +55,7 @@ export type SearchEntry = {
 /** The four ranking tiers. Kept together so relative order is a property of
  *  this table, not of arithmetic scattered across the builders below. */
 export const SEARCH_BOOST = {
-  /** A product itself — "Programming Lab", "Code Studio". */
+  /** A product itself — "Engineering Lab Manual", "Code Studio". */
   product: 300,
   bulk: 260,
   /** A subject/language in the generator that owns it. */
@@ -137,7 +137,7 @@ const PRODUCT_ENTRIES: SearchEntry[] = [
   {
     id: "product:programming-lab",
     product: "programming-lab",
-    title: "Programming Lab",
+    title: "Engineering Lab Manual",
     destination: "Lab Manual Generator",
     description: "Aim to theory, algorithm, code and output — formatted and ready.",
     href: buildProgrammingHref({}),
@@ -248,7 +248,7 @@ function programmingEntries(): SearchEntry[] {
         id: `programming:${language}:${mode}`,
         product: "programming-lab",
         title: `${language} (${MODE_LABEL[mode]})`,
-        destination: "Programming Lab",
+        destination: "Engineering Lab Manual",
         description:
           mode === "single"
             ? `Theory, algorithm, ${language} code and output for one practical.`
