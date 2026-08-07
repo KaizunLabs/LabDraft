@@ -6,6 +6,7 @@
  * category or subject is a change here and nowhere else.
  */
 import type { ScreenshotSpec } from "./ai-types";
+import { CATALOG_SUBJECTS, SUBJECT_BRANCHES } from "./subjects/catalog";
 
 // Which generator the user is in used to be declared here as `LabType`. It now
 // lives in lib/lab-types.ts as `PracticalLabType`, alongside the wider
@@ -17,100 +18,39 @@ export type GeneralCategory = {
   subjects: readonly string[];
 };
 
-export const GENERAL_CATEGORIES: readonly GeneralCategory[] = [
-  {
-    id: "science-engineering",
-    label: "Science & Engineering",
-    subjects: [
-      "Mathematics",
-      "Physics",
-      "Chemistry",
-      "Applied Physics",
-      "Applied Chemistry",
-      "Electrical Engineering",
-      "Electronics",
-      "Mechanical Engineering",
-      "Civil Engineering",
-      "Environmental Science",
-      "Engineering Graphics",
-      "Material Science",
-      "Statistics"
-    ]
-  },
-  {
-    id: "computer-engineering",
-    label: "Computer Engineering",
-    subjects: [
-      "Artificial Intelligence",
-      "Machine Learning",
-      "Deep Learning",
-      "Data Science",
-      "Operating Systems",
-      "Computer Networks",
-      "Database Management Systems",
-      "Software Engineering",
-      "Compiler Design",
-      "Linux",
-      "Cloud Computing",
-      "Blockchain",
-      "IoT",
-      "Web Technologies"
-    ]
-  },
-  {
-    id: "life-sciences",
-    label: "Life Sciences",
-    subjects: [
-      "Biology",
-      "Botany",
-      "Zoology",
-      "Microbiology",
-      "Biotechnology",
-      "Biochemistry",
-      "Genetics",
-      "Molecular Biology",
-      "Human Anatomy",
-      "Human Physiology",
-      "Plant Physiology",
-      "Ecology",
-      "Immunology",
-      "Bioinformatics"
-    ]
-  },
-  {
-    id: "earth-applied-sciences",
-    label: "Earth & Applied Sciences",
-    subjects: [
-      "Geology",
-      "Geography",
-      "Soil Science",
-      "Agricultural Science",
-      "Horticulture",
-      "Food Science",
-      "Food Technology",
-      "Nutrition & Dietetics",
-      "Dairy Science",
-      "Fisheries Science",
-      "Forestry",
-      "Meteorology"
-    ]
-  },
-  {
-    id: "health-sciences",
-    label: "Health & Pharmaceutical Sciences",
-    subjects: [
-      "Pharmacology",
-      "Pharmaceutics",
-      "Pharmaceutical Chemistry",
-      "Pharmacognosy",
-      "Pathology",
-      "Medical Laboratory Technology",
-      "Nursing",
-      "Biomedical Instrumentation",
-      "Public Health"
-    ]
-  }
-] as const;
+/**
+ * DERIVED, not declared. The categories and subjects now come from the shared
+ * catalog (lib/subjects/catalog.ts), which is generated from the seed in
+ * migration 014 — so the database, the Engineering Lab picker and this list
+ * cannot disagree about what a subject is or which discipline owns it.
+ *
+ * The shape is unchanged on purpose: `{ id, label, subjects }` is what the
+ * selectors, lib/validation.ts, lib/api-security.ts, lib/deep-link.ts and
+ * lib/search-index.ts all consume, and keeping it means this migration is a
+ * change of CONTENT rather than a rewrite of nine call sites.
+ *
+ * What changed in that content: General is now non-engineering only. The old
+ * "Computer Engineering" category and the engineering subjects that sat under
+ * "Science & Engineering" (Electrical, Electronics, Mechanical, Civil,
+ * Engineering Graphics, Material Science) have moved to the Engineering Lab
+ * Manual catalog. Mathematics, Physics and Chemistry split out into their own
+ * disciplines, and Pharmacy & Ayurveda and Design & Applied Arts are new.
+ *
+ * Stale category ids from before that move are handled by
+ * `resolveGeneralCategoryId` below rather than by keeping dead entries here.
+ */
+export const GENERAL_CATEGORIES: readonly GeneralCategory[] = SUBJECT_BRANCHES.filter(
+  (branch) => branch.labType === "general"
+)
+  .slice()
+  .sort((a, b) => a.sortOrder - b.sortOrder)
+  .map((branch) => ({
+    id: branch.id,
+    label: branch.label,
+    subjects: CATALOG_SUBJECTS.filter(
+      (s) => s.labType === "general" && s.branchId === branch.id
+    ).map((s) => s.name)
+  }));
 
 export function getGeneralCategory(id: string): GeneralCategory | undefined {
   return GENERAL_CATEGORIES.find((c) => c.id === id);
@@ -119,6 +59,55 @@ export function getGeneralCategory(id: string): GeneralCategory | undefined {
 /** True when `subject` is one of `categoryId`'s configured subjects. */
 export function isKnownGeneralSubject(categoryId: string, subject: string): boolean {
   return getGeneralCategory(categoryId)?.subjects.includes(subject) ?? false;
+}
+
+/**
+ * Category ids that existed before General became non-engineering only, and
+ * the closest surviving discipline for each.
+ *
+ * These are not aliases in the "same thing, new name" sense — both categories
+ * were SPLIT, so no single target is right for every subject that was in them.
+ * The mapping is therefore a last resort, used only when there is no subject
+ * to resolve against (a category-only deep link, or a restored bulk draft
+ * whose subject has itself moved). When a subject IS available,
+ * `resolveGeneralCategoryId` finds its real owner instead and ignores this
+ * table entirely.
+ *
+ * "computer-engineering" has no honest general equivalent — every subject in
+ * it moved to the Engineering Lab Manual. It maps to the first general
+ * discipline purely so a stale link lands on a usable form rather than a
+ * broken one; the user re-picks, which is the same thing they would do on any
+ * unrecognised link.
+ */
+const LEGACY_GENERAL_CATEGORIES: Record<string, string> = {
+  "science-engineering": "physics",
+  "computer-engineering": "mathematics-statistics"
+};
+
+/**
+ * The current category id for a possibly-stale one.
+ *
+ * Order matters: a subject, when supplied, is stronger evidence than the
+ * category it was saved beside, because subjects moved between disciplines
+ * while keeping their names. So "science-engineering" + "Chemistry" resolves
+ * to `chemistry`, not to this table's `physics` default.
+ *
+ * Returns undefined when nothing can be resolved, so callers keep their
+ * existing "drop it and fall back to the default flow" behaviour rather than
+ * inventing a selection the user did not make.
+ */
+export function resolveGeneralCategoryId(
+  categoryId: string | null | undefined,
+  subject?: string | null
+): string | undefined {
+  if (subject) {
+    const owner = GENERAL_CATEGORIES.find((c) => c.subjects.includes(subject));
+    if (owner) return owner.id;
+  }
+  if (!categoryId) return undefined;
+  if (getGeneralCategory(categoryId)) return categoryId;
+  const mapped = LEGACY_GENERAL_CATEGORIES[categoryId];
+  return mapped && getGeneralCategory(mapped) ? mapped : undefined;
 }
 
 /**
@@ -131,30 +120,24 @@ export const SUBJECT_SECTION_HINTS: Record<string, readonly string[]> = {
   Mathematics: ["Aim", "Theory", "Formulae", "Procedure", "Calculations", "Result", "Viva Questions"],
   Physics: ["Aim", "Theory", "Apparatus", "Procedure", "Observations", "Result", "Precautions", "Viva Questions"],
   Chemistry: ["Aim", "Theory", "Apparatus", "Chemicals Required", "Procedure", "Observations", "Result", "Precautions", "Viva Questions"],
-  "Electrical Engineering": ["Aim", "Theory", "Apparatus", "Circuit Diagram Description", "Procedure", "Observations", "Calculations", "Result", "Precautions", "Viva Questions"],
-  Electronics: ["Aim", "Theory", "Components Required", "Circuit Diagram Description", "Procedure", "Observations", "Result", "Precautions", "Viva Questions"],
-  "Mechanical Engineering": ["Aim", "Theory", "Apparatus", "Procedure", "Observations", "Calculations", "Result", "Precautions", "Viva Questions"],
-  "Civil Engineering": ["Aim", "Theory", "Apparatus", "Procedure", "Observations", "Calculations", "Result", "Precautions", "Viva Questions"],
   "Environmental Science": ["Aim", "Theory", "Materials Required", "Procedure", "Observations", "Result", "Conclusion", "Viva Questions"],
-  "Engineering Graphics": ["Aim", "Theory", "Instruments Required", "Construction Steps", "Result", "Viva Questions"],
   Statistics: ["Aim", "Theory", "Formulae", "Procedure", "Calculations", "Result", "Viva Questions"],
-  "Artificial Intelligence": ["Aim", "Theory", "Algorithm", "Procedure", "Model Explanation", "Observations", "Result", "Conclusion", "Viva Questions"],
-  "Machine Learning": ["Aim", "Theory", "Algorithm", "Procedure", "Model Explanation", "Observations", "Result", "Conclusion", "Viva Questions"],
-  "Deep Learning": ["Aim", "Theory", "Model Architecture", "Algorithm", "Procedure", "Observations", "Result", "Conclusion", "Viva Questions"],
-  "Data Science": ["Aim", "Theory", "Dataset Description", "Procedure", "Analysis", "Observations", "Result", "Conclusion", "Viva Questions"],
-  "Operating Systems": ["Aim", "Theory", "Algorithm", "Steps", "Observations", "Result", "Viva Questions"],
-  "Computer Networks": ["Aim", "Theory", "Apparatus/Tools", "Procedure", "Observations", "Result", "Viva Questions"],
-  "Database Management Systems": ["Aim", "Theory", "Schema Description", "Steps", "Queries Explanation", "Result", "Viva Questions"],
-  "Software Engineering": ["Aim", "Theory", "Methodology", "Steps", "Diagrams Description", "Result", "Conclusion", "Viva Questions"],
-  "Compiler Design": ["Aim", "Theory", "Algorithm", "Steps", "Observations", "Result", "Viva Questions"],
-  Linux: ["Aim", "Theory", "Commands Used", "Steps", "Observations", "Result", "Viva Questions"],
-  "Cloud Computing": ["Aim", "Theory", "Tools/Platform", "Steps", "Observations", "Result", "Conclusion", "Viva Questions"],
-  Blockchain: ["Aim", "Theory", "Tools/Platform", "Steps", "Observations", "Result", "Conclusion", "Viva Questions"],
-  IoT: ["Aim", "Theory", "Components Required", "Circuit/Setup Description", "Procedure", "Observations", "Result", "Viva Questions"],
-  "Web Technologies": ["Aim", "Theory", "Tools Used", "Steps", "Observations", "Result", "Conclusion", "Viva Questions"],
   "Applied Physics": ["Aim", "Theory", "Apparatus", "Procedure", "Observations", "Calculations", "Result", "Precautions", "Viva Questions"],
   "Applied Chemistry": ["Aim", "Theory", "Apparatus", "Chemicals Required", "Procedure", "Observations", "Calculations", "Result", "Precautions", "Viva Questions"],
-  "Material Science": ["Aim", "Theory", "Apparatus", "Specimen Description", "Procedure", "Observations", "Calculations", "Result", "Precautions", "Viva Questions"],
+
+  // Removed with the non-engineering split: hints for Electrical/Electronics/
+  // Mechanical/Civil Engineering, Engineering Graphics, Material Science and
+  // the fourteen Computer Engineering subjects (AI, ML, DBMS, OS, CN, ...).
+  // Those subjects now live in the Engineering Lab Manual catalog, and this
+  // map has exactly one consumer — app/api/generate-general/route.ts — so an
+  // entry for a subject General no longer offers is unreachable by
+  // construction, not merely unused today.
+  //
+  // Worth knowing before restoring any of them: the Engineering Lab Manual
+  // does not consume section hints at all. It generates the fixed
+  // Aim/Theory/Algorithm/Code/Output shape. See the note in docs/BUGS.md and
+  // the handover — a Strength of Materials experiment moving to that
+  // generator is a product question, not something a hint map can fix.
 
   // Life sciences: a wet-lab write-up leads with materials and a stained/
   // mounted observation rather than a calculation, so these lists put

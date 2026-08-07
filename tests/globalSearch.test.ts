@@ -167,11 +167,26 @@ describe("deep-link parsing is defensive", () => {
   });
 
   it("rejects a subject that does not belong to the named category", () => {
+    // The named category loses to the subject's real owner, which is now
+    // mathematics-statistics rather than the retired science-engineering.
     expect(resolveGeneralSelection("life-sciences", "Mathematics")).toEqual({
-      category: "science-engineering",
+      category: "mathematics-statistics",
       subject: "Mathematics"
     });
     expect(resolveGeneralSelection("life-sciences", "Not A Subject")).toBeNull();
+  });
+
+  it("still resolves a link saved against a retired category id", () => {
+    // Links in the wild predate the non-engineering split.
+    expect(resolveGeneralSelection("science-engineering", "Physics")).toEqual({
+      category: "physics",
+      subject: "Physics"
+    });
+    // Category-only: lands on a real discipline instead of degrading.
+    expect(resolveGeneralSelection("science-engineering", null)).not.toBeNull();
+    // A subject that moved to the Engineering Lab has no General home, so it
+    // drops to the default flow exactly like any unknown value.
+    expect(resolveGeneralSelection("computer-engineering", "Machine Learning")).toBeNull();
   });
 
   it("accepts a category on its own by pre-selecting its first subject", () => {

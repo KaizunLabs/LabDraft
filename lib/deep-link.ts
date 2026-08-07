@@ -10,7 +10,12 @@
  * default flow rather than an invalid selection the form cannot submit.
  */
 import { PRACTICAL_LANGUAGES, type PracticalLanguage } from "./ai-types";
-import { GENERAL_CATEGORIES, getGeneralCategory, isKnownGeneralSubject } from "./general-practical";
+import {
+  GENERAL_CATEGORIES,
+  getGeneralCategory,
+  isKnownGeneralSubject,
+  resolveGeneralCategoryId
+} from "./general-practical";
 import type { PracticalLabType } from "./lab-types";
 import { isKnownTechnology } from "./technologies";
 import { CODE_STUDIO_PARAMS, PRACTICAL_PARAMS, type PracticalEntryMode } from "./search-index";
@@ -50,7 +55,12 @@ export function resolveGeneralSelection(
   if (!subject) {
     // Category alone is still useful: it pre-selects the category and its
     // first subject, exactly like picking it from the selector would.
-    const category = categoryId ? getGeneralCategory(categoryId) : undefined;
+    //
+    // Resolved rather than looked up directly, so a link saved against a
+    // category id that predates the non-engineering split still lands on a
+    // real discipline instead of silently degrading to the default flow.
+    const resolvedId = resolveGeneralCategoryId(categoryId);
+    const category = resolvedId ? getGeneralCategory(resolvedId) : undefined;
     return category ? { category: category.id, subject: category.subjects[0] } : null;
   }
   if (categoryId && isKnownGeneralSubject(categoryId, subject)) {

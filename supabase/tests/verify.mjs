@@ -758,10 +758,10 @@ async function main() {
     18
   );
   await expectValue(
-    "267 global subjects seeded",
+    "268 global subjects seeded",
     "select count(*) from public.subjects where user_id is null",
     [],
-    267
+    268
   );
   await expectValue(
     "no seeded row belongs to a user",
@@ -835,7 +835,7 @@ async function main() {
     "B still sees the whole global catalog",
     "select count(*) from public.subjects where user_id is null",
     [],
-    267
+    268
   );
   await mustSucceed(
     "B may reuse the same name privately",
@@ -893,7 +893,7 @@ async function main() {
     "global catalog still intact after both attempts",
     "select count(*) from public.subjects where user_id is null",
     [],
-    267
+    268
   );
   await mustFail(
     "B cannot write branches",

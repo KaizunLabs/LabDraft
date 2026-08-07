@@ -79,7 +79,7 @@ describe("catalog parses out of the migration at all", () => {
   // every equality assertion below trivially pass against two empty lists.
   it("finds every branch and subject", () => {
     expect(seedBranches.length).toBe(18);
-    expect(seedSubjects.length).toBe(267);
+    expect(seedSubjects.length).toBe(268);
   });
 });
 

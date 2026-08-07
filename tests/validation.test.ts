@@ -232,7 +232,7 @@ describe("validateCustomLanguageName", () => {
 
 describe("validateGeneralForm", () => {
   const valid = {
-    category: "science-engineering",
+    category: "physics",
     subject: "Physics",
     practicalNumber: 1,
     title: "To verify Ohm's Law",

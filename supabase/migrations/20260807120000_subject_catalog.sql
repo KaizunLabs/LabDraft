@@ -584,8 +584,14 @@ insert into public.subjects (user_id, lab_type, branch_id, name, abbreviation, a
   (null, 'general', 'earth-applied-sciences', 'Soil Science', null, '{"Soil Chemistry"}'),
   (null, 'general', 'earth-applied-sciences', 'Agricultural Science', null, '{"Agronomy","Agriculture"}'),
   (null, 'general', 'earth-applied-sciences', 'Horticulture', null, '{}'),
-  (null, 'general', 'earth-applied-sciences', 'Food Science', null, '{"Food Technology","Food Chemistry"}'),
-  (null, 'general', 'earth-applied-sciences', 'Nutrition and Dietetics', null, '{"Nutrition","Dietetics"}'),
+  -- Food Science and Food Technology stay SEPARATE rows, and the ampersand in
+  -- "Nutrition & Dietetics" is preserved verbatim. Both were already subjects
+  -- in the pre-catalog General list: merging or respelling them would orphan
+  -- their section hints and break every saved practical and deep link using
+  -- the old name. A catalog migration must not quietly rename user-facing data.
+  (null, 'general', 'earth-applied-sciences', 'Food Science', null, '{"Food Chemistry"}'),
+  (null, 'general', 'earth-applied-sciences', 'Food Technology', null, '{"Food Processing"}'),
+  (null, 'general', 'earth-applied-sciences', 'Nutrition & Dietetics', null, '{"Nutrition","Dietetics"}'),
   (null, 'general', 'earth-applied-sciences', 'Dairy Science', null, '{"Dairy Technology"}'),
   (null, 'general', 'earth-applied-sciences', 'Fisheries Science', null, '{"Aquaculture"}'),
   (null, 'general', 'earth-applied-sciences', 'Forestry', null, '{}'),

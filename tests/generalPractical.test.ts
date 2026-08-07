@@ -25,10 +25,16 @@ const result: GeneralPracticalResult = {
 };
 
 describe("general practical configuration", () => {
-  it("has the two Phase 2 categories with non-empty subject lists", () => {
+  it("has non-empty, labelled categories", () => {
+    // The old "science-engineering" and "computer-engineering" ids are gone:
+    // General is non-engineering only now, and both of those categories were
+    // split rather than renamed. Pinned here so their absence is a deliberate
+    // assertion rather than something a future edit quietly reintroduces.
     const ids = GENERAL_CATEGORIES.map((c) => c.id);
-    expect(ids).toContain("science-engineering");
-    expect(ids).toContain("computer-engineering");
+    expect(ids).not.toContain("science-engineering");
+    expect(ids).not.toContain("computer-engineering");
+    expect(ids).toContain("physics");
+    expect(ids).toContain("life-sciences");
     for (const cat of GENERAL_CATEGORIES) {
       expect(cat.subjects.length).toBeGreaterThan(0);
       expect(cat.label.length).toBeGreaterThan(0);
@@ -36,15 +42,32 @@ describe("general practical configuration", () => {
   });
 
   it("scopes subject membership to its own category", () => {
-    expect(isKnownGeneralSubject("science-engineering", "Physics")).toBe(true);
-    expect(isKnownGeneralSubject("computer-engineering", "Physics")).toBe(false);
-    expect(isKnownGeneralSubject("science-engineering", "Nope")).toBe(false);
+    expect(isKnownGeneralSubject("physics", "Physics")).toBe(true);
+    expect(isKnownGeneralSubject("chemistry", "Physics")).toBe(false);
+    expect(isKnownGeneralSubject("physics", "Nope")).toBe(false);
+  });
+
+  it("no longer offers Computer Engineering subjects at all", () => {
+    const all = GENERAL_CATEGORIES.flatMap((c) => c.subjects);
+    for (const moved of [
+      "Machine Learning",
+      "Operating Systems",
+      "Database Management Systems",
+      "Cloud Computing",
+      "Mechanical Engineering",
+      "Civil Engineering"
+    ]) {
+      expect(all, `${moved} still in General`).not.toContain(moved);
+    }
   });
 
   it("returns a per-subject hint when configured and the default otherwise", () => {
     expect(getSectionHint("Mathematics")).toContain("Formulae");
     expect(getSectionHint("Physics")).toContain("Apparatus");
-    expect(getSectionHint("Operating Systems")).toContain("Steps");
+    expect(getSectionHint("Microbiology")).toContain("Media/Reagents");
+    // Operating Systems used to be hinted here; it is an Engineering Lab
+    // subject now and General falls back for it like any unknown subject.
+    expect(getSectionHint("Operating Systems")).toEqual(DEFAULT_SECTION_HINT);
     expect(getSectionHint("A Brand-New Subject")).toEqual(DEFAULT_SECTION_HINT);
   });
 

@@ -166,7 +166,7 @@ describe("extractJson", () => {
 
 describe("validateGeneralGenerateInput", () => {
   const valid = {
-    category: "science-engineering",
+    category: "physics",
     subject: "Physics",
     practicalNumber: 2,
     title: "To verify Ohm's Law using a voltmeter and ammeter"
@@ -206,10 +206,22 @@ describe("validateGeneralGenerateInput", () => {
 
   it("rejects an unknown category and a cross-category subject", () => {
     expect(validateGeneralGenerateInput({ ...valid, category: "nope" }).ok).toBe(false);
-    expect(validateGeneralGenerateInput({ ...valid, subject: "Linux" }).ok).toBe(false);
+    expect(validateGeneralGenerateInput({ ...valid, subject: "Microbiology" }).ok).toBe(false);
     expect(
-      validateGeneralGenerateInput({ ...valid, category: "computer-engineering", subject: "Linux" }).ok
+      validateGeneralGenerateInput({ ...valid, category: "life-sciences", subject: "Microbiology" })
+        .ok
     ).toBe(true);
+  });
+
+  it("rejects a subject that moved to the Engineering Lab Manual", () => {
+    // The server must not accept a General request for a subject General no
+    // longer offers, whichever category is claimed for it.
+    for (const category of ["physics", "life-sciences", "computer-engineering"]) {
+      expect(
+        validateGeneralGenerateInput({ ...valid, category, subject: "Operating Systems" }).ok,
+        category
+      ).toBe(false);
+    }
   });
 
   it("rejects a subject not in the configuration at all", () => {

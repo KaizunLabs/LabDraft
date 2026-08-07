@@ -5,7 +5,11 @@ import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { figureSlotKey } from "@/lib/screenshots";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
-import { GENERAL_CATEGORIES, type GeneralPracticalResult } from "@/lib/general-practical";
+import {
+  GENERAL_CATEGORIES,
+  resolveGeneralCategoryId,
+  type GeneralPracticalResult
+} from "@/lib/general-practical";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateBulkGeneralForm, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
@@ -157,7 +161,15 @@ export function useBulkGeneralPracticalGeneration(
   useEffect(() => {
     const draft = loadDraft();
     if (!draft) return;
-    setBulkCategoryState((prev) => prev || draft.category);
+    // A draft can outlive the catalogue it was saved against. Restoring a
+    // category id that no longer exists would leave the select showing a value
+    // absent from its own options, and client validation would then reject the
+    // batch as an invalid category — the user's saved work would be visible
+    // but ungenerable. Resolving against the draft's own subject first means a
+    // subject that merely changed discipline keeps its practical intact.
+    const restoredCategory =
+      resolveGeneralCategoryId(draft.category, draft.subject) ?? GENERAL_CATEGORIES[0].id;
+    setBulkCategoryState((prev) => prev || restoredCategory);
     setBulkSubject((prev) => prev || draft.subject);
     setBulkResults(draft.results);
     setRestoredDraft(true);

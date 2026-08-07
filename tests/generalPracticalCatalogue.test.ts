@@ -5,6 +5,7 @@ import {
   getGeneralCategory,
   getSectionHint,
   isKnownGeneralSubject,
+  resolveGeneralCategoryId,
   SUBJECT_SECTION_HINTS
 } from "@/lib/general-practical";
 
@@ -36,15 +37,41 @@ describe("catalogue integrity", () => {
     }
   });
 
-  it("keeps the pre-existing categories and their subjects", () => {
-    // The two original categories must survive expansion: their ids are what
-    // any in-flight bulk draft (localStorage) was saved against.
-    expect(getGeneralCategory("science-engineering")?.subjects).toEqual(
-      expect.arrayContaining(["Mathematics", "Physics", "Chemistry", "Statistics"])
+  it("keeps every non-engineering subject the old catalogue offered", () => {
+    // The categories were split, but no SUBJECT a student could already pick
+    // may vanish: its name is what saved practicals, deep links and in-flight
+    // bulk drafts were stored against. The ids moved; these names must not.
+    for (const kept of [
+      "Mathematics",
+      "Physics",
+      "Chemistry",
+      "Applied Physics",
+      "Applied Chemistry",
+      "Statistics",
+      "Environmental Science",
+      "Food Science",
+      "Food Technology",
+      "Nutrition & Dietetics",
+      "Pharmacology",
+      "Biomedical Instrumentation"
+    ]) {
+      expect(allSubjects, `${kept} was dropped`).toContain(kept);
+    }
+  });
+
+  it("resolves the retired category ids rather than stranding them", () => {
+    // A subject is stronger evidence than the category it was saved beside.
+    expect(resolveGeneralCategoryId("science-engineering", "Chemistry")).toBe("chemistry");
+    expect(resolveGeneralCategoryId("science-engineering", "Mathematics")).toBe(
+      "mathematics-statistics"
     );
-    expect(getGeneralCategory("computer-engineering")?.subjects).toEqual(
-      expect.arrayContaining(["Machine Learning", "Operating Systems", "Linux"])
-    );
+    // Category alone still lands somewhere usable.
+    expect(getGeneralCategory(resolveGeneralCategoryId("science-engineering")!)).toBeDefined();
+    expect(getGeneralCategory(resolveGeneralCategoryId("computer-engineering")!)).toBeDefined();
+    // A genuinely unknown id still resolves to nothing, so callers keep their
+    // existing "drop it" fallback.
+    expect(resolveGeneralCategoryId("not-a-category")).toBeUndefined();
+    expect(resolveGeneralCategoryId(null)).toBeUndefined();
   });
 });
 
@@ -72,7 +99,10 @@ describe("expanded coverage", () => {
   it("groups life-science subjects under a life-sciences category", () => {
     expect(isKnownGeneralSubject("life-sciences", "Microbiology")).toBe(true);
     expect(isKnownGeneralSubject("earth-applied-sciences", "Geology")).toBe(true);
-    expect(isKnownGeneralSubject("health-sciences", "Pharmacology")).toBe(true);
+    // Pharmacology moved out of the combined health category into its own
+    // Pharmacy & Ayurveda discipline when General was re-cut.
+    expect(isKnownGeneralSubject("pharmacy-ayurveda", "Pharmacology")).toBe(true);
+    expect(isKnownGeneralSubject("health-sciences", "Pathology")).toBe(true);
   });
 });
 
