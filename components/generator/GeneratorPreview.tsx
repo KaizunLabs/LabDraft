@@ -1,4 +1,5 @@
 import DocumentPreviewCard, { type PreviewSection } from "@/components/ui/DocumentPreviewCard";
+import type { PracticalLabType } from "@/lib/lab-types";
 
 /**
  * The generator's live document preview: the shape of the manual as the form
@@ -42,7 +43,7 @@ export default function GeneratorPreview({
   loading,
   hasResult
 }: {
-  labType: "programming" | "general";
+  labType: PracticalLabType;
   subject: string;
   /** Both form hooks hold this as a number, defaulting to 1. */
   practicalNumber: number;

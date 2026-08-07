@@ -10,9 +10,11 @@
  * that explains precisely which field failed and why is a free schema
  * description for anyone probing the API.
  *
- * Pure module: no imports, no I/O. Safe to unit test and safe to include
+ * Pure module: no I/O, and its only import is the type vocabulary in
+ * lib/lab-types.ts (itself pure). Safe to unit test and safe to include
  * anywhere.
  */
+import { SAVED_LAB_TYPES, type SavedLabType } from "../lab-types";
 
 export type ValidationDeny = { ok: false; status: number; error: string };
 
@@ -21,9 +23,6 @@ const deny = (error = "Invalid input provided.", status = 400): ValidationDeny =
   status,
   error
 });
-
-export const LAB_TYPES = ["programming", "general", "code_studio"] as const;
-export type LabType = (typeof LAB_TYPES)[number];
 
 export const SORT_OPTIONS = ["recent", "oldest", "favorites", "last_opened", "name"] as const;
 export type SortOption = (typeof SORT_OPTIONS)[number];
@@ -73,7 +72,7 @@ function optionalString(value: unknown, max: number): string | null | undefined 
 // ─────────────────────────────────────────────────────────────────────────
 
 export type SavePracticalInput = {
-  labType: LabType;
+  labType: SavedLabType;
   title: string;
   subject: string | null;
   language: string | null;
@@ -92,7 +91,7 @@ export function validateSaveInput(
 ): { ok: true; data: SavePracticalInput } | ValidationDeny {
   if (!isPlainObject(body)) return deny();
 
-  if (typeof body.labType !== "string" || !(LAB_TYPES as readonly string[]).includes(body.labType)) {
+  if (typeof body.labType !== "string" || !(SAVED_LAB_TYPES as readonly string[]).includes(body.labType)) {
     return deny();
   }
 
@@ -133,7 +132,7 @@ export function validateSaveInput(
   return {
     ok: true,
     data: {
-      labType: body.labType as LabType,
+      labType: body.labType as SavedLabType,
       title,
       subject,
       language,
@@ -262,7 +261,7 @@ export type ListQuery = {
   perPage: number;
   offset: number;
   search: string | null;
-  labType: LabType | null;
+  labType: SavedLabType | null;
   subject: string | null;
   language: string | null;
   /** Reserved for collaboration; only 'private' exists in practice today. */
@@ -292,8 +291,8 @@ export function parseListQuery(params: URLSearchParams): ListQuery {
 
   const rawLabType = params.get("labType");
   const labType =
-    rawLabType && (LAB_TYPES as readonly string[]).includes(rawLabType)
-      ? (rawLabType as LabType)
+    rawLabType && (SAVED_LAB_TYPES as readonly string[]).includes(rawLabType)
+      ? (rawLabType as SavedLabType)
       : null;
 
   const rawSort = params.get("sort");

@@ -23,7 +23,7 @@ import { useGeneralPracticalForm } from "@/hooks/useGeneralPracticalForm";
 import { useSinglePracticalForm } from "@/hooks/useSinglePracticalForm";
 import { useFlipShift } from "@/hooks/useFlipShift";
 import { readPracticalDeepLink } from "@/lib/deep-link";
-import type { LabType } from "@/lib/general-practical";
+import type { PracticalLabType } from "@/lib/lab-types";
 
 type EntryChoice = null | "single" | "multiple";
 
@@ -42,7 +42,7 @@ function PracticalGeneratorInner() {
   // ever degrade to the normal flow. No param -> the normal two-step flow.
   const searchParams = useSearchParams();
   const link = readPracticalDeepLink(searchParams);
-  const linkedLabType: LabType | null = link.labType;
+  const linkedLabType: PracticalLabType | null = link.labType;
 
   // Step 1 (Mode): Programming Lab vs General Practical Lab — chosen before
   // anything else, via the labTypeChosen gate below. Step 2 (Single/Multiple)
@@ -50,7 +50,7 @@ function PracticalGeneratorInner() {
   // steps are independent: changing labType later (the in-app tab switcher)
   // doesn't touch entryChoice, and going back from step 2 doesn't re-ask step 1.
   const [labTypeChosen, setLabTypeChosen] = useState(Boolean(linkedLabType));
-  const [labType, setLabType] = useState<LabType>(linkedLabType ?? "programming");
+  const [labType, setLabType] = useState<PracticalLabType>(linkedLabType ?? "programming");
   // Step 2 is only skipped when the link actually specified it — a `mode`
   // param without a `type` would be meaningless, so it is ignored.
   const [entryChoice, setEntryChoice] = useState<EntryChoice>(
@@ -71,7 +71,7 @@ function PracticalGeneratorInner() {
   const bulk = useBulkPracticalGeneration(bulkMethod, { language: linkedLanguage });
   const generalBulk = useBulkGeneralPracticalGeneration(bulkMethod, linkedGeneral);
 
-  function chooseLabType(next: LabType) {
+  function chooseLabType(next: PracticalLabType) {
     setLabType(next);
     setLabTypeChosen(true);
   }

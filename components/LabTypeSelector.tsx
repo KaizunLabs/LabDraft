@@ -1,7 +1,7 @@
 "use client";
 
 import FluidTabs from "@/components/FluidTabs";
-import type { LabType } from "@/lib/general-practical";
+import type { PracticalLabType } from "@/lib/lab-types";
 
 const LAB_TYPE_OPTIONS = [
   { value: "programming", label: "Programming Lab" },
@@ -18,8 +18,8 @@ export default function LabTypeSelector({
   value,
   onChange
 }: {
-  value: LabType;
-  onChange: (next: LabType) => void;
+  value: PracticalLabType;
+  onChange: (next: PracticalLabType) => void;
 }) {
   return (
     <div className="relative z-[1] w-full">

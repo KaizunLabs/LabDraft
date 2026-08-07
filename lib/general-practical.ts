@@ -7,10 +7,9 @@
  */
 import type { ScreenshotSpec } from "./ai-types";
 
-/** Which generator the user is in. "programming" is the pre-existing Lab
- *  Manual Generator, kept exactly as it was; "general" is the Phase 2
- *  non-programming practical generator. */
-export type LabType = "programming" | "general";
+// Which generator the user is in used to be declared here as `LabType`. It now
+// lives in lib/lab-types.ts as `PracticalLabType`, alongside the wider
+// `SavedLabType`, because the two were separate declarations sharing one name.
 
 export type GeneralCategory = {
   id: string;

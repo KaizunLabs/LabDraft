@@ -11,6 +11,7 @@
  */
 import { PRACTICAL_LANGUAGES, type PracticalLanguage } from "./ai-types";
 import { GENERAL_CATEGORIES, getGeneralCategory, isKnownGeneralSubject } from "./general-practical";
+import type { PracticalLabType } from "./lab-types";
 import { isKnownTechnology } from "./technologies";
 import { CODE_STUDIO_PARAMS, PRACTICAL_PARAMS, type PracticalEntryMode } from "./search-index";
 
@@ -18,12 +19,10 @@ import { CODE_STUDIO_PARAMS, PRACTICAL_PARAMS, type PracticalEntryMode } from ".
  *  `ReadonlyURLSearchParams`, so this module needs neither. */
 export type ParamReader = { get(key: string): string | null };
 
-export type LabTypeParam = "programming" | "general";
-
 export type GeneralSelection = { category: string; subject: string };
 
 export type PracticalDeepLink = {
-  labType: LabTypeParam | null;
+  labType: PracticalLabType | null;
   mode: PracticalEntryMode | null;
   /** Only a built-in language; "Other" and unknown values are dropped. */
   language: PracticalLanguage | null;

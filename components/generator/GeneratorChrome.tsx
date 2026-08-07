@@ -2,7 +2,7 @@
 
 import type { PracticalStep } from "@/components/ui/stage-map";
 import StageBar from "@/components/ui/StageBar";
-import type { LabType } from "@/lib/general-practical";
+import type { PracticalLabType } from "@/lib/lab-types";
 
 export type GeneratorMode = "single" | "multiple";
 
@@ -33,8 +33,8 @@ export default function GeneratorChrome({
   onModeChange
 }: {
   step: PracticalStep;
-  labType: LabType;
-  onLabTypeChange: (next: LabType) => void;
+  labType: PracticalLabType;
+  onLabTypeChange: (next: PracticalLabType) => void;
   mode: GeneratorMode;
   onModeChange: (next: GeneratorMode) => void;
 }) {

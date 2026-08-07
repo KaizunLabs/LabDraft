@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { LAB_TYPES, SORT_OPTIONS, VISIBILITIES } from "@/lib/practicals/validation";
+import { SAVED_LAB_TYPES } from "@/lib/lab-types";
+import { SORT_OPTIONS, VISIBILITIES } from "@/lib/practicals/validation";
 
 /**
  * Library filter bar.
@@ -85,7 +86,7 @@ export default function LibraryFilters({
         <Field label="Lab type">
           <select name="labType" defaultValue={state.labType} className="w-full min-w-0 rounded-ldXs border border-ld-border bg-ld-bg px-2.5 py-1.5 text-ld12 text-ld-text transition-colors focus:border-ld-accent focus:outline-none">
             <option value="">All</option>
-            {LAB_TYPES.map((t) => (
+            {SAVED_LAB_TYPES.map((t) => (
               <option key={t} value={t}>
                 {LAB_TYPE_LABELS[t]}
               </option>
