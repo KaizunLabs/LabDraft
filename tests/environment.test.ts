@@ -18,9 +18,35 @@ describe("resolveEffectiveEnvironment", () => {
     expect(resolveEffectiveEnvironment("auto", "Other", "Linux Operating Systems")).toBe("linux");
   });
 
+  it("infers linux for shells whose name has no word boundary before 'shell'", () => {
+    // The regression this guards: `\bshell\b` cannot match inside
+    // "powershell", so every PowerShell practical resolved to "ide" and the
+    // Terminal style control never appeared for it.
+    expect(resolveEffectiveEnvironment("auto", "PowerShell", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "Other", "Shell Scripting")).toBe("linux");
+  });
+
+  it("infers linux for the other shells the technology list offers", () => {
+    expect(resolveEffectiveEnvironment("auto", "Terminal/Bash", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "Linux Commands", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "Other", "Command Prompt")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "Other", "zsh basics")).toBe("linux");
+  });
+
+  it("still prefers kali when both kali and a generic shell word appear", () => {
+    expect(resolveEffectiveEnvironment("auto", "Terminal/Bash", "Kali Linux")).toBe("kali");
+  });
+
   it("falls back to ide for ordinary programming languages", () => {
     expect(resolveEffectiveEnvironment("auto", "Python", "Data Structures")).toBe("ide");
     expect(resolveEffectiveEnvironment("auto", "Java", "")).toBe("ide");
+  });
+
+  it("does not treat a console application as a terminal practical", () => {
+    // "Console Application" is a standard C#/Java IDE practical. Widening the
+    // shell match to cover PowerShell must not drag these in with it.
+    expect(resolveEffectiveEnvironment("auto", "C#", "Console Application")).toBe("ide");
+    expect(resolveEffectiveEnvironment("auto", "Java", "Console Based Banking System")).toBe("ide");
   });
 });
 

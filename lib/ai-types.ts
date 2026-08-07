@@ -68,7 +68,18 @@ export function resolveEffectiveEnvironment(
   if (environment === "ide" || environment === "linux" || environment === "kali") return environment;
   const haystack = `${language} ${subject ?? ""}`.toLowerCase();
   if (/\bkali\b/.test(haystack)) return "kali";
-  if (/\b(linux|bash|shell|unix|ubuntu|debian)\b/.test(haystack)) return "linux";
+  // "shell" needs its own alternation without a leading \b: the word boundary
+  // that correctly anchors "linux" and "bash" is exactly what stopped
+  // "powershell" matching, because there is no boundary between "power" and
+  // "shell". lib/technologies.ts offers PowerShell, so a stack using it was
+  // silently rendering as an IDE practical and hiding the Terminal style
+  // control. cmd/command prompt/zsh/fish are here for the same reason.
+  // Deliberately NOT "console": "Console Application" is a standard C#/Java
+  // IDE practical, and matching it would turn those into terminal transcripts.
+  if (/\b(linux|bash|unix|ubuntu|debian|zsh|fish|cmd|terminal)\b/.test(haystack)) {
+    return "linux";
+  }
+  if (/shell|command prompt/.test(haystack)) return "linux";
   return "ide";
 }
 
