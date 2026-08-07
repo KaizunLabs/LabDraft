@@ -17,7 +17,9 @@ import ProgramInputsField from "@/components/ProgramInputsField";
 import ResultSections from "@/components/ResultSections";
 import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
+import SubjectPicker from "@/components/subjects/SubjectPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
+import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
 import type { PracticalLanguage } from "@/lib/ai-types";
@@ -40,6 +42,7 @@ export default function PracticalSingleForm({
   form: SinglePracticalFormState;
   onBack: () => void;
 }) {
+  const { customSubjects, addSubject } = useCustomSubjects("programming");
   const {
     subject,
     setSubject,
@@ -143,27 +146,33 @@ export default function PracticalSingleForm({
         </div>
 
         <div className="mt-6 grid gap-4">
-          <label className="block">
+          {/* Not a <label> wrapper: the picker owns a combobox whose popover
+              contains its own buttons, and clicking one of those inside a
+              label would re-focus the input and fight the selection. The
+              label is associated by htmlFor instead. */}
+          <div className="block">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-sm font-medium text-ld-text2">Subject name</span>
+              <label htmlFor="single-subject" className="text-sm font-medium text-ld-text2">
+                Subject name
+              </label>
               <CharCounter value={subject} max={100} />
             </div>
-            <input
+            <SubjectPicker
+              labType="programming"
+              inputId="single-subject"
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className={`input-ld${showFieldError("subject") ? " input-ld-invalid" : ""}`}
-              type="text"
-              maxLength={100}
-              placeholder="e.g., Data Structures"
-              aria-invalid={showFieldError("subject")}
-              aria-describedby={showFieldError("subject") ? "single-subject-error" : undefined}
+              onChange={setSubject}
+              customSubjects={customSubjects}
+              onAdd={addSubject}
+              invalid={showFieldError("subject")}
+              describedBy={showFieldError("subject") ? "single-subject-error" : undefined}
             />
             {showFieldError("subject") ? (
               <p id="single-subject-error" className="mt-1 text-xs text-ld-accent">
                 {fieldErrors.subject}
               </p>
             ) : null}
-          </label>
+          </div>
 
           <label className="block">
             <div className="mb-1 text-sm font-medium text-ld-text2">Practical number</div>

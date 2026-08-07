@@ -318,7 +318,10 @@ export function findEntry(id: string): SearchEntry | undefined {
 /** Shown when the palette opens with an empty query and no history. */
 export const POPULAR_QUERIES: readonly string[] = ["Python", "Biology", "SQL", "Physics", "Java", "Chemistry"];
 
-const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
+/** Exported so the subject picker normalizes queries identically. */
+export const normalizeQuery = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
+
+const normalize = normalizeQuery;
 
 /**
  * Scores one haystack against a normalized query.
@@ -329,7 +332,7 @@ const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").tr
  * "HTML/CSS") is the forgiving fallback that makes the palette feel fuzzy
  * without ever ranking a coincidence above a real match.
  */
-function scoreText(haystack: string, needle: string): number {
+export function scoreText(haystack: string, needle: string): number {
   const text = normalize(haystack);
   if (!text) return 0;
   if (text === needle) return 1000;
