@@ -331,3 +331,74 @@ both single-generation hooks, without touching the bulk hooks' existing
 **Resolution**
 Fixed. Verified with 6 tests (success path, header/body shape, backoff timing
 via fake timers, exhaustion, non-429 pass-through, abort mid-backoff).
+
+---
+
+## BUG-012
+
+Title: PowerShell/cmd/zsh practicals silently generated as IDE Code+Output instead of a terminal transcript
+
+Severity: High
+
+Status: Fixed
+
+**Description**
+A practical whose language or subject named PowerShell (or cmd, Command
+Prompt, zsh, fish) with Environment left on "Auto-detect" resolved to the
+`ide` environment. Two consequences, only the second of which was visible:
+
+1. **Generation correctness (the real damage).** The prompt and the renderer
+   both branch on the effective environment. An `ide` result is a single
+   Code + Expected Output pair; a terminal result is a `steps[]` transcript of
+   run-command/observation pairs with screenshot slots. So a PowerShell
+   scripting practical was generated and exported in the wrong shape
+   entirely — not a formatting nit, a wrong document.
+2. **The missing control.** The Mac/Windows "Terminal style" toggle is shown
+   only when the EFFECTIVE environment is a terminal, so it never appeared
+   for these practicals. This is how the bug was noticed.
+
+`lib/technologies.ts` offers PowerShell as a selectable technology, so this
+was reachable through the normal stack picker, not an exotic free-text entry.
+
+**Cause**
+A word-boundary hole in the auto-detect regex in `resolveEffectiveEnvironment`:
+
+```
+/\b(linux|bash|shell|unix|ubuntu|debian)\b/
+```
+
+`\bshell\b` cannot match inside `"powershell"` — there is no word boundary
+between `power` and `shell`, because both are word characters. The same `\b`
+that correctly anchors `linux` and `bash` (and stops `bashful` matching) is
+what excluded every shell whose name embeds "shell" rather than standing alone.
+`cmd`, `command prompt`, `zsh` and `fish` were simply never in the list.
+
+The gap was invisible because the explicit "Terminal / Shell (Linux)" and
+"Terminal / Shell (Kali Linux)" options bypass the regex entirely — the
+control and the rendering both worked perfectly whenever a user selected an
+environment by hand, so only the default path was broken.
+
+**Files involved**
+- `lib/ai-types.ts` (`resolveEffectiveEnvironment`)
+- `components/EnvironmentField.tsx` (consumer — the `showOs` condition)
+- `tests/environment.test.ts`
+
+**Possible Fix**
+Match `shell` and `command prompt` unanchored, and add the remaining shell
+names to the word-boundary alternation.
+
+**Resolution**
+Fixed in commit `f3b9206`. `shell` and `command prompt` now match without a
+leading boundary; `zsh|fish|cmd|terminal` joined the anchored list.
+
+`console` was deliberately NOT added: "Console Application" is a standard
+C#/Java IDE practical, and matching it would have inverted this bug — turning
+correct IDE practicals into terminal transcripts. A test pins that exclusion
+alongside the PowerShell regression.
+
+Note for W8: the report that prompted this was "the Terminal style toggle is
+missing entirely", which did NOT reproduce — the toggle works in both the
+single and bulk Engineering Lab forms on a production build whenever the
+effective environment is a terminal. The UI was fine; the inference feeding it
+was not. Worth remembering that a missing conditional control is more often a
+wrong condition than a lost component.
