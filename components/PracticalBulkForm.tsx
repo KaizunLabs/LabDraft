@@ -17,7 +17,9 @@ import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import ResultSections from "@/components/ResultSections";
 import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
+import SubjectPicker from "@/components/subjects/SubjectPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
+import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
@@ -57,6 +59,7 @@ export default function PracticalBulkForm({
   onChangeInputMethod: () => void;
   onSwitchToOneByOne: () => void;
 }) {
+  const { customSubjects, addSubject } = useCustomSubjects("programming");
   const {
     bulkSubject,
     setBulkSubject,
@@ -179,27 +182,33 @@ export default function PracticalBulkForm({
       <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
         <EngineeringDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
         <div className="relative grid gap-4 sm:grid-cols-2">
-          <label className="block sm:col-span-2">
+          {/* Not a <label> wrapper: the picker's popover contains buttons, and
+              clicking one inside a label re-focuses the input and fights the
+              selection. Associated by htmlFor instead — same as the single
+              form. */}
+          <div className="block sm:col-span-2">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-sm font-medium text-ld-text2">Subject name</span>
+              <label htmlFor="bulk-subject" className="text-sm font-medium text-ld-text2">
+                Subject name
+              </label>
               <CharCounter value={bulkSubject} max={100} />
             </div>
-            <input
+            <SubjectPicker
+              labType="programming"
+              inputId="bulk-subject"
               value={bulkSubject}
-              onChange={(e) => setBulkSubject(e.target.value)}
-              className={`input-ld${showFieldError("subject") ? " input-ld-invalid" : ""}`}
-              type="text"
-              maxLength={100}
-              placeholder="e.g., Data Structures"
-              aria-invalid={showFieldError("subject")}
-              aria-describedby={showFieldError("subject") ? "bulk-subject-error" : undefined}
+              onChange={setBulkSubject}
+              customSubjects={customSubjects}
+              onAdd={addSubject}
+              invalid={showFieldError("subject")}
+              describedBy={showFieldError("subject") ? "bulk-subject-error" : undefined}
             />
             {showFieldError("subject") ? (
               <p id="bulk-subject-error" className="mt-1 text-xs text-ld-accent">
                 {fieldErrors.subject}
               </p>
             ) : null}
-          </label>
+          </div>
           <div className="block sm:col-span-2">
             <span className="tag-label mb-2 block">Generation Mode</span>
             <FluidTabs
