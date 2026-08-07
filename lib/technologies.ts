@@ -9,6 +9,14 @@
  * the AI guidance switch in app/api/code-studio/route.ts already key off
  * these exact strings — renaming them would silently drop real-sandbox
  * execution and tailored guidance for existing users.
+ *
+ * NOT the same list as PRACTICAL_LANGUAGES in lib/ai-types.ts, on purpose.
+ * This one is the stack/Code Studio technology picker: entries are separately
+ * selectable (hence HTML and CSS as two rows, not one "HTML/CSS"), and every
+ * entry has to map to real sandbox and prompt behaviour — which is why there
+ * is no "Other" escape hatch here, and why the practical form's language
+ * picker keeps one. See that file's header for the full reasoning; the two
+ * lists are kept in step by hand and are expected to stay different.
  */
 export const TECHNOLOGIES = [
   "Python",

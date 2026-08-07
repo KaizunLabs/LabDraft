@@ -1,5 +1,33 @@
 import { STACK_SEPARATOR } from "./technologies";
 
+/**
+ * The Engineering Lab Manual's single-language picker.
+ *
+ * DELIBERATELY NOT the same list as TECHNOLOGIES in lib/technologies.ts, and
+ * deliberately not a subset of it. The two answer different questions:
+ *
+ *   PRACTICAL_LANGUAGES  "which language is this practical written in?" — a
+ *                        short list matching what a college lab actually sets,
+ *                        with "HTML/CSS" as ONE entry because a web-page
+ *                        practical is never one without the other, and an
+ *                        "Other" escape hatch because a syllabus can name
+ *                        anything.
+ *   TECHNOLOGIES         "what is Code Studio running / what is in this
+ *                        stack?" — a long list of separately selectable
+ *                        technologies, where HTML and CSS are distinct because
+ *                        you can genuinely pick one alone, and with no "Other"
+ *                        because every entry maps to real sandbox and prompt
+ *                        behaviour that a free-text value would have nothing
+ *                        to key off.
+ *
+ * Merging them was considered and rejected: it would either force "Other" into
+ * Code Studio (where it cannot execute) or split HTML/CSS in the practical
+ * form (where the split is meaningless). They are kept in step by hand, which
+ * is cheap because both change rarely.
+ *
+ * The subject catalog (lib/subjects/catalog.ts) is a third, independent thing
+ * again — what the practical is ABOUT, not what it is written in.
+ */
 export const PRACTICAL_LANGUAGES = [
   "Python",
   "C",

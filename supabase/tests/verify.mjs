@@ -188,7 +188,8 @@ async function main() {
     `select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
      where n.nspname='public' and c.relkind='r' and c.relrowsecurity and c.relforcerowsecurity`,
     [],
-    6
+    // 6 through migration 013, plus subject_branches and subjects (014).
+    8
   );
   await expectValue(
     "versioning + AI metadata columns present (migration 009)",
@@ -747,8 +748,182 @@ async function main() {
     [original]
   );
 
-  // ── 15. Rollback ──────────────────────────────────────────────────────
-  section("15. Rollback verification");
+  // ── 15. Subject catalog (migration 014) ───────────────────────────────
+  section("15. Subject catalog");
+  await asOwner();
+  await expectValue(
+    "18 branches seeded",
+    "select count(*) from public.subject_branches",
+    [],
+    18
+  );
+  await expectValue(
+    "267 global subjects seeded",
+    "select count(*) from public.subjects where user_id is null",
+    [],
+    267
+  );
+  await expectValue(
+    "no seeded row belongs to a user",
+    "select count(*) from public.subjects where user_id is not null",
+    [],
+    0
+  );
+  await expectValue(
+    "every subject's branch agrees on lab_type",
+    `select count(*) from public.subjects s
+       join public.subject_branches b on b.id = s.branch_id
+      where b.lab_type <> s.lab_type`,
+    [],
+    0
+  );
+
+  // The composite FK is the thing that makes a General subject under an
+  // Engineering branch unrepresentable rather than merely absent. Prove it,
+  // because a plain single-column FK would silently allow this.
+  await mustFail(
+    "cannot file a general subject under an engineering branch",
+    `insert into public.subjects (user_id, lab_type, branch_id, name)
+     values (null, 'general', 'computer-science', 'Impossible Subject')`
+  );
+
+  // ── Anonymous read ──
+  // The generator works signed out; a picker that needs a session would make
+  // the anonymous flow worse than the free-text field it replaces.
+  await asAnon();
+  await expectValue(
+    "[1manon can read the global catalog[0m",
+    "select count(*) from public.subjects where lab_type='programming'",
+    [],
+    181
+  );
+  await expectValue(
+    "anon can read branches",
+    "select count(*) from public.subject_branches",
+    [],
+    18
+  );
+  await mustFail(
+    "anon cannot add a subject",
+    `insert into public.subjects (user_id, lab_type, branch_id, name)
+     values (null, 'programming', 'computer-science', 'Anon Injection')`
+  );
+
+  // ── Custom subjects are private ──
+  await asUser(USER_A);
+  await mustSucceed(
+    "A adds a private custom subject",
+    `insert into public.subjects (user_id, lab_type, branch_id, name, abbreviation)
+     values ($1, 'programming', 'computer-science', 'A Private Subject', 'APS')`,
+    [USER_A]
+  );
+  await expectValue(
+    "A sees global + own",
+    "select count(*) from public.subjects where name='A Private Subject'",
+    [],
+    1
+  );
+
+  await asUser(USER_B);
+  await expectValue(
+    "[1mB cannot see A's custom subject[0m",
+    "select count(*) from public.subjects where name='A Private Subject'",
+    [],
+    0
+  );
+  await expectValue(
+    "B still sees the whole global catalog",
+    "select count(*) from public.subjects where user_id is null",
+    [],
+    267
+  );
+  await mustSucceed(
+    "B may reuse the same name privately",
+    `insert into public.subjects (user_id, lab_type, branch_id, name)
+     values ($1, 'programming', 'computer-science', 'A Private Subject')`,
+    [USER_B]
+  );
+  await expectValue(
+    "B's row is B's own, not A's",
+    "select count(*) from public.subjects where name='A Private Subject'",
+    [],
+    1
+  );
+
+  // ── No self-promotion to global ──
+  // The single most important boundary here: a user must never be able to
+  // publish into everyone else's picker. Both halves are tested because
+  // INSERT and UPDATE are separate policies and only one of them failing
+  // would still leave the product broken.
+  await mustFail(
+    "[1mB cannot insert a global (user_id NULL) subject[0m",
+    `insert into public.subjects (user_id, lab_type, branch_id, name)
+     values (null, 'programming', 'computer-science', 'Sneaky Global')`
+  );
+  await mustFail(
+    "[1mB cannot promote their own subject to global[0m",
+    "update public.subjects set user_id = null where user_id = $1",
+    [USER_B]
+  );
+  await mustFail(
+    "B cannot reassign their subject to A",
+    "update public.subjects set user_id = $1 where user_id = $2",
+    [USER_A, USER_B]
+  );
+  // NOTE: these three are `returning`-count assertions, not mustFail, and the
+  // difference matters. A WITH CHECK violation raises (see the three above),
+  // but a USING clause that hides a row makes UPDATE/DELETE simply not match
+  // it — the statement SUCCEEDS having touched nothing. Asserting "raises"
+  // here would fail against a perfectly secure schema, and, worse, asserting
+  // it the other way round would pass against a broken one. What actually
+  // needs proving is that no row changed.
+  await expectRows(
+    "[1mB's edit of a global subject matches no rows[0m",
+    "update public.subjects set name = 'Vandalised' where user_id is null returning id",
+    [],
+    0
+  );
+  await expectRows(
+    "[1mB's delete of the global catalog matches no rows[0m",
+    "delete from public.subjects where user_id is null returning id",
+    [],
+    0
+  );
+  await expectValue(
+    "global catalog still intact after both attempts",
+    "select count(*) from public.subjects where user_id is null",
+    [],
+    267
+  );
+  await mustFail(
+    "B cannot write branches",
+    `insert into public.subject_branches (id, lab_type, label)
+     values ('fake-branch', 'programming', 'Fake')`
+  );
+
+  await asUser(USER_A);
+  await expectRows(
+    "[1mA's delete of B's custom subject matches no rows[0m",
+    "delete from public.subjects where user_id = $1 returning id",
+    [USER_B],
+    0
+  );
+  await mustSucceed(
+    "A can delete their own",
+    "delete from public.subjects where user_id = $1",
+    [USER_A]
+  );
+
+  await asUser(USER_B);
+  await expectValue(
+    "B's custom subject survived A's delete attempt",
+    "select count(*) from public.subjects where user_id = $1",
+    [USER_B],
+    1
+  );
+
+  // ── 16. Rollback ──────────────────────────────────────────────────────
+  section("16. Rollback verification");
   await asOwner();
   const rollbacks = readdirSync(ROLLBACK_DIR)
     .filter((f) => f.endsWith(".sql"))
