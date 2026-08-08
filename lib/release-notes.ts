@@ -41,6 +41,19 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.0",
+    title: "User Accounts & System Overhaul",
+    date: "2026-08-08",
+    highlights: [
+      "User accounts, personal dashboard, and cloud-saved practicals library with version history",
+      "Global subject catalog with 268 subjects across 18 branches and typeahead search",
+      "Fast parallel bulk generation across multi-provider AI gateway",
+      "Global app shell with retractable overlay sidebar and theme controls",
+      "Product tour page (/about) with animated 5-step interactive tutorial",
+      "Selectable macOS and Windows Terminal styles for command output figures"
+    ]
+  },
+  {
     version: "1.0.6",
     title: "Product Experience Update",
     date: "2026-07-24",
@@ -127,13 +140,17 @@ export const ROADMAP: readonly RoadmapItem[] = [
   { title: "Universal Search", status: "completed", description: "Command palette + deep links" },
   { title: "Developer Dashboard", status: "completed", description: "Provider health & metrics" },
   { title: "Generation Progress", status: "completed", description: "Reusable staged progress" },
+  { title: "Authentication & Accounts", status: "completed", description: "Supabase authentication" },
+  { title: "User Dashboard & Library", status: "completed", description: "Cloud saved practicals" },
+  { title: "Global Subject Catalog", status: "completed", description: "268 subjects & typeahead" },
+  { title: "Global App Shell", status: "completed", description: "Sidebar, header & theme" },
   { title: "PDF Generation 2.0", status: "in-progress", description: "Richer layouts & typography" },
   { title: "AI Reviewer 2.0", status: "in-progress", description: "Self-checking generated output" },
-  { title: "Authentication", status: "planned", description: "Optional accounts" },
-  { title: "User Dashboard", status: "planned", description: "Saved practicals & history" },
-  { title: "Cloud Sync", status: "planned", description: "Across devices" },
+  { title: "Signed-in Subject Persistence", status: "planned", description: "Cloud sync for custom subjects (v2.0.1)" },
+  { title: "Sample-PDF Ingest", status: "planned", description: "Format & layout matching (v2.1)" },
+  { title: "Generator Workstation Redesign", status: "planned", description: "Side-by-side editing workstation" },
+  { title: "General Lab Bulk Fan-out", status: "planned", description: "Parallel generation for General Lab" },
   { title: "Team Workspaces", status: "planned", description: "Shared branding & manuals" },
-  { title: "Premium Plans", status: "planned", description: "Higher limits" },
   { title: "Public API", status: "planned", description: "Programmatic generation" }
 ];
 

@@ -3,6 +3,39 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.0 — 2026-08-08 — User Accounts, Subject Catalog & System Overhaul
+
+Major platform release introducing user accounts, server-side database persistence, an expanded subject catalog, a global app shell, and multi-provider bulk generation modes.
+
+Rationale for v2.0.0: Introduced user accounts, cloud storage, a global app shell, and parallel bulk generation modes where there were none.
+
+### Added
+- **Supabase Auth & User Accounts**: Email/password signup, sign-in, email verification, session refresh, and sign-out.
+- **User Dashboard & Saved Library**: User dashboard (`/dashboard`) and saved-practicals library (`/library`) with revision history, version restoration, favourite tagging, and soft/hard deletes.
+- **v1 Practicals API**: 8 REST API endpoints under `/api/v1/practicals` for cloud practical management.
+- **Global Subject Catalog**: 18 engineering and natural science branches (`subject_branches`) with 268 verified global subjects (`subjects`), typeahead search matching names, abbreviations (`DAA`, `OOP`, `SEPM`), and hidden aliases, plus private custom user subjects.
+- **Accurate & Fast Bulk Generation Modes**: Sequential single-voice generation ("Accurate") vs parallel multi-provider fan-out ("Fast") with up to 3 concurrent practicals in flight.
+- **Global App Shell**: Retractable overlay sidebar, three-zone header, theme controls, background grain texture, and Lucide icon registry (`lib/icons.ts`).
+- **Product Tour & Tutorial (`/about`)**: Interactive 5-step tutorial page and slimmed landing page architecture.
+- **Terminal Figure Skins**: Selectable macOS and Windows Terminal visual styles for command-line output figures.
+
+### Changed
+- **Engineering Lab Manual Display Name**: "Programming Lab" is now displayed as "Engineering Lab Manual" throughout the UI. The underlying Postgres `lab_type` enum value `'programming'`, `?type=programming` URL param, and internal code identifiers are intentionally preserved.
+- **Landing Page Streamlining**: Landing page cut to 55% shorter fold experience, re-homing detailed tour sections on `/about`.
+- **Generator Workstation UX**: Defer preview rendering until "Generate" is clicked, animated form → preview transition, and `StageBar` real-time stage progress component.
+- **Monospaced PDF & DOCX Code**: Code blocks render in `Courier-Bold` monospace face across all PDF and Word exports.
+
+### Fixed
+- **Background Grain Texture**: Fixed stacking-context isolation bug preventing grain rendering past the fold.
+- **Screenshot Slot Contamination**: Fixed duplicate practical numbers sharing figure slot keys in bulk generation batches.
+- **Shell Auto-Detect Regex**: Fixed PowerShell/cmd/zsh environments resolving to IDE instead of terminal due to word-boundary regex (`\bshell\b`).
+- **Card Border Overflow**: Fixed results section content bleeding outside card borders.
+- **Bulk Queue Display**: Defer bulk queue panel display until generation starts.
+
+### Removed
+- **Orphaned Components**: Deleted unreferenced `HeroLogoMark.tsx`, `PillToggleGroup.tsx`, and `AuthNavButton.tsx`.
+
+
 ## v1.0 — 2026-07-06
 
 - Initial LabDraft release: AI practical generation + PDF export
