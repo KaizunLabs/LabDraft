@@ -22,3 +22,5 @@ DataBase/
 # build info
 tsconfig.tsbuildinfo
 .claude/
+
+supabase/.temp/
