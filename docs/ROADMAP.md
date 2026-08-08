@@ -1,42 +1,35 @@
-# LabDraft — Roadmap
+# LabDraft — Forward Roadmap
 
-New feature requests are added here before implementation, then moved to
-CHANGELOG.md + FEATURES.md once shipped.
+Last Updated: 2026-08-08
 
-> **Public roadmap:** the user-facing roadmap and release timeline live in
-> [`lib/release-notes.ts`](../lib/release-notes.ts) and render at `/changelog`.
-> This file is the fuller internal backlog; the public one is a curated subset.
-> Keep the two directionally consistent when a milestone changes status.
+New feature requests are added here before implementation, then moved to `CHANGELOG.md` + `FEATURES.md` once shipped.
 
-## High Priority
+> **Public Roadmap**: The user-facing release timeline lives in [`lib/release-notes.ts`](../lib/release-notes.ts) and renders at `/changelog`. This document serves as the internal developer backlog.
 
-- Verify and clean the deployment's `NEXT_PUBLIC_SITE_URL` (see BUG-008)
-- Mobile layout optimization pass (stepper, bulk editors, result sections)
-- Certificate + Index front matter for DOCX export (parity with PDF)
-- Enable a self-hosted Piston endpoint so Code Studio runs real code by default
-- Confirm Redis-backed rate limiting is configured in production
+---
+
+## High Priority (Near-Term Releases)
+
+- **Signed-in Persistence for Custom Subjects (v2.0.1)**: Sync user-created custom subjects from `localStorage` into Supabase cloud database (`user_id = auth.uid()`) so custom subjects follow users across devices.
+- **General Lab Bulk Fan-out Wiring**: Wire `bulkIndex` and `bulkTotal` parameters into `/api/generate-general` to support Fast parallel fan-out mode in General Lab generation (matching Engineering Lab bulk modes).
+- **DOCX Export Parity**: Certificate and 5-column Index page front matter for Word DOCX exports (matching existing PDF exporter capabilities).
+- **Mobile Layout Polish Pass**: Mobile touch optimization for bulk editors, subject typeahead dropdowns, and workstation preview action bars.
+
+---
 
 ## Medium Priority
 
-- Persist generated practicals locally so a reload doesn't lose a bulk session
-- Real feedback submission endpoint instead of `mailto:`
-- More tool skins for auto-generated screenshots (sqlmap, hydra, Ghidra)
-- Let the user re-roll a single generated figure without regenerating the practical
-- Export preview before download
-- Reduced-motion support across cursor, reveals and theme transition
+- **Sample-PDF Format Ingest (v2.1)**: Ingest sample lab manual PDFs to parse institution formatting rules and match custom section layouts.
+- **Generator Workstation Redesign**: Redesigned single-screen workstation combining subject picker, section customization, and live side-by-side editing.
+- **Per-Figure Re-Roll**: Allow users to regenerate an individual screenshot figure or SVG diagram without regenerating the entire practical text.
+- **Real Code Sandbox (Self-Hosted Piston)**: Production deployment of a self-hosted Piston execution node to enable live code execution in Code Studio by default.
+- **Real Feedback Endpoint**: Direct database logging endpoint for user feedback to supplement the Gmail compose link.
 
-## Low Priority
+---
 
-- More general-lab subjects and per-subject section templates
-- Per-practical section presets saved as named profiles
-- Copy-to-clipboard for individual sections
-- Light/dark screenshot skins matched to the app theme
+## Low Priority & Exploratory
 
-## Future Ideas
-
-- Optional accounts with cloud-saved manuals and branding
-- Team/class mode: an instructor shares a syllabus, students generate from it
-- LaTeX export
-- Streaming generation so sections appear as they are produced
-- Plagiarism-aware rephrasing pass across a batch of practicals
-- Offline/PWA generation queue
+- **Streaming Section Generation**: Stream AI response chunks so sections appear progressively as generated.
+- **More Tool-Skin Canvas Renderers**: Additional canvas tool skins for cybersecurity and forensic practicals (sqlmap, Ghidra, Hydra).
+- **LaTeX / Overleaf Export**: Export generated practicals as `.tex` documents or direct Overleaf project archives.
+- **Classroom / Instructor Shared Syllabi**: Instructor portal to upload master course syllabi for student batch generation.

@@ -1,5 +1,7 @@
 # LabDraft — Bug Log
 
+Last Updated: 2026-08-08
+
 Append new bugs; never delete resolved entries — update their Status instead.
 
 Template:
@@ -189,8 +191,7 @@ Severity: Medium
 Status: Fixed
 
 **Description**
-`/practical?type=...` links from the homepage bypassed step 2 of the stepper, dropping
-users straight into a mode they had not chosen.
+`/practical?type=...` links from the homepage bypassed step 2 of the form selection.
 
 **Cause**
 The deep-link param set both lab type and entry choice.
@@ -231,6 +232,7 @@ Unset `NEXT_PUBLIC_SITE_URL` in the hosting provider's environment.
 **Resolution**
 Not verified against the live deployment. **Needs Verification.**
 
+---
 
 ## BUG-009
 
@@ -243,15 +245,10 @@ Status: Fixed
 **Description**
 `runSimulation`/`generateCode` in Code Studio gated re-entrancy on `isLoading`
 React state, not a synchronous ref. A fast double-click/tap could invoke the
-handler twice before the state update (and the button's `disabled` prop) took
-effect, sending two POSTs to `/api/code-studio` — and, when in "generate" mode,
-two Groq requests — for one user action.
+handler twice before the state update took effect.
 
 **Cause**
-Async state used where a synchronous re-entrancy guard was needed. Every other
-generation entry point in the app (`useSinglePracticalForm`,
-`useBulkPracticalGeneration`, `DownloadPdfButton`) already used a `useRef`
-guard for exactly this reason; Code Studio was the one place it was missing.
+Async state used where a synchronous re-entrancy guard was needed.
 
 **Files involved**
 - `app/code-studio/page.tsx`
@@ -261,9 +258,7 @@ Add a synchronous `inFlightRef`, matching the existing pattern used elsewhere.
 
 **Resolution**
 Fixed: added `inFlightRef`, checked at the top of both handlers before any
-`setState` call. Verified in-browser — a double-click now produces exactly one
-`/api/code-studio` request; two separate deliberate clicks (after the first
-finishes) still correctly produce two.
+`setState` call.
 
 ---
 
@@ -277,11 +272,7 @@ Status: Fixed
 
 **Description**
 `generateCompletion` (`lib/ai/client.ts`) retried every non-timeout error once
-after a flat 400ms pause, with no regard for the failure type: a permanent 4xx
-(bad request, auth, etc.) got retried even though a second identical request
-can never succeed, and a 429 rate-limit got only 400ms — nowhere near enough
-for a per-minute limit to clear, and the SDK's `retry-after` header was never
-read.
+after a flat 400ms pause, with no regard for the failure type.
 
 **Cause**
 One-size-fits-all retry branch; no distinction between transient, permanent,
@@ -291,13 +282,11 @@ and rate-limit failures.
 - `lib/ai/client.ts`
 
 **Possible Fix**
-Branch on error type: fail fast on `NON_RETRYABLE_STATUSES` (400/401/403/404/422),
-give `Groq.RateLimitError` a longer wait that honors `retry-after` (capped),
-keep the short pause for genuine transient errors (5xx/connection blips).
+Branch on error type: fail fast on `NON_RETRYABLE_STATUSES`, give `Groq.RateLimitError`
+a longer wait that honors `retry-after`.
 
 **Resolution**
-Fixed. Verified with 7 tests against a mocked Groq client covering all three
-branches, the `retry-after` header, and the deadline-budget skip path.
+Fixed. Verified with 7 tests against a mocked Groq client.
 
 ---
 
@@ -311,9 +300,7 @@ Status: Fixed
 
 **Description**
 Bulk generation already retries a mid-run 429 with a `[10s, 20s]` backoff. The
-single-practical and single-general-practical forms had no equivalent — a
-transient rate limit surfaced immediately as a generic "Generation failed" to
-the student.
+single-practical and single-general-practical forms had no equivalent.
 
 **Cause**
 The retry/backoff logic existed only inside the two bulk hooks, never
@@ -325,12 +312,10 @@ extracted for reuse.
 
 **Possible Fix**
 Add a shared retry helper using the same backoff schedule and call it from
-both single-generation hooks, without touching the bulk hooks' existing
-(already-working) implementation.
+both single-generation hooks.
 
 **Resolution**
-Fixed. Verified with 6 tests (success path, header/body shape, backoff timing
-via fake timers, exhaustion, non-429 pass-through, abort mid-backoff).
+Fixed. Verified with 6 tests.
 
 ---
 
@@ -345,60 +330,19 @@ Status: Fixed
 **Description**
 A practical whose language or subject named PowerShell (or cmd, Command
 Prompt, zsh, fish) with Environment left on "Auto-detect" resolved to the
-`ide` environment. Two consequences, only the second of which was visible:
-
-1. **Generation correctness (the real damage).** The prompt and the renderer
-   both branch on the effective environment. An `ide` result is a single
-   Code + Expected Output pair; a terminal result is a `steps[]` transcript of
-   run-command/observation pairs with screenshot slots. So a PowerShell
-   scripting practical was generated and exported in the wrong shape
-   entirely — not a formatting nit, a wrong document.
-2. **The missing control.** The Mac/Windows "Terminal style" toggle is shown
-   only when the EFFECTIVE environment is a terminal, so it never appeared
-   for these practicals. This is how the bug was noticed.
-
-`lib/technologies.ts` offers PowerShell as a selectable technology, so this
-was reachable through the normal stack picker, not an exotic free-text entry.
+`ide` environment instead of `terminal`.
 
 **Cause**
 A word-boundary hole in the auto-detect regex in `resolveEffectiveEnvironment`:
-
-```
-/\b(linux|bash|shell|unix|ubuntu|debian)\b/
-```
-
-`\bshell\b` cannot match inside `"powershell"` — there is no word boundary
-between `power` and `shell`, because both are word characters. The same `\b`
-that correctly anchors `linux` and `bash` (and stops `bashful` matching) is
-what excluded every shell whose name embeds "shell" rather than standing alone.
-`cmd`, `command prompt`, `zsh` and `fish` were simply never in the list.
-
-The gap was invisible because the explicit "Terminal / Shell (Linux)" and
-"Terminal / Shell (Kali Linux)" options bypass the regex entirely — the
-control and the rendering both worked perfectly whenever a user selected an
-environment by hand, so only the default path was broken.
+`/\b(linux|bash|shell|unix|ubuntu|debian)\b/` — `\bshell\b` could not match inside `"powershell"`.
 
 **Files involved**
 - `lib/ai-types.ts` (`resolveEffectiveEnvironment`)
-- `components/EnvironmentField.tsx` (consumer — the `showOs` condition)
+- `components/EnvironmentField.tsx`
 - `tests/environment.test.ts`
 
 **Possible Fix**
-Match `shell` and `command prompt` unanchored, and add the remaining shell
-names to the word-boundary alternation.
+Match `shell` and `command prompt` unanchored, and add shell names to the word-boundary alternation.
 
 **Resolution**
-Fixed in commit `f3b9206`. `shell` and `command prompt` now match without a
-leading boundary; `zsh|fish|cmd|terminal` joined the anchored list.
-
-`console` was deliberately NOT added: "Console Application" is a standard
-C#/Java IDE practical, and matching it would have inverted this bug — turning
-correct IDE practicals into terminal transcripts. A test pins that exclusion
-alongside the PowerShell regression.
-
-Note for W8: the report that prompted this was "the Terminal style toggle is
-missing entirely", which did NOT reproduce — the toggle works in both the
-single and bulk Engineering Lab forms on a production build whenever the
-effective environment is a terminal. The UI was fine; the inference feeding it
-was not. Worth remembering that a missing conditional control is more often a
-wrong condition than a lost component.
+Fixed in commit `f3b9206`. `shell` and `command prompt` match unanchored; `zsh|fish|cmd|terminal` joined the anchored list.

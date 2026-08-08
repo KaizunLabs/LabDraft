@@ -1,193 +1,165 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-07-24
+Last Updated: 2026-08-08
 
 ## Tech Stack
 
 - **Framework:** Next.js 14 (App Router), React 18, TypeScript 5
-- **Styling:** Tailwind CSS 3 + `app/globals.css` design tokens (engineering-paper design system, light/dark themes)
-- **AI providers:** Groq (default) -> Gemini -> OpenRouter -> NVIDIA, behind an AI Gateway
-  with automatic failover, health cooldowns and structured logging (`lib/ai/`)
-- **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio image capture)
-- **File parsing:** `pdf-parse`, `mammoth` (DOCX), `adm-zip`, `exceljs`
-- **Code execution:** Piston sandbox (optional, via `PISTON_URL`)
-- **Rate limiting:** in-memory + optional Upstash Redis / Vercel KV REST
+- **Database & Auth:** Supabase (Postgres with Row Level Security, email/password authentication, JWT sessions via `@supabase/ssr` middleware)
+- **Styling & UI Shell:** Vanilla CSS with token-driven design system (`app/globals.css`), retractable overlay sidebar, three-zone header, background grain texture, unified Lucide icon registry (`lib/icons.ts`)
+- **AI Providers:** Groq (primary) → Gemini → OpenRouter → NVIDIA, managed via an AI Gateway with automatic failover, health cooldowns, concurrency slots, and structured telemetry logging (`lib/ai/`)
+- **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio / figure canvas capture)
+- **File Parsing:** `pdf-parse`, `mammoth` (DOCX), `adm-zip`, `exceljs`
+- **Code Execution:** Piston sandbox (optional, via `PISTON_URL` for Code Studio execution)
+- **Rate Limiting:** In-memory + optional Upstash Redis / Vercel KV REST
 - **Analytics:** `@vercel/analytics`
-- **Tests:** Vitest (`npm test`)
+- **Tests:** Vitest (`npm test`, 44 test files, 700+ tests passing)
+
+---
+
+## Naming & Domain Convention Note
+
+- **Engineering Lab Manual**: The display name in the UI for what the codebase internally identifies as `programming`.
+- **Cosmetic Scope**: The Postgres enum value (`'programming'`), URL query parameters (`?type=programming`), API request bodies, and internal variable names remain `programming`. This rename is strictly cosmetic to reflect student-facing terminology across engineering disciplines. Do not refactor internal identifiers.
+
+---
 
 ## Folder Structure
 
 ```
-app/            App Router pages + API routes
-  api/          generate, generate-general, code-studio, parse-file, parse-practicals
-  api/dev/      metrics (token-gated; 404 unless DEV_DASHBOARD_TOKEN is set)
-  practical/    Lab manual generator (programming + general lab)
-  code-studio/  Code generation & output simulation
-  dev/          Developer dashboard (provider health, metrics, live requests)
-  feedback/ privacy/ terms/   Static pages
-  layout.tsx manifest.ts robots.ts sitemap.ts error.tsx not-found.tsx
-components/     ~50 client components (forms, steppers, exports, chrome, theming)
-hooks/          Form + generation state machines, screenshot map, stage progress
-lib/            Domain logic: prompts, validation, security, exports, screenshots
-lib/ai/         AI Gateway: config, registry, health, gateway, client
-lib/ai/providers/  One adapter per provider (groq, gemini, openrouter, nvidia)
-lib/screenshots/skins/   Canvas renderers for terminal/nmap/jadx/wireshark/burp
-tests/          Vitest unit tests
-public/         Logos, favicons, PWA icons
-middleware.ts   Dev-only cache invalidation
+app/                    App Router pages & API routes
+  (auth)/               Authentication routes (login, signup, auth-callback)
+  about/                Product tour & animated 5-step tutorial page
+  api/                  Core API endpoints
+    generate            Engineering Lab practical generation
+    generate-general    General Lab practical generation
+    code-studio         Code Studio single-file code & output generation
+    parse-file          Syllabus file extraction & AI practical parsing
+    parse-practicals    Pasted text AI practical parsing
+    dev/metrics         Token-gated developer dashboard telemetry
+    v1/practicals/      Supabase saved practicals CRUD, versioning, favourites & stats
+  code-studio/          Code Studio workstation page
+  dashboard/            User accounts dashboard & usage summary
+  dev/                  Developer dashboard (provider health, metrics, request feed)
+  feedback/ privacy/ terms/ Static legal & contact pages
+  library/              Saved practicals library with version history & filters
+  practical/            Lab manual workstation page (Engineering & General Lab)
+  layout.tsx manifest.ts robots.ts sitemap.ts middleware.ts
+components/             Client & server React components
+  about/                HowToUse animated walkthrough & tutorial components
+  auth/                 Login & Signup forms, AuthGuard, useAuthSession
+  dashboard/            User stats dashboard & Library filter controls
+  generator/            GeneratorChrome, GeneratorPreview, transition animations
+  shell/                Global App Shell (AppSidebar, AppHeader, HeaderAuthLink)
+  subjects/             SubjectPicker typeahead component
+  ui/                   DraftingDocument, StageBar, ThemeToggle, Toast, Modal
+hooks/                  React hooks for generation state machines, auth, bulk queues
+lib/                    Core domain logic: AI Gateway, prompts, validation, security, exports
+  ai/                   AI Gateway engine (gateway, registry, health, metrics, client)
+  ai/providers/         Provider adapters (groq, gemini, openrouter, nvidia)
+  practicals/           Practicals database & version management helpers
+  screenshots/          Screenshot specs & canvas renderers (terminal skins: Mac/Windows)
+  subjects/             Subject catalog & local storage store/search indexes
+  supabase/             Browser, server, and middleware Supabase client factories
+public/                 Logos, favicons, branding assets
+supabase/               Database migrations (14 SQL migrations) & rollback scripts
+tests/                  Vitest unit & integration tests
 ```
+
+---
 
 ## Main Components
 
-| Area | Entry point |
-|---|---|
-| Home | `app/page.tsx` → `components/HomePageContent.tsx`, `HomeHero` (with `HeroProductCard` / `HeroCardIllustrations`), `WordmarkBlueprint`, `TrustSection`, `StatsSection`, `TechMarquee` |
-| Practical generator | `app/practical/page.tsx` → `LabTypeSelector`, `PracticalStepper`, single/bulk forms |
-| Programming forms | `PracticalSingleForm`, `PracticalBulkForm` (+ paste / upload / one-by-one editors) |
-| General lab forms | `GeneralPracticalForm`, `GeneralBulkForm` |
-| Results | `ResultSections`, `GeneralResultSections`, `ScreenshotSlot` |
-| Exports | `DownloadPdfButton`, `DownloadDocxButton`, `DownloadGeneral*Button`, `DownloadCombinedLabManualButton` |
-| Code Studio | `app/code-studio/page.tsx` → `VsCodeChrome`, `TechSelect`, `TechMultiSelect` |
-| Branding | `BrandingContext`, `BrandingModal`, `BrandingButton`, `lib/branding.ts` |
-| Theming | `ThemeToggle` (circular-reveal transition), `PageBackground`, `CustomCursor` |
-| Global search | `MainNavbar` → `GlobalSearch` (trigger + Ctrl/Cmd+K) → lazily-imported `GlobalSearchDialog`; index in `lib/search-index.ts`, recents in `lib/recent-searches.ts` |
-| Generation progress | `GenerationProgress` + `hooks/useGenerationProgress` (+ `useExportProgress`), stage presets in `lib/generation-stages.ts` |
-| Developer dashboard | `app/dev/page.tsx` → `GET /api/dev/metrics`, guarded by `lib/dev-auth.ts`, data from `lib/ai/metrics.ts` + `getPoolStatus()` |
+| Area | Entry Point | Key Subcomponents |
+|---|---|---|
+| **App Shell** | `components/shell/AppShell.tsx` | `AppHeader`, `AppSidebar`, `HeaderAuthLink`, `PageBackground` (grain texture), `lib/icons.ts` |
+| **Home Page** | `app/page.tsx` | `HomePageContent`, `HomeHero`, `TrustSection`, `StatsSection`, `TechMarquee` |
+| **About Page** | `app/about/page.tsx` | `HowToUse` (animated 5-step tutorial), feature highlights |
+| **Authentication** | `app/(auth)/*` | `LoginForm`, `SignupForm`, `AuthGuard`, `useAuthSession` |
+| **Dashboard & Library** | `app/dashboard/page.tsx`, `app/library/page.tsx` | `LibraryFilters`, practical cards, version history modal |
+| **Lab Manual Generator** | `app/practical/page.tsx` | `LabTypeSelector`, `GeneratorChrome`, `GeneratorPreview`, `StageBar` |
+| **Engineering Forms** | `components/PracticalSingleForm.tsx`, `components/PracticalBulkForm.tsx` | `SubjectPicker`, `EnvironmentField` (Mac/Windows terminal skin selector) |
+| **General Lab Forms** | `components/GeneralPracticalForm.tsx`, `components/GeneralBulkForm.tsx` | Category & subject dropdowns, section presets |
+| **Results View** | `components/ResultSections.tsx`, `components/GeneralResultSections.tsx` | `ScreenshotSlot`, syntax highlighted blocks, AI disclaimer |
+| **Exports** | `components/DownloadPdfButton.tsx`, `components/DownloadDocxButton.tsx` | `lib/labManualPdf.ts`, `lib/labManualDocx.ts` (Courier-Bold monospaced code rendering) |
+| **Code Studio** | `app/code-studio/page.tsx` | `VsCodeChrome`, `TechSelect`, `TechMultiSelect` |
+| **Developer Dashboard** | `app/dev/page.tsx` | `GET /api/dev/metrics`, `lib/dev-auth.ts`, `lib/ai/metrics.ts` |
 
-## AI Pipeline
+*Note: `PracticalStepper` was retired and replaced by `components/ui/StageBar.tsx` and the animated form → preview transition.*
 
-1. Client form → `lib/validation.ts` (pre-flight) → `lib/api-client.ts` fetch.
-2. Route (`app/api/*/route.ts`) runs the security preflight from `lib/api-security.ts`:
-   IP extraction → rate limit (10/min, 150/hr) → duplicate-payload suppression (3s)
-   → daily spend budget + concurrency slot (max 3) → body size cap (200 KB) → input validation.
-3. Route builds a **dynamic JSON response schema** from the user's selected sections
-   (`SECTION_TO_FIELD`), plus language/environment prompt hints (`lib/ai-types.ts`).
-   Terminal environments (linux/kali) swap `expectedOutput` for a `steps[]` transcript schema.
-4. `lib/ai/client.ts` `generateParsed()` runs the retry policy and deadline budgeting,
-   then delegates each individual model call to the **AI Gateway**:
+---
 
-   ```
-   route.ts                  never touches a provider
-     -> lib/ai/client.ts     retry policy + deadline budgeting   (HOW MANY TIMES)
-          -> lib/ai/gateway.ts    routing, failover, health, logging (WHICH PROVIDER)
-               -> lib/ai/registry.ts     provider lookup + per-task chains
-                    -> lib/ai/registry-store.ts   leaf store (breaks the import cycle)
-                    -> lib/ai/providers/*.ts      one adapter each
-                         groq.ts        (groq-sdk)
-                         gemini.ts      (REST :generateContent)
-                         openrouter.ts                           nvidia.ts      /  shared openai-compatible.ts transport
-   ```
-
-   Failover order: **Groq -> Gemini -> OpenRouter -> NVIDIA**, configured in
-   `lib/ai/config.ts` (the single source of truth for priority, models, retry limits,
-   timeouts, health thresholds and task routing — nothing else hardcodes these).
-
-   Providers perform exactly one call, never retry internally, and normalize their
-   transport's errors into `ProviderFailure`:
-   `timeout | rate_limit | auth | unavailable | transient | permanent`.
-   Only `permanent` (400/422 — a malformed request) blocks failover, since every
-   provider would reject it identically. An unconfigured provider (no API key) is
-   invisible to routing entirely.
-
-   Health tracking (`lib/ai/health.ts`) parks a failing provider in a cooldown so the
-   chain stops paying its cost; recovery is automatic once the cooldown elapses.
-
-   The gateway emits one structured line per provider attempt — prompts are never
-   logged, and anything key-shaped in an upstream error is redacted:
-   `[LabDraft AI] req=... task=... provider=... model=... latency=...ms attempt=N
-    fallback=N est_tokens=N status=ok|error ...`
-
-5. Response is JSON-extracted, per-field validated, code normalized *and stripped
-   of any AI-emitted comments* (`lib/codeFormat.ts`'s `normalizeCodeBlock` →
-   `stripComments`), screenshot specs parsed (`lib/screenshots/spec.ts`), then
-   returned. The comment strip runs regardless of which provider produced the
-   response, since normalization is the single boundary every downstream consumer
-   (screen, PDF, DOCX) reads through.
-6. Concurrency slot released; `lib/timing.ts` logs stage timings.
-
-## Global Search & Deep Links
+## AI Pipeline & Gateway
 
 ```
-lib/search-index.ts   derives ~180 entries from PRACTICAL_LANGUAGES,
-     |                TECHNOLOGIES and GENERAL_CATEGORIES; builds each
-     |                entry's href from PRACTICAL_PARAMS / CODE_STUDIO_PARAMS
-     +-> GlobalSearchDialog   fuzzy match, keyboard nav, recents
-              |
-              +-> router.push(href)
-                       |
-                       +-> lib/deep-link.ts   parses the params back, dropping
-                            |                 anything that isn't in those same
-                            |                 source lists
-                            +-> app/practical/page.tsx  (labType, mode, language
-                            |                            or category+subject)
-                            +-> app/code-studio/page.tsx (language, mode)
+Client Form → lib/validation.ts → lib/api-client.ts fetch
+  └─► Route (/api/generate or /api/generate-general)
+        ├─► lib/api-security.ts (IP rate-limit, deduplication, daily spend budget, concurrency slot)
+        ├─► Dynamic JSON Schema construction (SECTION_TO_FIELD + environment hints)
+        └─► lib/ai/client.ts (Retry policy & deadline budget thread)
+              └─► lib/ai/gateway.ts (Provider routing, failover, health tracking)
+                    ├─► Groq Adapter (llama-3.3-70b-versatile) — Primary
+                    ├─► Gemini Adapter (gemini-2.0-flash) — Fallback 1
+                    ├─► OpenRouter Adapter (llama-3.3-70b-instruct) — Fallback 2
+                    └─► NVIDIA Adapter (llama-3.1-70b-instruct) — Fallback 3
 ```
 
-Pre-selection is applied as **initial state only** — the form hooks take an
-optional `initial` argument, so nothing re-applies on re-render and the user can
-change any of it after landing. Adding a subject to `GENERAL_CATEGORIES` makes
-it searchable and deep-linkable with no other edit.
+### Generation Modes (Bulk Operations)
 
-## Observability
+- **Accurate Mode (Sequential)**: Processes practicals sequentially using a single AI provider voice to ensure uniform tone and structure across an entire lab manual.
+- **Fast Mode (Parallel Fan-out)**: Fans out generation across available providers (up to 3 concurrent requests in flight), per-chunk failover, and ordered recombination. Ideal for rapid manual drafting.
 
-`lib/ai/metrics.ts` is a **pure observer** of the gateway: the gateway records
-one attempt into it beside each structured log line and never reads back, so
-routing, failover, health and retry behaviour are identical with the module
-removed. State is in-memory per serverless instance (like `lib/ai/health.ts`)
-and rolls over on a UTC day change.
+---
 
-`/dev` renders it, gated by `lib/dev-auth.ts`: `DEV_DASHBOARD_TOKEN` (16+ chars)
-must be set or both the page's API and the route answer 404; a wrong token gets
-the same 404, compared in constant time. The token travels in a header and lives
-in `sessionStorage`. Prompts and keys cannot appear in the response — the
-metrics record type has no field for them, and provider error text passes through
-`sanitizeMessage`. Client-side export durations (PDF/DOCX build) are recorded
-separately in `lib/client-metrics.ts` (localStorage), because those builds happen
-in the browser and the server cannot observe them.
+## Global Subject Catalog
 
-## PDF / DOCX Generation Flow
+The catalog is powered by Supabase Postgres tables (`subject_branches` and `subjects`):
+- **Branches**: 18 global engineering and science branches.
+- **Global Subjects**: 268 verified global subject entries with abbreviations (e.g. `DAA`, `OOP`, `SEPM`), search aliases, and default section hints.
+- **Custom User Subjects**: Users can create custom subjects stored locally (`localStorage`) or linked to their user account via RLS (`user_id = auth.uid()`).
 
-- Entirely **client-side**. Result state → `lib/labManualPdf.ts` (jsPDF) or
-  `lib/labManualDocx.ts` (docx) → browser download.
-- Optional front matter: certificate page and 5-column index (`lib/branding.ts` toggles).
-- Per-page branding: institution name, logo (downscaled to a data URL, stored in
-  localStorage), roll/enrolment number in the footer.
-- Terminal-step figures: either a user-uploaded screenshot (`lib/screenshots.ts`,
-  session-only) or an **auto-rendered tool skin** drawn to canvas by
-  `lib/screenshots/render.ts` + `lib/screenshots/skins/*` from the model's structured
-  `screenshot` object.
-- Bulk mode can emit one combined lab manual across all practicals.
+---
 
-## Authentication Flow
+## Authentication & Database Persistence Architecture
 
-None for users. There are no accounts, no login, and no server-side user data.
-The only credential anywhere in the app is `DEV_DASHBOARD_TOKEN`, a shared secret
-for `/dev` (see Observability above) — it authenticates an operator, not a user,
-and the app is fully functional without it. Usage counters
-(`lib/labdraft-stats.ts`) and branding live in localStorage; abuse control is IP-based
-rate limiting only.
+Supabase provides authentication and persistent server-side storage:
+- **Authentication**: Email & password signup, sign-in, email verification, password reset, session refresh via `@supabase/ssr` middleware.
+- **User Dashboard & Library**: Authenticated users can save generated practicals to the cloud, track revision history, tag favourites, and search saved manuals.
+- **Row Level Security (RLS)**: Enforced across all 14 Supabase migrations. Custom user subjects and saved practicals are restricted to their owner (`auth.uid()`).
+
+---
 
 ## API Structure
 
-| Route | Purpose |
-|---|---|
-| `POST /api/generate` | Programming practical (single or one bulk item) |
-| `POST /api/generate-general` | General (non-programming) practical |
-| `POST /api/code-studio` | Code Studio: generate code, or simulate/execute output |
-| `POST /api/parse-file` | Extract text from an uploaded syllabus file, then AI-parse into practicals |
-| `POST /api/parse-practicals` | AI-parse pasted text into a list of practicals |
-| `GET /api/dev/metrics` | Developer dashboard telemetry. 404 unless `DEV_DASHBOARD_TOKEN` is set **and** matched |
+### Core Generation & Utilities
 
-All return `apiJson` envelopes; errors go through `jsonError` / `safeErrorResponse`
-so provider details never leak to the client.
+| Route | Method | Purpose |
+|---|---|---|
+| `/api/generate` | `POST` | Generate Engineering Lab practical (single or bulk item) |
+| `/api/generate-general` | `POST` | Generate General (non-programming) practical |
+| `/api/code-studio` | `POST` | Generate single-file multi-tech code & simulated output |
+| `/api/parse-file` | `POST` | Extract text from uploaded syllabus file and AI-parse into practicals |
+| `/api/parse-practicals` | `POST` | AI-parse raw pasted text into practical definitions |
+| `/api/dev/metrics` | `GET` | Developer metrics feed (token-gated by `DEV_DASHBOARD_TOKEN`) |
 
-## Data Flow
+### v1 Saved Practicals API (`/api/v1/practicals`)
 
-```
-User input → client validation → /api/* → security preflight → prompt build
-   → AI Gateway (failover chain) → parse/validate/normalize → JSON result
-   → React result state → (screenshots, branding) → jsPDF / docx → download
-```
+| Route | Method | Purpose |
+|---|---|---|
+| `/api/v1/practicals` | `GET` | List authenticated user's saved practicals |
+| `/api/v1/practicals` | `POST` | Save a new practical to user library |
+| `/api/v1/practicals/[id]` | `GET` | Fetch specific saved practical by ID |
+| `/api/v1/practicals/[id]` | `PUT` | Update an existing saved practical |
+| `/api/v1/practicals/[id]` | `DELETE` | Soft/hard delete a saved practical |
+| `/api/v1/practicals/[id]/favorite` | `POST` | Toggle favourite status on a saved practical |
+| `/api/v1/practicals/[id]/versions` | `GET` | Retrieve revision history for a practical |
+| `/api/v1/practicals/[id]/restore-version` | `POST` | Restore a saved practical to a previous version |
 
-Nothing is persisted server-side. Browser state: theme, branding, section preferences
-(`lib/sectionPrefs.ts`), practical/session counters.
+---
+
+## PDF & DOCX Client-Side Export Flow
+
+- **Client Execution**: Rendered entirely in browser memory (`lib/labManualPdf.ts` via jsPDF, `lib/labManualDocx.ts` via docx).
+- **Monospaced Code Styling**: Code blocks render in `Courier-Bold` monospace face across both PDF and DOCX exports.
+- **Terminal Skins**: Screenshot slots render user-uploaded images or canvas-synthesized terminal outputs matching either **macOS** or **Windows Terminal** styling.
+- **Branding Front Matter**: Optional certificate page, 5-column table of contents index, custom institution logos, and enrolment identifiers.
