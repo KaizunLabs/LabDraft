@@ -1,59 +1,129 @@
 import {
+  About,
+  CodeStudio,
   Dashboard,
   Favourites,
   Feedback,
+  GeneralLab,
+  Home,
   Library,
+  ProgrammingLab,
   Settings,
   type LucideIcon
 } from "@/lib/icons";
+
+export type NavGroupId = "create" | "work" | "bottom";
 
 export type NavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
+  group: NavGroupId;
   /**
-   * When set, the item is active only on an exact pathname match. Used for
-   * hrefs that are a prefix of another item's href — without it, /dashboard
-   * would light up while the user is on /dashboard/practicals.
+   * When set, the item is active only on an exact pathname match.
    */
   exact?: boolean;
   /**
-   * Search params that must be present for the item to read as active. Library
-   * and Favourites share the /dashboard/practicals pathname and are told apart
-   * only by ?favorites=true.
+   * Search params that must be present for the item to read as active.
    */
   params?: Record<string, string>;
 };
 
-/**
- * The sidebar's destinations.
- *
- * Deliberately only what the HEADER does not already carry. Home, the two lab
- * manuals and Code Studio moved up to the top nav; repeating them here would
- * put two routes to the same place on screen at once. What is left is the
- * signed-in workspace — everything the header has no room for.
- *
- * Sign in is not here either: it is session-dependent and now lives in the
- * header beside the theme toggle.
- */
-export const NAV_ITEMS: readonly NavItem[] = [
-  { label: "Dashboard", href: "/dashboard", icon: Dashboard, exact: true },
-  { label: "Library", href: "/dashboard/practicals", icon: Library },
+export type NavGroup = {
+  id: NavGroupId;
+  title: string;
+  items: readonly NavItem[];
+};
+
+export const CREATE_ITEMS: readonly NavItem[] = [
+  {
+    label: "Engineering Lab Manual",
+    href: "/practical?type=programming",
+    icon: ProgrammingLab,
+    group: "create",
+    params: { type: "programming" }
+  },
+  {
+    label: "General Lab Manual",
+    href: "/practical?type=general",
+    icon: GeneralLab,
+    group: "create",
+    params: { type: "general" }
+  },
+  {
+    label: "Code Studio",
+    href: "/code-studio",
+    icon: CodeStudio,
+    group: "create",
+    exact: true
+  }
+] as const;
+
+export const WORK_ITEMS: readonly NavItem[] = [
+  {
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: Dashboard,
+    group: "work",
+    exact: true
+  },
+  {
+    label: "Library",
+    href: "/dashboard/practicals",
+    icon: Library,
+    group: "work"
+  },
   {
     label: "Favourites",
     href: "/dashboard/practicals?favorites=true",
     icon: Favourites,
+    group: "work",
     params: { favorites: "true" }
+  }
+] as const;
+
+export const BOTTOM_ITEMS: readonly NavItem[] = [
+  {
+    label: "Home",
+    href: "/",
+    icon: Home,
+    group: "bottom",
+    exact: true
   },
-  { label: "Settings", href: "/dashboard/settings", icon: Settings },
-  { label: "Feedback", href: "/feedback", icon: Feedback }
+  {
+    label: "About",
+    href: "/about",
+    icon: About,
+    group: "bottom"
+  },
+  {
+    label: "Settings",
+    href: "/dashboard/settings",
+    icon: Settings,
+    group: "bottom"
+  },
+  {
+    label: "Feedback",
+    href: "/feedback",
+    icon: Feedback,
+    group: "bottom"
+  }
+] as const;
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  ...CREATE_ITEMS,
+  ...WORK_ITEMS,
+  ...BOTTOM_ITEMS
+] as const;
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: "create", title: "CREATE", items: CREATE_ITEMS },
+  { id: "work", title: "YOUR WORK", items: WORK_ITEMS },
+  { id: "bottom", title: "MORE", items: BOTTOM_ITEMS }
 ] as const;
 
 /**
  * Whether `item` is the one representing the current location.
- *
- * Kept as a pure function so it is trivially testable and so the sidebar and
- * the mobile drawer cannot disagree about what "active" means.
  */
 export function isNavItemActive(
   item: NavItem,
@@ -67,9 +137,14 @@ export function isNavItemActive(
     : pathname === itemPath || pathname.startsWith(`${itemPath}/`);
   if (!pathMatches) return false;
 
+  // Special handling for /practical defaults:
+  // Engineering Lab Manual (type=programming) is the default when no ?type= param is set on /practical.
+  if (itemPath === "/practical" && item.params?.type === "programming" && !searchParams.has("type")) {
+    return true;
+  }
+
   // An item WITHOUT params must not claim the route when a sibling's
-  // discriminating param is present — otherwise Library stays lit on
-  // /dashboard/practicals?favorites=true, alongside Favourites.
+  // discriminating param is present.
   if (!item.params) {
     return !siblingParamKeys(item).some((key) => searchParams.has(key));
   }
@@ -88,3 +163,4 @@ function siblingParamKeys(item: NavItem): string[] {
   }
   return [...keys];
 }
+

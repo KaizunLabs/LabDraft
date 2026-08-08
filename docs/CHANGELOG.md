@@ -5,35 +5,53 @@ groupings; the project has shipped continuously from `main`.
 
 ## v2.0.0 — 2026-08-08 — User Accounts, Subject Catalog & System Overhaul
 
-Major platform release introducing user accounts, server-side database persistence, an expanded subject catalog, a global app shell, and multi-provider bulk generation modes.
-
-Rationale for v2.0.0: Introduced user accounts, cloud storage, a global app shell, and parallel bulk generation modes where there were none.
+*Note: v2.0.0 represents the complete platform rebuild shipped continuously since v1.0.6 (spanning July 30, 2026 through August 8, 2026). No versions shipped in between; v2.0.0 captures the entire architectural shift to server-side persistence, global app shell, 268-subject catalog, and multi-provider bulk generation.*
 
 ### Added
-- **Supabase Auth & User Accounts**: Email/password signup, sign-in, email verification, session refresh, and sign-out.
-- **User Dashboard & Saved Library**: User dashboard (`/dashboard`) and saved-practicals library (`/library`) with revision history, version restoration, favourite tagging, and soft/hard deletes.
-- **v1 Practicals API**: 8 REST API endpoints under `/api/v1/practicals` for cloud practical management.
-- **Global Subject Catalog**: 18 engineering and natural science branches (`subject_branches`) with 268 verified global subjects (`subjects`), typeahead search matching names, abbreviations (`DAA`, `OOP`, `SEPM`), and hidden aliases, plus private custom user subjects.
-- **Accurate & Fast Bulk Generation Modes**: Sequential single-voice generation ("Accurate") vs parallel multi-provider fan-out ("Fast") with up to 3 concurrent practicals in flight.
-- **Global App Shell**: Retractable overlay sidebar, three-zone header, theme controls, background grain texture, and Lucide icon registry (`lib/icons.ts`).
-- **Product Tour & Tutorial (`/about`)**: Interactive 5-step tutorial page and slimmed landing page architecture.
-- **Terminal Figure Skins**: Selectable macOS and Windows Terminal visual styles for command-line output figures.
+
+#### User Accounts & Cloud Storage (2026-07-30)
+- **Supabase Auth Integration**: Full authentication flow via `@supabase/ssr` supporting email/password registration, sign-in, email confirmation, magic links, and Google / GitHub OAuth.
+- **Session Refresh Middleware**: Server-side token refresh in `middleware.ts` preserving HTTP-only session cookies across navigations.
+- **Capability & Viewer Layer**: `getViewer()` server helper evaluating user authorization against a capability matrix.
+- **User Dashboard (`/dashboard`)**: Signed-in workspace presenting generation usage, quota status, recent practicals, favourites, and account profile summary.
+- **Saved Practicals Library (`/dashboard/practicals`)**: Cloud-saved practicals list with search, sorting, and favourite toggling.
+- **v1 Practicals REST API (`/api/v1/practicals`)**: 8 REST API routes for listing, creating, reading, updating, versioning, diffing, restoring, and deleting user practicals backed by Supabase RLS.
+
+#### Global App Shell & Design System (2026-07-31 — 2026-08-06)
+- **Global App Shell (`AppShell.tsx`)**: Reusable application shell wrapping all routes with a three-zone header, retractable overlay sidebar, theme controls, and background grain texture.
+- **Icon Registry (`lib/icons.ts`)**: Single-source icon registry mapped from `lucide-react` with standardized geometry (`ICON_SIZE = 17`, `ICON_STROKE = 1.6`).
+- **Shared Design Primitives (`components/ui`)**: Unified component primitives (`Button`, `ButtonLink`, `Eyebrow`, `UnderlinedInput`, `GlassSelect`, `DraftingDocument`).
+
+#### Global Subject Catalog (2026-08-07 — 2026-08-08)
+- **Subject Catalog Database Schema**: `subject_branches`, `subjects`, and `user_custom_subjects` tables with RLS policies and seed data.
+- **Curated Catalog Data**: 268 verified global subjects across 18 engineering and natural science branches.
+- **Typeahead Subject Picker (`SubjectPicker.tsx`)**: Interactive subject selection matching names, course abbreviations (`DAA`, `OOP`, `SEPM`), and hidden aliases.
+- **Private Custom Subjects**: Local and database custom subject creation for unlisted course topics.
+
+#### Generation Engine & Workstation (2026-08-06)
+- **Accurate vs Fast Bulk Generation Modes**: Sequential single-voice generation ("Accurate") vs parallel multi-provider fan-out ("Fast") with up to 3 concurrent practicals in flight.
+- **StageBar Progress Component (`StageBar.tsx`)**: Real-time progress bar replacing legacy stepper panels.
+- **Terminal Figure Skins**: Choice between macOS Terminal and Windows Terminal visual skins for command-line figures.
+
+#### Documentation & Product Tour (2026-08-06 — 2026-08-08)
+- **Product Tour Page (`/about`)**: Interactive 5-step "How to Use" animated walkthrough.
+- **Comprehensive Project Docs**: Complete rewrites of `ARCHITECTURE.md`, `DATABASE.md`, `FEATURES.md`, `KNOWN_ISSUES.md`, `ROADMAP.md`, `BUGS.md`, and `README.md`.
 
 ### Changed
-- **Engineering Lab Manual Display Name**: "Programming Lab" is now displayed as "Engineering Lab Manual" throughout the UI. The underlying Postgres `lab_type` enum value `'programming'`, `?type=programming` URL param, and internal code identifiers are intentionally preserved.
-- **Landing Page Streamlining**: Landing page cut to 55% shorter fold experience, re-homing detailed tour sections on `/about`.
-- **Generator Workstation UX**: Defer preview rendering until "Generate" is clicked, animated form → preview transition, and `StageBar` real-time stage progress component.
-- **Monospaced PDF & DOCX Code**: Code blocks render in `Courier-Bold` monospace face across all PDF and Word exports.
+- **Engineering Lab Manual Naming**: Renamed "Programming Lab" to "Engineering Lab Manual" throughout the user interface while preserving backend `lab_type = 'programming'` database compatibility.
+- **Landing Page Streamlining**: Cut landing page fold length by 55%, moving extended tour and feature breakdowns to `/about`.
+- **Workstation UX**: Deferred preview rendering until the "Generate" button is clicked, with animated form-to-preview transitions.
+- **Monospaced Export Typography**: Enforced `Courier-Bold` monospace face for code blocks across all client-side PDF and Word DOCX exports.
 
 ### Fixed
-- **Background Grain Texture**: Fixed stacking-context isolation bug preventing grain rendering past the fold.
-- **Screenshot Slot Contamination**: Fixed duplicate practical numbers sharing figure slot keys in bulk generation batches.
-- **Shell Auto-Detect Regex**: Fixed PowerShell/cmd/zsh environments resolving to IDE instead of terminal due to word-boundary regex (`\bshell\b`).
-- **Card Border Overflow**: Fixed results section content bleeding outside card borders.
-- **Bulk Queue Display**: Defer bulk queue panel display until generation starts.
+- **Auth Redirect Target**: Set default post-login redirect fallback to `/dashboard` when `next` parameter is omitted or `"/"`.
+- **Background Grain Blend**: Fixed CSS stacking-context isolation bug that prevented background grain from rendering past page folds.
+- **Bulk Queue Display**: Deferred bulk queue panel display until generation actively begins.
+- **Shell Auto-Detect Regex**: Fixed PowerShell/cmd/zsh shell auto-detection falling back to IDE skin due to word-boundary regex (`\bshell\b`).
+- **Result Card Borders**: Fixed content overflow bleeding past card borders in practical result views.
 
 ### Removed
-- **Orphaned Components**: Deleted unreferenced `HeroLogoMark.tsx`, `PillToggleGroup.tsx`, and `AuthNavButton.tsx`.
+- **Orphaned Components**: Deleted dead unreferenced components `HeroLogoMark.tsx`, `PillToggleGroup.tsx`, and `AuthNavButton.tsx`.
 
 
 ## v1.0 — 2026-07-06

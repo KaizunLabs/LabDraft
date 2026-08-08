@@ -41,6 +41,7 @@ export {
   Settings,
   MessageSquare as Feedback,
   ScrollText as Changelog,
+  Info as About,
 
   // ── Session ──────────────────────────────────────────────────────
   LogIn as SignIn,

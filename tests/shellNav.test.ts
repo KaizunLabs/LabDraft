@@ -26,17 +26,18 @@ function activeLabels(pathname: string, search = ""): string[] {
 
 describe("sidebar active state", () => {
   it("marks exactly one item on each unambiguous route", () => {
+    expect(activeLabels("/")).toEqual(["Home"]);
+    expect(activeLabels("/about")).toEqual(["About"]);
+    expect(activeLabels("/code-studio")).toEqual(["Code Studio"]);
     expect(activeLabels("/dashboard")).toEqual(["Dashboard"]);
     expect(activeLabels("/dashboard/settings")).toEqual(["Settings"]);
     expect(activeLabels("/feedback")).toEqual(["Feedback"]);
   });
 
-  it("marks nothing on routes the header owns", () => {
-    // Home, the lab manuals and Code Studio moved to the top nav. The sidebar
-    // must not light up on them — it no longer contains them at all.
-    expect(activeLabels("/")).toEqual([]);
-    expect(activeLabels("/code-studio")).toEqual([]);
-    expect(activeLabels("/practical", "type=programming")).toEqual([]);
+  it("differentiates Engineering Lab Manual from General Lab Manual on shared /practical pathname", () => {
+    expect(activeLabels("/practical")).toEqual(["Engineering Lab Manual"]);
+    expect(activeLabels("/practical", "type=programming")).toEqual(["Engineering Lab Manual"]);
+    expect(activeLabels("/practical", "type=general")).toEqual(["General Lab Manual"]);
   });
 
   it("does not let Dashboard stay lit on its nested Library route", () => {
@@ -68,13 +69,16 @@ describe("sidebar active state", () => {
     }
   });
 
-  it("lists only the destinations the header does not carry", () => {
-    // Home / Code Studio / both lab manuals live in the top nav now; repeating
-    // them here would put two routes to the same place on one screen.
+  it("contains all structured navigation destinations", () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
+      "Engineering Lab Manual",
+      "General Lab Manual",
+      "Code Studio",
       "Dashboard",
       "Library",
       "Favourites",
+      "Home",
+      "About",
       "Settings",
       "Feedback"
     ]);

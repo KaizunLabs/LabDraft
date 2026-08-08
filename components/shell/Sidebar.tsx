@@ -75,7 +75,7 @@ export default function Sidebar({ collapsed, onToggle, onNavigate, toggleRef }: 
 
       <nav
         aria-label="Main"
-        className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2"
+        className="relative flex min-h-0 flex-1 flex-col p-2 overflow-hidden"
       >
         <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
       </nav>

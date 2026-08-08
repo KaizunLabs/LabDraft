@@ -42,15 +42,21 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 export const RELEASES: readonly Release[] = [
   {
     version: "2.0.0",
-    title: "User Accounts & System Overhaul",
+    title: "User Accounts, Subject Catalog & Complete Platform Rebuild",
     date: "2026-08-08",
     highlights: [
-      "User accounts, personal dashboard, and cloud-saved practicals library with version history",
-      "Global subject catalog with 268 subjects across 18 branches and typeahead search",
-      "Fast parallel bulk generation across multi-provider AI gateway",
-      "Global app shell with retractable overlay sidebar and theme controls",
-      "Product tour page (/about) with animated 5-step interactive tutorial",
-      "Selectable macOS and Windows Terminal styles for command output figures"
+      "Note: v2.0.0 represents the complete platform rebuild shipped continuously since v1.0.6, bringing user accounts, cloud storage, a 268-subject catalog, and parallel generation.",
+      "Accounts & Library — Supabase Auth integration supporting email/password, magic links, Google, and GitHub OAuth",
+      "Accounts & Library — Personal user dashboard (/dashboard) and cloud-saved practicals library (/library) with version history, revision restoration, and favourites",
+      "Accounts & Library — v1 Practicals REST API with 8 endpoints for cloud practical management and secure authorization",
+      "Global Subject Catalog — 268 verified global subjects across 18 engineering and natural science branches",
+      "Global Subject Catalog — Typeahead subject search matching names, abbreviations (DAA, OOP, SEPM), and aliases, plus private custom subject creation",
+      "Interface & Shell — Global app shell featuring a retractable overlay sidebar, three-zone header, theme controls, and background grain texture",
+      "Generation Engine — Choice between sequential single-voice ('Accurate') and parallel multi-provider ('Fast') bulk generation with up to 3 concurrent runs",
+      "Generation Engine — Redesigned workstation UX with deferred preview, animated form-to-preview transitions, and real-time StageBar progress",
+      "Exports & Figures — Monospaced Courier-Bold code blocks across all exported PDF and Word DOCX documents",
+      "Exports & Figures — Choice of macOS and Windows Terminal visual skins for command-line output figures",
+      "Product Tour & Polish — Interactive 5-step tutorial page (/about) and streamlined 55% shorter homepage fold"
     ]
   },
   {
