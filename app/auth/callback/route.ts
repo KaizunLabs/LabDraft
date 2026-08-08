@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
     return fail("exchange_failed");
   }
 
-  // `next` is fully attacker-controlled — see lib/supabase/safe-redirect.ts
-  // for what is done to it and why. An unsafe value silently becomes "/".
-  return redirectTo(url.searchParams.get("next") ?? "/");
+  const nextParam = url.searchParams.get("next");
+  const target = nextParam && nextParam !== "/" ? nextParam : "/dashboard";
+  return redirectTo(target);
 }

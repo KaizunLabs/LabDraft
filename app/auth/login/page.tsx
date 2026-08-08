@@ -34,7 +34,8 @@ export default async function LoginPage({
   // Validated here as well as in the form and the callback. Three checks on
   // the same value is not redundancy for its own sake — this one decides a
   // server-side redirect, and it must not be reachable with an external URL.
-  const next = safeRedirectPath(searchParams.next);
+  const targetPath = searchParams.next && searchParams.next !== "/" ? searchParams.next : "/dashboard";
+  const next = safeRedirectPath(targetPath, "/dashboard");
 
   const user = await getOptionalUser();
   if (user) redirect(next);

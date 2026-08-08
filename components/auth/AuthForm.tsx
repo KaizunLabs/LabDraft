@@ -54,10 +54,8 @@ export default function AuthForm({ next }: { next?: string }) {
     }
   }, []);
 
-  // The post-login destination is attacker-controllable, so it goes through
-  // the same validator the server callback uses before it is ever placed in a
-  // redirect URL.
-  const safeNext = safeRedirectPath(next);
+  const targetPath = next && next !== "/" ? next : "/dashboard";
+  const safeNext = safeRedirectPath(targetPath, "/dashboard");
 
   const callbackUrl = (target = safeNext) =>
     `${window.location.origin}/auth/callback?next=${encodeURIComponent(target)}`;

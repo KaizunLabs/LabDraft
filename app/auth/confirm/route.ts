@@ -80,6 +80,7 @@ export async function GET(request: NextRequest) {
     return redirectTo("/auth/auth-code-error?reason=link_expired");
   }
 
-  // Same untrusted-input treatment as the OAuth callback.
-  return redirectTo(url.searchParams.get("next") ?? "/");
+  const nextParam = url.searchParams.get("next");
+  const target = nextParam && nextParam !== "/" ? nextParam : "/dashboard";
+  return redirectTo(target);
 }
