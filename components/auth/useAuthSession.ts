@@ -64,7 +64,7 @@ export function useAuthSession(): AuthSession {
     // step calls getUser(), which verifies the token against the auth server.
     const looksSignedIn =
       typeof document !== "undefined" &&
-      document.cookie.split("; ").some((c) => c.startsWith("sb-"));
+      document.cookie.split(";").some((c) => c.trim().startsWith("sb-"));
 
     if (!looksSignedIn) {
       setReady(true);

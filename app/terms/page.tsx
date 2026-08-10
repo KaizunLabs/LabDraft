@@ -25,9 +25,10 @@ export default function TermsPage() {
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">2. Description of Service</h2>
             <p>
-              LabDraft is a free AI-powered tool that helps students generate lab manual content,
-              practical write-ups, and code output. The Service uses third-party AI models to
-              generate content based on your inputs.
+              LabDraft is an AI-powered tool that helps students generate lab manual content,
+              practical write-ups, and code output. The Service utilizes third-party AI provider
+              platforms (including Groq, Google Gemini, NVIDIA, and OpenRouter) to process requests
+              and generate content, intelligently routing requests between available providers.
             </p>
           </section>
 

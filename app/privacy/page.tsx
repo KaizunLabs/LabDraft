@@ -18,9 +18,11 @@ export default function PrivacyPage() {
             <h2 className="mb-2 text-base font-semibold text-ld-text">1. Information We Collect</h2>
             <p>
               LabDraft collects minimal data to provide its services. When you use the Lab Manual
-              Generator or Code Studio, the text you enter (subject, aim, code) is sent to a
-              third-party AI API (Groq) for processing. We do not store your generated content
-              on our servers after the response is delivered.
+              Generator, General Practical Generator, or Code Studio, the text and options you provide
+              (such as subject, title, aim, and code) are sent to third-party AI provider platforms
+              (including Groq, Google Gemini, NVIDIA, and OpenRouter) for processing. Requests may
+              be intelligently routed between available providers to ensure reliability. We do not
+              store your generated content on our servers after the response is delivered.
             </p>
             <p className="mt-2">
               We track anonymous usage statistics (number of practicals generated, sessions) using
@@ -40,17 +42,10 @@ export default function PrivacyPage() {
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">3. Third-Party Services</h2>
             <p>
-              We use Groq&apos;s API platform to process AI generation requests. Your input text
-              is sent to Groq&apos;s servers for processing. Please review{" "}
-              <a
-                href="https://groq.com/privacy-policy/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-ld-text underline"
-              >
-                Groq&apos;s Privacy Policy
-              </a>{" "}
-              for details on how they handle data.
+              We integrate with third-party AI provider platforms (including Groq, Google Gemini,
+              NVIDIA, and OpenRouter) to process AI generation requests. Your input text is sent to
+              these provider services solely to generate your requested content, in accordance with
+              their respective terms and privacy policies.
             </p>
             <p className="mt-2">
               The Service is hosted on Vercel. Vercel may collect standard web analytics data such as

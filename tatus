@@ -1,0 +1,164 @@
+warning: in the working copy of 'components/auth/useAuthSession.ts', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/app/about/page.tsx b/app/about/page.tsx[m
+[1mindex acc278c..95fc1da 100644[m
+[1m--- a/app/about/page.tsx[m
+[1m+++ b/app/about/page.tsx[m
+[36m@@ -120,6 +120,27 @@[m [mexport default function AboutPage() {[m
+       <TechMarquee />[m
+       <TrustSection />[m
+ [m
+[32m+[m[32m      {/* ── Built by Kaizun Labs ───────────────────────────────────── */}[m
+[32m+[m[32m      <section className="mx-auto max-w-6xl px-6 py-16 md:py-20">[m
+[32m+[m[32m        <RevealOnScroll>[m
+[32m+[m[32m          <Eyebrow>Team</Eyebrow>[m
+[32m+[m[32m          <h2 className="mt-3 max-w-3xl font-display text-ldTitle font-bold text-ld-text">[m
+[32m+[m[32m            Built by Kaizun Labs[m
+[32m+[m[32m          </h2>[m
+[32m+[m[32m          <div className="mt-6 max-w-[62ch] space-y-4 text-ldLead text-ld-text2 [text-wrap:pretty]">[m
+[32m+[m[32m            <p>[m
+[32m+[m[32m              LabDraft is built by a small team of three B.Tech students who wanted to solve a[m
+[32m+[m[32m              problem we experienced ourselves — making practical work simpler, faster, and less[m
+[32m+[m[32m              frustrating for students.[m
+[32m+[m[32m            </p>[m
+[32m+[m[32m            <p>[m
+[32m+[m[32m              Kaizun Labs is our way of turning everyday student pain points into useful products that[m
+[32m+[m[32m              make the work a little easier.[m
+[32m+[m[32m            </p>[m
+[32m+[m[32m          </div>[m
+[32m+[m[32m        </RevealOnScroll>[m
+[32m+[m[32m      </section>[m
+[32m+[m
+       {/* Closing signature, which is what this decorative block was always[m
+           doing — it simply reads better as an ending than as a mid-page[m
+           interruption between the hero and the trust list. */}[m
+[1mdiff --git a/app/auth/callback/route.ts b/app/auth/callback/route.ts[m
+[1mindex c081894..61243f5 100644[m
+[1m--- a/app/auth/callback/route.ts[m
+[1m+++ b/app/auth/callback/route.ts[m
+[36m@@ -45,8 +45,11 @@[m [mexport async function GET(request: NextRequest) {[m
+    * canonical SITE_URL in production rather than the request's Host header,[m
+    * which a client controls.[m
+    */[m
+[31m-  const redirectTo = (path: string) =>[m
+[31m-    NextResponse.redirect(buildRedirectUrl(path, SITE_URL, url.origin, isDevelopment));[m
+[32m+[m[32m  const redirectTo = (path: string) => {[m
+[32m+[m[32m    const targetUrl = buildRedirectUrl(path, SITE_URL, url.origin, isDevelopment);[m
+[32m+[m[32m    console.log(`[LabDraft Auth Callback] Redirecting to path=${path} target=${targetUrl.href}`);[m
+[32m+[m[32m    return NextResponse.redirect(targetUrl);[m
+[32m+[m[32m  };[m
+ [m
+   const fail = (reason: FailureReason) => redirectTo(`/auth/auth-code-error?reason=${reason}`);[m
+ [m
+[36m@@ -56,7 +59,7 @@[m [mexport async function GET(request: NextRequest) {[m
+   const providerError = url.searchParams.get("error");[m
+   if (providerError) {[m
+     console.error([m
+[31m-      `[LabDraft Auth] OAuth provider returned an error: ${providerError} ` +[m
+[32m+[m[32m      `[LabDraft Auth Callback] OAuth provider returned an error: ${providerError} ` +[m
+         `(${url.searchParams.get("error_code") ?? "no code"})`[m
+     );[m
+     return fail("provider_denied");[m
+[36m@@ -64,7 +67,7 @@[m [mexport async function GET(request: NextRequest) {[m
+ [m
+   const code = url.searchParams.get("code");[m
+   if (!code) {[m
+[31m-    // Someone hit /auth/callback directly, or a link was truncated.[m
+[32m+[m[32m    console.warn("[LabDraft Auth Callback] No code parameter in request URL.");[m
+     return fail("missing_code");[m
+   }[m
+ [m
+[36m@@ -72,18 +75,20 @@[m [mexport async function GET(request: NextRequest) {[m
+   try {[m
+     supabase = createClient();[m
+   } catch (err) {[m
+[31m-    console.error("[LabDraft Auth] Supabase is not configured; cannot complete sign-in.", err);[m
+[32m+[m[32m    console.error("[LabDraft Auth Callback] Supabase client creation failed:", err instanceof Error ? err.message : String(err));[m
+     return fail("exchange_failed");[m
+   }[m
+ [m
+[32m+[m[32m  console.log(`[LabDraft Auth Callback] Attempting code exchange... (isDev=${isDevelopment})`);[m
+   const { error } = await supabase.auth.exchangeCodeForSession(code);[m
+   if (error) {[m
+     // Expected causes: an expired or already-redeemed code, or a verifier[m
+     // cookie that no longer matches (different browser, cleared storage).[m
+[31m-    console.error(`[LabDraft Auth] Code exchange failed: ${error.message}`);[m
+[32m+[m[32m    console.error(`[LabDraft Auth Callback] Code exchange failed: status=${error.status ?? "unknown"} message=${error.message}`);[m
+     return fail("exchange_failed");[m
+   }[m
+ [m
+[32m+[m[32m  console.log("[LabDraft Auth Callback] Code exchange succeeded! Session created in cookies.");[m
+   const nextParam = url.searchParams.get("next");[m
+   const target = nextParam && nextParam !== "/" ? nextParam : "/dashboard";[m
+   return redirectTo(target);[m
+[1mdiff --git a/app/privacy/page.tsx b/app/privacy/page.tsx[m
+[1mindex 75fc108..b06b3ed 100644[m
+[1m--- a/app/privacy/page.tsx[m
+[1m+++ b/app/privacy/page.tsx[m
+[36m@@ -18,9 +18,11 @@[m [mexport default function PrivacyPage() {[m
+             <h2 className="mb-2 text-base font-semibold text-ld-text">1. Information We Collect</h2>[m
+             <p>[m
+               LabDraft collects minimal data to provide its services. When you use the Lab Manual[m
+[31m-              Generator or Code Studio, the text you enter (subject, aim, code) is sent to a[m
+[31m-              third-party AI API (Groq) for processing. We do not store your generated content[m
+[31m-              on our servers after the response is delivered.[m
+[32m+[m[32m              Generator, General Practical Generator, or Code Studio, the text and options you provide[m
+[32m+[m[32m              (such as subject, title, aim, and code) are sent to third-party AI provider platforms[m
+[32m+[m[32m              (including Groq, Google Gemini, NVIDIA, and OpenRouter) for processing. Requests may[m
+[32m+[m[32m              be intelligently routed between available providers to ensure reliability. We do not[m
+[32m+[m[32m              store your generated content on our servers after the response is delivered.[m
+             </p>[m
+             <p className="mt-2">[m
+               We track anonymous usage statistics (number of practicals generated, sessions) using[m
+[36m@@ -40,17 +42,10 @@[m [mexport default function PrivacyPage() {[m
+           <section>[m
+             <h2 className="mb-2 text-base font-semibold text-ld-text">3. Third-Party Services</h2>[m
+             <p>[m
+[31m-              We use Groq&apos;s API platform to process AI generation requests. Your input text[m
+[31m-              is sent to Groq&apos;s servers for processing. Please review{" "}[m
+[31m-              <a[m
+[31m-                href="https://groq.com/privacy-policy/"[m
+[31m-                target="_blank"[m
+[31m-                rel="noopener noreferrer"[m
+[31m-                className="text-ld-text underline"[m
+[31m-              >[m
+[31m-                Groq&apos;s Privacy Policy[m
+[31m-              </a>{" "}[m
+[31m-              for details on how they handle data.[m
+[32m+[m[32m              We integrate with third-party AI provider platforms (including Groq, Google Gemini,[m
+[32m+[m[32m              NVIDIA, and OpenRouter) to process AI generation requests. Your input text is sent to[m
+[32m+[m[32m              these provider services solely to generate your requested content, in accordance with[m
+[32m+[m[32m              their respective terms and privacy policies.[m
+             </p>[m
+             <p className="mt-2">[m
+               The Service is hosted on Vercel. Vercel may collect standard web analytics data such as[m
+[1mdiff --git a/app/terms/page.tsx b/app/terms/page.tsx[m
+[1mindex 2dbfd7a..f547925 100644[m
+[1m--- a/app/terms/page.tsx[m
+[1m+++ b/app/terms/page.tsx[m
+[36m@@ -25,9 +25,10 @@[m [mexport default function TermsPage() {[m
+           <section>[m
+             <h2 className="mb-2 text-base font-semibold text-ld-text">2. Description of Service</h2>[m
+             <p>[m
+[31m-              LabDraft is a free AI-powered tool that helps students generate lab manual content,[m
+[31m-              practical write-ups, and code output. The Service uses third-party AI models to[m
+[31m-              generate content based on your inputs.[m
+[32m+[m[32m              LabDraft is an AI-powered tool that helps students generate lab manual content,[m
+[32m+[m[32m              practical write-ups, and code output. The Service utilizes third-party AI provider[m
+[32m+[m[32m              platforms (including Groq, Google Gemini, NVIDIA, and OpenRouter) to process requests[m
+[32m+[m[32m              and generate content, intelligently routing requests between available providers.[m
+             </p>[m
+           </section>[m
+ [m
+[1mdiff --git a/components/auth/useAuthSession.ts b/components/auth/useAuthSession.ts[m
+[1mindex 2e9a773..66e3914 100644[m
+[1m--- a/components/auth/useAuthSession.ts[m
+[1m+++ b/components/auth/useAuthSession.ts[m
+[36m@@ -64,7 +64,7 @@[m [mexport function useAuthSession(): AuthSession {[m
+     // step calls getUser(), which verifies the token against the auth server.[m
+     const looksSignedIn =[m
+       typeof document !== "undefined" &&[m
+[31m-      document.cookie.split("; ").some((c) => c.startsWith("sb-"));[m
+[32m+[m[32m      document.cookie.split(";").some((c) => c.trim().startsWith("sb-"));[m
+ [m
+     if (!looksSignedIn) {[m
+       setReady(true);[m

@@ -45,8 +45,11 @@ export async function GET(request: NextRequest) {
    * canonical SITE_URL in production rather than the request's Host header,
    * which a client controls.
    */
-  const redirectTo = (path: string) =>
-    NextResponse.redirect(buildRedirectUrl(path, SITE_URL, url.origin, isDevelopment));
+  const redirectTo = (path: string) => {
+    const targetUrl = buildRedirectUrl(path, SITE_URL, url.origin, isDevelopment);
+    console.log(`[LabDraft Auth Callback] Redirecting to path=${path} target=${targetUrl.href}`);
+    return NextResponse.redirect(targetUrl);
+  };
 
   const fail = (reason: FailureReason) => redirectTo(`/auth/auth-code-error?reason=${reason}`);
 
@@ -56,7 +59,7 @@ export async function GET(request: NextRequest) {
   const providerError = url.searchParams.get("error");
   if (providerError) {
     console.error(
-      `[LabDraft Auth] OAuth provider returned an error: ${providerError} ` +
+      `[LabDraft Auth Callback] OAuth provider returned an error: ${providerError} ` +
         `(${url.searchParams.get("error_code") ?? "no code"})`
     );
     return fail("provider_denied");
@@ -64,7 +67,7 @@ export async function GET(request: NextRequest) {
 
   const code = url.searchParams.get("code");
   if (!code) {
-    // Someone hit /auth/callback directly, or a link was truncated.
+    console.warn("[LabDraft Auth Callback] No code parameter in request URL.");
     return fail("missing_code");
   }
 
@@ -72,18 +75,20 @@ export async function GET(request: NextRequest) {
   try {
     supabase = createClient();
   } catch (err) {
-    console.error("[LabDraft Auth] Supabase is not configured; cannot complete sign-in.", err);
+    console.error("[LabDraft Auth Callback] Supabase client creation failed:", err instanceof Error ? err.message : String(err));
     return fail("exchange_failed");
   }
 
+  console.log(`[LabDraft Auth Callback] Attempting code exchange... (isDev=${isDevelopment})`);
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
     // Expected causes: an expired or already-redeemed code, or a verifier
     // cookie that no longer matches (different browser, cleared storage).
-    console.error(`[LabDraft Auth] Code exchange failed: ${error.message}`);
+    console.error(`[LabDraft Auth Callback] Code exchange failed: status=${error.status ?? "unknown"} message=${error.message}`);
     return fail("exchange_failed");
   }
 
+  console.log("[LabDraft Auth Callback] Code exchange succeeded! Session created in cookies.");
   const nextParam = url.searchParams.get("next");
   const target = nextParam && nextParam !== "/" ? nextParam : "/dashboard";
   return redirectTo(target);

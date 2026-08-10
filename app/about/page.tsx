@@ -120,6 +120,27 @@ export default function AboutPage() {
       <TechMarquee />
       <TrustSection />
 
+      {/* ── Built by Kaizun Labs ───────────────────────────────────── */}
+      <section className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+        <RevealOnScroll>
+          <Eyebrow>Team</Eyebrow>
+          <h2 className="mt-3 max-w-3xl font-display text-ldTitle font-bold text-ld-text">
+            Built by Kaizun Labs
+          </h2>
+          <div className="mt-6 max-w-[62ch] space-y-4 text-ldLead text-ld-text2 [text-wrap:pretty]">
+            <p>
+              LabDraft is built by a small team of three B.Tech students who wanted to solve a
+              problem we experienced ourselves — making practical work simpler, faster, and less
+              frustrating for students.
+            </p>
+            <p>
+              Kaizun Labs is our way of turning everyday student pain points into useful products that
+              make the work a little easier.
+            </p>
+          </div>
+        </RevealOnScroll>
+      </section>
+
       {/* Closing signature, which is what this decorative block was always
           doing — it simply reads better as an ending than as a mid-page
           interruption between the hero and the trust list. */}
