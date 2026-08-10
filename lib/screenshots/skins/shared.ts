@@ -94,6 +94,7 @@ export function windowFrame(opts: {
     return `<div style="width:${opts.width}px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,0.42);font-family:${SANS_STACK};border:1px solid rgba(255,255,255,0.06);">
   <div style="display:flex;align-items:center;background:${opts.titlebarBg};padding:0 0 0 12px;height:32px;">
     <span style="color:${opts.titlebarFg};font-size:12px;font-weight:400;letter-spacing:0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.title)}</span>
+    <span style="display:inline-block;margin-left:8px;padding:1px 5px;border-radius:3px;background:rgba(255,255,255,0.1);font-size:10px;font-family:${SANS_STACK};color:rgba(255,255,255,0.65);letter-spacing:0.04em;text-transform:uppercase;font-weight:500;">Simulated Capture</span>
     <span style="flex:1;"></span>
     ${captionButtons(opts.titlebarFg)}
   </div>
@@ -106,7 +107,8 @@ export function windowFrame(opts: {
   <div style="display:flex;align-items:center;gap:10px;background:${opts.titlebarBg};padding:9px 12px;">
     ${lights}
     <span style="flex:1;text-align:center;color:${opts.titlebarFg};font-size:12px;font-weight:500;letter-spacing:0.01em;">${esc(opts.title)}</span>
-    ${opts.showLights === false ? "" : '<span style="width:56px;"></span>'}
+    <span style="display:inline-block;padding:1px 5px;border-radius:3px;background:rgba(255,255,255,0.1);font-size:10px;font-family:${SANS_STACK};color:rgba(255,255,255,0.65);letter-spacing:0.04em;text-transform:uppercase;font-weight:500;">Simulated Capture</span>
+    ${opts.showLights === false ? "" : '<span style="width:12px;"></span>'}
   </div>
   <div style="background:${opts.bodyBg};">${opts.body}</div>
 </div>`;

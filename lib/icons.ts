@@ -52,6 +52,7 @@ export {
   PanelLeftClose as Collapse,
   PanelLeftOpen as Expand,
   Download as Export,
+  Upload,
   Sparkles as Generate,
   Layers as BulkMode,
   FileText as SinglePractical

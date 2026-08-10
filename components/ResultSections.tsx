@@ -152,6 +152,7 @@ export default function ResultSections({
         onAttach={onAttachScreenshot}
         onRemove={onRemoveScreenshot}
         onAutoFill={onAutoFillScreenshot}
+        terminalOs={terminalOs}
       />
     );
   }

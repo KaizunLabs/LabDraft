@@ -32,15 +32,17 @@ export default function HeaderAuthLink() {
   }
 
   if (!user) {
-    const next = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
     return (
       <div className={slot}>
-        <Link
-          href={`/auth/login${next}`}
-          className="text-ld13 text-ld-text2 transition-colors hover:text-ld-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent"
+        <span
+          title="Sign in — Coming Soon"
+          className="flex items-center gap-1.5 cursor-not-allowed text-ld12 text-ld-text2/70"
         >
-          Sign in
-        </Link>
+          <span>Sign in</span>
+          <span className="rounded-ldXs bg-ld-elevated px-1.5 py-0.5 text-[9px] font-mono font-semibold uppercase tracking-wider text-ld-accent">
+            Soon
+          </span>
+        </span>
       </div>
     );
   }

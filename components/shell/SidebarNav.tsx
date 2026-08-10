@@ -75,19 +75,24 @@ function AuthSidebarBlock({
 
   if (!user) {
     return (
-      <Link
-        href="/auth/login"
-        onClick={onNavigate}
-        title={collapsed ? "Sign in / Sign up" : undefined}
-        className={`flex h-9 shrink-0 items-center gap-3 rounded-ldSm text-ld13 font-medium text-ld-accent transition-colors hover:bg-ld-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent ${
+      <div
+        title="Accounts & Cloud Library — Coming Soon"
+        className={`flex h-9 shrink-0 cursor-not-allowed items-center gap-3 rounded-ldSm text-ld13 font-medium text-ld-text2/70 ${
           collapsed ? "justify-center px-0" : "px-3"
         }`}
       >
         <span className="relative flex shrink-0 items-center">
           <SignIn size={17} strokeWidth={1.6} aria-hidden />
         </span>
-        {!collapsed && <span className="truncate">Sign in / Sign up</span>}
-      </Link>
+        {!collapsed && (
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+            <span className="truncate">Sign in</span>
+            <span className="shrink-0 rounded-ldXs bg-ld-elevated px-1.5 py-0.5 text-[9px] font-mono font-semibold uppercase tracking-wider text-ld-accent">
+              Soon
+            </span>
+          </div>
+        )}
+      </div>
     );
   }
 

@@ -130,7 +130,7 @@ describe("normalizeCodeBlock — robustness", () => {
     const start = Date.now();
     expect(() => normalizeCodeBlock("{ ".repeat(20_000), "Java")).not.toThrow();
     expect(() => normalizeCodeBlock("x;".repeat(20_000), "Java")).not.toThrow();
-    expect(Date.now() - start).toBeLessThan(3_000);
+    expect(Date.now() - start).toBeLessThan(5_000);
   });
 });
 

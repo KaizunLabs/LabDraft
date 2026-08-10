@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import html2canvas from "html2canvas";
 import { Suspense, useMemo, useRef, useState, type RefObject } from "react";
@@ -334,7 +334,7 @@ function CodeStudioInner() {
                 </div>
 
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
-                  <VsCodeChrome variant="terminal" />
+                  <VsCodeChrome variant="terminal" isSimulated={simulateEngine === "ai"} />
                   <div ref={simulateTerminalRef} className="ide-terminal-body">
                     {activeExecutionPath ? (
                       <div className="mb-2 whitespace-pre-wrap break-words text-ld-ideMuted">
@@ -461,7 +461,7 @@ function CodeStudioInner() {
                 </div>
 
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
-                  <VsCodeChrome variant="terminal" />
+                  <VsCodeChrome variant="terminal" isSimulated={true} />
                   <div ref={generateOutputRef} className="ide-terminal-body min-h-[160px]">
                     {activeExecutionPath ? (
                       <div className="mb-2 whitespace-pre-wrap break-words text-ld-ideMuted">

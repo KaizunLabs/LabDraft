@@ -119,7 +119,7 @@ describe("the choice flows from the form to the rendered HTML", () => {
     expect(win?.html).not.toBe(mac?.html);
   });
 
-  it("defaults to Windows", () => {
-    expect(DEFAULT_TERMINAL_OS).toBe("windows");
+  it("defaults to mac", () => {
+    expect(DEFAULT_TERMINAL_OS).toBe("mac");
   });
 });

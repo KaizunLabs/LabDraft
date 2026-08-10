@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import ReferencePdfField from "@/components/ReferencePdfField";
+import type { ReferenceProfile } from "@/lib/reference-profile";
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
@@ -92,6 +95,8 @@ export default function PracticalSingleForm({
     submitAttempted,
     handleGenerate
   } = form;
+
+  const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | null>(null);
 
   // Resolved to undefined whenever the toggle is off or the field is blank,
   // so downstream consumers (ResultSections, the PDF builder) only ever need
@@ -313,6 +318,14 @@ export default function PracticalSingleForm({
             value={additionalInstructions}
             onChange={setAdditionalInstructions}
             error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+          />
+
+          <ReferencePdfField
+            profile={referenceProfile}
+            onProfileChange={(p) => {
+              setReferenceProfile(p);
+              if (p?.visuals.terminalOs) setTerminalOs(p.visuals.terminalOs);
+            }}
           />
 
           <button

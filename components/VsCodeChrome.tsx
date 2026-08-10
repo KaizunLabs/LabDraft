@@ -1,6 +1,7 @@
 type Props = {
   variant: "editor" | "terminal";
   language?: string;
+  isSimulated?: boolean;
 };
 
 export function VsCodeDots() {
@@ -13,18 +14,24 @@ export function VsCodeDots() {
   );
 }
 
-export default function VsCodeChrome({ variant, language }: Props) {
+export default function VsCodeChrome({ variant, language, isSimulated }: Props) {
   return (
-    <div className="vscode-chrome relative z-[2] flex items-center gap-3 px-3 py-2">
-      <VsCodeDots />
-      {variant === "editor" ? (
-        <span className="vscode-chrome-label flex-1 text-center text-[11px] font-medium">
-          {language ?? "Code"}
+    <div className="vscode-chrome relative z-[2] flex items-center justify-between gap-3 px-3 py-2">
+      <div className="flex items-center gap-3">
+        <VsCodeDots />
+        {variant === "editor" ? (
+          <span className="vscode-chrome-label text-[11px] font-medium">
+            {language ?? "Code"}
+          </span>
+        ) : (
+          <span className="vscode-chrome-label text-[11px] font-medium">Terminal</span>
+        )}
+      </div>
+      {isSimulated ? (
+        <span className="rounded bg-ld-elevated/80 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-ld-accent">
+          Simulated Output
         </span>
-      ) : (
-        <span className="vscode-chrome-label text-[11px] font-medium">Terminal</span>
-      )}
-      {variant === "editor" ? <span className="w-12" aria-hidden /> : null}
+      ) : null}
     </div>
   );
 }

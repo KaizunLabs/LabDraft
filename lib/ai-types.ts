@@ -143,14 +143,14 @@ export type WiresharkPacket = {
  * swaps the session to PowerShell. Defaults to WINDOWS — most students
  * submitting a lab manual are running one.
  */
-export const TERMINAL_OS_OPTIONS = ["windows", "mac"] as const;
+export const TERMINAL_OS_OPTIONS = ["mac", "windows"] as const;
 export type TerminalOs = (typeof TERMINAL_OS_OPTIONS)[number];
 
-export const DEFAULT_TERMINAL_OS: TerminalOs = "windows";
+export const DEFAULT_TERMINAL_OS: TerminalOs = "mac";
 
 export const TERMINAL_OS_LABELS: Record<TerminalOs, string> = {
-  windows: "Windows",
-  mac: "macOS / Linux"
+  mac: "macOS",
+  windows: "Windows"
 };
 
 export function isTerminalOs(value: unknown): value is TerminalOs {

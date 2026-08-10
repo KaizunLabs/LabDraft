@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { ScreenshotSpec } from "@/lib/ai-types";
+import type { ScreenshotSpec, TerminalOs } from "@/lib/ai-types";
+import { withTerminalOs } from "@/lib/screenshots/spec";
 import ScreenshotSlot from "@/components/ScreenshotSlot";
 import type { ScreenshotAsset } from "@/lib/screenshots";
 import { renderSpecToPng } from "@/lib/screenshots/render";
@@ -19,6 +20,7 @@ type Props = {
   onAttach?: (slotKey: string, asset: ScreenshotAsset) => void;
   onRemove?: (slotKey: string) => void;
   onAutoFill?: (slotKey: string, asset: ScreenshotAsset) => void;
+  terminalOs?: TerminalOs;
 };
 
 /**
@@ -37,7 +39,8 @@ export default function GeneratedFigures({
   autoScreenshots = true,
   onAttach,
   onRemove,
-  onAutoFill
+  onAutoFill,
+  terminalOs
 }: Props) {
   // Read the live map inside the async loop without re-triggering the effect
   // on every fill — same pattern (and same reason) as the steps loop.
@@ -56,7 +59,8 @@ export default function GeneratedFigures({
       for (const item of items) {
         if (cancelled) return;
         if (screenshotsRef.current?.[item.slotKey]) continue;
-        const asset = await renderSpecToPng(item.spec);
+        const spec = withTerminalOs(item.spec, terminalOs);
+        const asset = await renderSpecToPng(spec);
         if (!cancelled && asset) onAutoFill(item.slotKey, asset);
       }
     })();
@@ -64,7 +68,7 @@ export default function GeneratedFigures({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, autoScreenshots, onAutoFill]);
+  }, [signature, autoScreenshots, onAutoFill, terminalOs]);
 
   if (items.length === 0) return null;
 
