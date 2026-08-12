@@ -36,7 +36,6 @@ const SESSION_ID = Date.now().toString(36);
  */
 export async function middleware(request: NextRequest) {
   const response = await updateSession(request);
-  console.log("MIDDLEWARE REACHED FOR:", request.nextUrl.pathname);
 
   if (process.env.NODE_ENV !== "development") return response;
   if (request.cookies.get("__dev_sess")?.value === SESSION_ID) return response;

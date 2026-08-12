@@ -45,11 +45,8 @@ export async function GET(request: NextRequest) {
    * canonical SITE_URL in production rather than the request's Host header,
    * which a client controls.
    */
-  const redirectTo = (path: string) => {
-    const targetUrl = buildRedirectUrl(path, SITE_URL, url.origin, isDevelopment);
-    console.log(`[LabDraft Auth Callback] Redirecting to path=${path} target=${targetUrl.href}`);
-    return NextResponse.redirect(targetUrl);
-  };
+  const redirectTo = (path: string) =>
+    NextResponse.redirect(buildRedirectUrl(path, SITE_URL, url.origin, isDevelopment));
 
   const fail = (reason: FailureReason) => redirectTo(`/auth/auth-code-error?reason=${reason}`);
 
@@ -67,7 +64,7 @@ export async function GET(request: NextRequest) {
 
   const code = url.searchParams.get("code");
   if (!code) {
-    console.warn("[LabDraft Auth Callback] No code parameter in request URL.");
+    // Someone hit /auth/callback directly, or a link was truncated.
     return fail("missing_code");
   }
 
@@ -79,7 +76,6 @@ export async function GET(request: NextRequest) {
     return fail("exchange_failed");
   }
 
-  console.log(`[LabDraft Auth Callback] Attempting code exchange... (isDev=${isDevelopment})`);
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
     // Expected causes: an expired or already-redeemed code, or a verifier
@@ -88,7 +84,6 @@ export async function GET(request: NextRequest) {
     return fail("exchange_failed");
   }
 
-  console.log("[LabDraft Auth Callback] Code exchange succeeded! Session created in cookies.");
   const nextParam = url.searchParams.get("next");
   const target = nextParam && nextParam !== "/" ? nextParam : "/dashboard";
   return redirectTo(target);
