@@ -27,6 +27,7 @@ import {
   validateGeneralGenerateInput,
   apiJson
 } from "@/lib/api-security";
+import { buildReferenceProfilePromptHint } from "@/lib/reference-profile";
 
 export const maxDuration = 60;
 
@@ -117,10 +118,12 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { category, subject, practicalNumber, title, aim, instructions } = validated.data;
+    const { category, subject, practicalNumber, title, aim, instructions, referenceProfile } = validated.data;
     const categoryLabel = getGeneralCategory(category)?.label ?? category;
     const sectionHint = getSectionHint(subject);
     const perspective = WRITING_PERSPECTIVES[Math.floor(Math.random() * WRITING_PERSPECTIVES.length)];
+
+    const referenceHint = buildReferenceProfilePromptHint(referenceProfile);
 
     const prompt = `
 You are an expert lab instructor writing a college practical/experiment record for a non-programming subject.
@@ -132,7 +135,10 @@ Inputs:
 - Practical Number: ${practicalNumber}
 - Practical/Experiment Title: ${wrapUserInput("title", title)}${
       aim ? `\n- Aim (provided by the student): ${wrapUserInput("aim", aim)}` : ""
-    }${instructions ? `\n- Additional Instructions: ${wrapUserInput("instructions", instructions)}` : ""}
+    }${instructions ? `\n- Additional Instructions: ${wrapUserInput("instructions", instructions)}` : ""}${
+      referenceHint ? `\n- ${referenceHint}` : ""
+    }
+
 
 Requirements:
 - Output MUST be valid JSON only (no markdown, no backticks), matching this schema exactly and including NO other keys:

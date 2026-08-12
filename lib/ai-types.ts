@@ -157,6 +157,21 @@ export function isTerminalOs(value: unknown): value is TerminalOs {
   return typeof value === "string" && (TERMINAL_OS_OPTIONS as readonly string[]).includes(value);
 }
 
+/**
+ * Resolves effective TerminalOs following the strict priority order:
+ * 1. Explicit user selection (`userTerminalOs`)
+ * 2. ReferenceProfile suggestion (`referenceProfile?.visuals?.terminalOs`)
+ * 3. DEFAULT_TERMINAL_OS ("mac")
+ */
+export function resolveEffectiveTerminalOs(
+  userTerminalOs?: TerminalOs,
+  referenceProfile?: { visuals?: { terminalOs?: TerminalOs } }
+): TerminalOs {
+  if (isTerminalOs(userTerminalOs)) return userTerminalOs;
+  if (isTerminalOs(referenceProfile?.visuals?.terminalOs)) return referenceProfile.visuals.terminalOs;
+  return DEFAULT_TERMINAL_OS;
+}
+
 export type ScreenshotSpec =
   | {
       tool: "terminal";

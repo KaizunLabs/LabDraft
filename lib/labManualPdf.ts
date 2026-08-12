@@ -1265,7 +1265,8 @@ export function buildGeneralPracticalPdf(
   title: string,
   result: GeneralPracticalResult,
   branding?: Branding,
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  referenceInstitution?: string
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1288,7 +1289,7 @@ export function buildGeneralPracticalPdf(
 
   const ctx = startPage(doc, pageW, pageH);
   const bodyStartPage = doc.getNumberOfPages();
-  drawGeneralPracticalBody(ctx, practicalNumber, title, result, subject, screenshots);
+  drawGeneralPracticalBody(ctx, practicalNumber, title, result, referenceInstitution ?? subject, screenshots);
 
   if (indexPage !== null) {
     doc.setPage(indexPage);

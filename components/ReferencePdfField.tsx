@@ -5,8 +5,8 @@ import type { ReferenceProfile } from "@/lib/reference-profile";
 import { Upload } from "@/lib/icons";
 
 type Props = {
-  profile: ReferenceProfile | null;
-  onProfileChange: (profile: ReferenceProfile | null) => void;
+  profile: ReferenceProfile | null | undefined;
+  onProfileChange: (profile: ReferenceProfile | undefined) => void;
 };
 
 export default function ReferencePdfField({ profile, onProfileChange }: Props) {
@@ -28,15 +28,22 @@ export default function ReferencePdfField({ profile, onProfileChange }: Props) {
         body: formData
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Could not analyze reference PDF.");
+      const contentType = res.headers.get("content-type");
+      if (contentType && contentType.includes("application/json")) {
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Could not analyze reference PDF.");
+        }
+        onProfileChange(data.profile);
+      } else {
+        const text = await res.text();
+        throw new Error(
+          `Unexpected server response (${res.status}): ${text.slice(0, 100)}`
+        );
       }
-
-      onProfileChange(data.profile);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to parse reference file.");
-      onProfileChange(null);
+      onProfileChange(undefined);
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -65,7 +72,7 @@ export default function ReferencePdfField({ profile, onProfileChange }: Props) {
         ) : (
           <button
             type="button"
-            onClick={() => onProfileChange(null)}
+            onClick={() => onProfileChange(undefined)}
             className="text-ld12 font-medium text-ld-accent hover:underline"
           >
             Clear Reference

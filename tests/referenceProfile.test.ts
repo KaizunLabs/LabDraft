@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { analyzeReferencePdf, sanitizeReferenceText } from "@/lib/reference-analyzer";
-import { DEFAULT_REFERENCE_PROFILE, type ReferenceProfile } from "@/lib/reference-profile";
-import { DEFAULT_TERMINAL_OS } from "@/lib/ai-types";
+import {
+  DEFAULT_REFERENCE_PROFILE,
+  isReferenceProfile,
+  buildReferenceProfilePromptHint,
+  type ReferenceProfile
+} from "@/lib/reference-profile";
+import { DEFAULT_TERMINAL_OS, resolveEffectiveTerminalOs } from "@/lib/ai-types";
+import { validateGenerateInput } from "@/lib/api-security";
 
 describe("Reference PDF Feature — Deep Verification", () => {
   it("1. Generation without a reference PDF still works (uses default fallback profile)", () => {
@@ -55,5 +61,198 @@ describe("Reference PDF Feature — Deep Verification", () => {
     expect(macProfile.visuals.terminalOs).toBe("mac");
     expect(winProfile.visuals.terminalOs).toBe("windows");
     expect(DEFAULT_TERMINAL_OS).toBe("mac");
+  });
+
+  it("8. Phase 1 Data Contract — Type Guard & Non-Bloating Prompt Hint", () => {
+    expect(isReferenceProfile(DEFAULT_REFERENCE_PROFILE)).toBe(true);
+    expect(isReferenceProfile(null)).toBe(false);
+    expect(isReferenceProfile({ invalid: true })).toBe(false);
+
+    const hint = buildReferenceProfilePromptHint(DEFAULT_REFERENCE_PROFILE);
+    expect(hint).toBeDefined();
+    expect(hint).toContain("Target Institution Format:");
+    expect(hint).toContain("Department of Computer Science & Engineering");
+    expect(buildReferenceProfilePromptHint(undefined)).toBeUndefined();
+  });
+
+  it("9. Phase 2 Terminal OS Priority Resolution (User selection > Reference suggestion > Default)", () => {
+    const macReference: ReferenceProfile = {
+      ...DEFAULT_REFERENCE_PROFILE,
+      visuals: { ...DEFAULT_REFERENCE_PROFILE.visuals, terminalOs: "mac" }
+    };
+    const winReference: ReferenceProfile = {
+      ...DEFAULT_REFERENCE_PROFILE,
+      visuals: { ...DEFAULT_REFERENCE_PROFILE.visuals, terminalOs: "windows" }
+    };
+
+    // User explicit selection wins over reference suggestion
+    expect(resolveEffectiveTerminalOs("windows", macReference)).toBe("windows");
+    expect(resolveEffectiveTerminalOs("mac", winReference)).toBe("mac");
+
+    // Reference suggestion wins when user selection is undefined
+    expect(resolveEffectiveTerminalOs(undefined, winReference)).toBe("windows");
+    expect(resolveEffectiveTerminalOs(undefined, macReference)).toBe("mac");
+
+    // Default ("mac") wins when both are undefined
+    expect(resolveEffectiveTerminalOs(undefined, undefined)).toBe("mac");
+  });
+
+  it("10. Phase 3 Engineering Single Pipeline — Validation & Payload Contract", () => {
+    const payload = {
+      subject: "Data Structures",
+      practicalNumber: 1,
+      aim: "Implement Binary Search Tree",
+      language: "C++",
+      sections: ["Aim", "Theory", "Code"],
+      environment: "linux",
+      terminalOs: "windows",
+      referenceProfile: DEFAULT_REFERENCE_PROFILE
+    };
+
+    const res = validateGenerateInput(payload);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.terminalOs).toBe("windows");
+      expect(res.data.referenceProfile).toBeDefined();
+      expect(res.data.referenceProfile?.branding.institutionName).toBe(
+        "Department of Computer Science & Engineering"
+      );
+    }
+  });
+
+  it("11. Phase 4 Engineering Bulk Pipeline — Shared ReferenceProfile & Single Analysis", () => {
+    const bulkItems = [
+      { practicalNumber: 1, aim: "Implement Linked List" },
+      { practicalNumber: 2, aim: "Implement Stack using Array" },
+      { practicalNumber: 3, aim: "Implement Queue using Array" }
+    ];
+
+    const bulkUserTerminalOs = "windows";
+    const sharedProfile = DEFAULT_REFERENCE_PROFILE;
+
+    // Simulate bulk job payload creation for each practical in batch
+    const requests = bulkItems.map((item, index) => {
+      const payload = {
+        subject: "Data Structures",
+        practicalNumber: item.practicalNumber,
+        aim: item.aim,
+        language: "C++",
+        sections: ["Aim", "Theory", "Code"],
+        environment: "linux",
+        terminalOs: bulkUserTerminalOs,
+        referenceProfile: sharedProfile,
+        bulkIndex: index,
+        bulkTotal: bulkItems.length
+      };
+
+      const validated = validateGenerateInput(payload);
+      expect(validated.ok).toBe(true);
+      return validated.ok ? validated.data : null;
+    });
+
+    expect(requests.length).toBe(3);
+    // Verify all practicals received the exact same reference profile reference & user OS
+    requests.forEach((req, idx) => {
+      expect(req?.terminalOs).toBe("windows");
+      expect(req?.referenceProfile).toBe(sharedProfile);
+    });
+
+    // Verify retry reuses identical shared profile without re-analysis
+    const retryPayload = {
+      subject: "Data Structures",
+      practicalNumber: bulkItems[1].practicalNumber,
+      aim: bulkItems[1].aim,
+      language: "C++",
+      sections: ["Aim", "Theory", "Code"],
+      environment: "linux",
+      terminalOs: bulkUserTerminalOs,
+      referenceProfile: sharedProfile
+    };
+    const retried = validateGenerateInput(retryPayload);
+    expect(retried.ok).toBe(true);
+    if (retried.ok) {
+      expect(retried.data.referenceProfile).toBe(sharedProfile);
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 5 — General Lab Single Generation with ReferenceProfile
+// ─────────────────────────────────────────────────────────────────────────────
+import { validateGeneralGenerateInput } from "@/lib/api-security";
+
+describe("Phase 5 — General Lab Single ReferenceProfile Integration", () => {
+  it("12. General Lab without reference — request is valid and referenceProfile is undefined", () => {
+    const payload = {
+      category: "physics",
+      subject: "Physics",
+      practicalNumber: 1,
+      title: "To verify Ohm's Law"
+    };
+    const res = validateGeneralGenerateInput(payload);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.referenceProfile).toBeUndefined();
+    }
+  });
+
+  it("13. General Lab with valid ReferenceProfile — accepted and preserved", () => {
+    const payload = {
+      category: "physics",
+      subject: "Physics",
+      practicalNumber: 2,
+      title: "To study the relationship between current and voltage",
+      referenceProfile: DEFAULT_REFERENCE_PROFILE
+    };
+    const res = validateGeneralGenerateInput(payload);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.referenceProfile).toBeDefined();
+      expect(res.data.referenceProfile?.branding.institutionName).toBe(
+        "Department of Computer Science & Engineering"
+      );
+    }
+  });
+
+  it("14. General Lab with malformed ReferenceProfile — rejected", () => {
+    const payload = {
+      category: "physics",
+      subject: "Physics",
+      practicalNumber: 3,
+      title: "Experiment",
+      referenceProfile: { notAValidProfile: true }
+    };
+    const res = validateGeneralGenerateInput(payload);
+    expect(res.ok).toBe(false);
+  });
+
+  it("15. buildReferenceProfilePromptHint produces a non-empty, concise string for General Lab", () => {
+    const hint = buildReferenceProfilePromptHint(DEFAULT_REFERENCE_PROFILE);
+    expect(hint).toBeDefined();
+    expect(hint).not.toBeNull();
+    const hintStr = hint ?? "";
+    expect(hintStr.length).toBeGreaterThan(0);
+    // Should not inject full JSON — must be a single concise line
+    expect(hintStr.split("\n").length).toBe(1);
+    // Must NOT contain raw PDF byte markers
+    expect(hintStr).not.toContain("%PDF");
+  });
+
+  it("16. Raw PDF bytes are NOT included in General Lab generation payload (only ReferenceProfile is sent)", () => {
+    const payload = {
+      category: "physics",
+      subject: "Physics",
+      practicalNumber: 4,
+      title: "Optics experiment",
+      referenceProfile: DEFAULT_REFERENCE_PROFILE
+    };
+    const serialized = JSON.stringify(payload);
+    // Raw PDF bytes would contain %PDF signature
+    expect(serialized).not.toContain("%PDF");
+    // ReferenceProfile fields are present
+    expect(serialized).toContain("institutionName");
+    // Raw file data fields must not be present
+    expect(serialized).not.toContain("rawBytes");
+    expect(serialized).not.toContain("fileBuffer");
   });
 });

@@ -8,6 +8,7 @@ import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
+import ReferencePdfField from "@/components/ReferencePdfField";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
 import { ProgrammingLab as IconCodeBrackets } from "@/lib/icons";
@@ -95,6 +96,8 @@ export default function PracticalBulkForm({
     setExecutionPath,
     additionalInstructions,
     setAdditionalInstructions,
+    referenceProfile,
+    setReferenceProfile,
     fieldErrors,
     submitAttempted,
     bulkRows,
@@ -327,6 +330,17 @@ export default function PracticalBulkForm({
             error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
           />
           <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
+        </div>
+
+        <div className="mt-4">
+          <ReferencePdfField
+            profile={referenceProfile}
+            onProfileChange={(p) => {
+              setReferenceProfile(p);
+              if (p?.visuals.terminalOs) setBulkTerminalOs(p.visuals.terminalOs);
+            }}
+          />
+          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch (analyzed once).</p>
         </div>
 
         {bulkMethod === "onebyone" ? (

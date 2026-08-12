@@ -506,13 +506,20 @@ export function buildGeneralPracticalDocx(
   title: string,
   result: GeneralPracticalResult,
   branding?: Branding,
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  referenceInstitution?: string
 ): Document {
   return new Document({
     sections: [
       {
         ...sectionChrome(branding),
-        children: generalPracticalChildren(subject, practicalNumber, title, result, screenshots)
+        children: generalPracticalChildren(
+          referenceInstitution ?? subject,
+          practicalNumber,
+          title,
+          result,
+          screenshots
+        )
       }
     ]
   });

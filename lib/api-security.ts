@@ -1,10 +1,13 @@
 import {
+  isTerminalOs,
   MAX_INSTRUCTIONS_LENGTH,
   normalizeSections,
   PRACTICAL_ENVIRONMENTS,
   type PracticalEnvironment,
-  type PracticalSection
+  type PracticalSection,
+  type TerminalOs
 } from "./ai-types";
+import { isReferenceProfile, type ReferenceProfile } from "./reference-profile";
 import {
   isKnownGeneralSubject,
   getGeneralCategory,
@@ -359,6 +362,8 @@ export type GenerateInput = {
   programInputs?: string;
   additionalInstructions?: string;
   environment: PracticalEnvironment;
+  terminalOs?: TerminalOs;
+  referenceProfile?: ReferenceProfile;
   /** Position within a bulk job, plus the job's Accurate/Fast intent, used
    *  only to spread work across providers. Advisory: it can never widen
    *  quotas or bypass any guard above. */
@@ -479,6 +484,9 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
       ? (raw.environment as PracticalEnvironment)
       : "auto";
 
+  const terminalOs = isTerminalOs(raw.terminalOs) ? raw.terminalOs : undefined;
+  const referenceProfile = isReferenceProfile(raw.referenceProfile) ? raw.referenceProfile : undefined;
+
   return {
     ok: true,
     data: {
@@ -490,6 +498,8 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
       programInputs,
       additionalInstructions,
       environment,
+      terminalOs,
+      referenceProfile,
       bulk
     }
   };
@@ -502,6 +512,7 @@ export type GeneralGenerateInput = {
   title: string;
   aim?: string;
   instructions?: string;
+  referenceProfile?: ReferenceProfile;
 };
 
 /** Server-side validation for /api/generate-general. Category and subject
@@ -543,7 +554,13 @@ export function validateGeneralGenerateInput(
     instructions = raw.instructions.trim() || undefined;
   }
 
-  return { ok: true, data: { category, subject, practicalNumber, title, aim, instructions } };
+  let referenceProfile: ReferenceProfile | undefined;
+  if (raw.referenceProfile !== undefined) {
+    if (!isReferenceProfile(raw.referenceProfile)) return deny;
+    referenceProfile = raw.referenceProfile as ReferenceProfile;
+  }
+
+  return { ok: true, data: { category, subject, practicalNumber, title, aim, instructions, referenceProfile } };
 }
 
 export type CodeStudioInput = {

@@ -17,6 +17,8 @@ type SingleProps = {
   result: GeneralPracticalResult;
   /** Generated/attached figures for this practical, keyed by figureSlotKey. */
   screenshots?: ScreenshotMap;
+  /** Optional institution name from ReferenceProfile to override the document header. */
+  referenceInstitution?: string;
   className?: string;
 };
 
@@ -58,7 +60,8 @@ export default function DownloadGeneralDocxButton(props: Props) {
           props.title,
           props.result,
           branding,
-          props.screenshots
+          props.screenshots,
+          props.referenceInstitution
         );
         await downloadDocx(
           doc,

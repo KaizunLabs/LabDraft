@@ -7,6 +7,7 @@ import {
   resolveEffectiveEnvironment,
   SECTION_TO_FIELD
 } from "@/lib/ai-types";
+import { buildReferenceProfilePromptHint } from "@/lib/reference-profile";
 import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { parseFigures, parseScreenshotSpec } from "@/lib/screenshots/spec";
@@ -336,6 +337,12 @@ export async function POST(req: Request) {
     const requirements: string[] = [
       'The "aim" field should align closely with the provided Aim.'
     ];
+    const refPromptHint = buildReferenceProfilePromptHint(validated.data.referenceProfile);
+    if (refPromptHint) {
+      requirements.push(
+        `Adapt structural style according to reference format: ${refPromptHint}. Adjust tone and depth where appropriate, keeping response schema strictly intact.`
+      );
+    }
     if (additionalInstructions) {
       // Bounded like General Practical's own "Additional Instructions"
       // (app/api/generate-general/route.ts): it may shape tone/detail/style

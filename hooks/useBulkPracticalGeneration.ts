@@ -21,6 +21,7 @@ import { joinStack, STACK_SEPARATOR, type GenerationMode } from "@/lib/technolog
 import { DEFAULT_BULK_MODE, type BulkMode } from "@/lib/bulk-limits";
 import { runBulkJob, type BulkChunk, type RunAttemptContext } from "@/lib/practicals/bulk-runner";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
+import type { ReferenceProfile } from "@/lib/reference-profile";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -131,6 +132,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   // Applies to every practical in this batch — same scope as
   // subject/language (tone/detail/style only, see the API route's bounding).
   const [additionalInstructions, setAdditionalInstructions] = useState("");
+
+  const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | undefined>(undefined);
 
   // Revealed once the user has tried to submit — same reasoning as the
   // single form: not on every keystroke, only once a submit was attempted.
@@ -301,6 +304,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
             language: effectiveBulkLanguage,
             sections: toRequestSections(sections),
             environment: bulkEnvironment,
+            terminalOs: bulkTerminalOs,
+            ...(referenceProfile ? { referenceProfile } : {}),
             ...(bulk
               ? {
                   bulkIndex: bulk.index,
@@ -325,7 +330,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
         return { practicalNumber: p.number, result: result.data };
       }
     },
-    [bulkSubject, effectiveBulkLanguage, sections, bulkEnvironment, additionalInstructions]
+    [bulkSubject, effectiveBulkLanguage, sections, bulkEnvironment, bulkTerminalOs, referenceProfile, additionalInstructions]
   );
 
   const commitResults = useCallback(
@@ -782,6 +787,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setExecutionPath,
     additionalInstructions,
     setAdditionalInstructions,
+    referenceProfile,
+    setReferenceProfile,
     fieldErrors,
     submitAttempted,
     bulkRows,

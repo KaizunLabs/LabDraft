@@ -66,3 +66,35 @@ export const DEFAULT_REFERENCE_PROFILE: ReferenceProfile = {
     "Result & Conclusion"
   ]
 };
+
+export function isReferenceProfile(val: unknown): val is ReferenceProfile {
+  if (!val || typeof val !== "object") return false;
+  const p = val as ReferenceProfile;
+  return (
+    typeof p.branding === "object" &&
+    typeof p.branding?.institutionName === "string" &&
+    typeof p.layout === "object" &&
+    Array.isArray(p.sections)
+  );
+}
+
+/**
+ * Produces a concise, non-bloating prompt hint for AI generation from a ReferenceProfile.
+ * Keeps token overhead minimal while informing structural section preferences.
+ */
+export function buildReferenceProfilePromptHint(profile: ReferenceProfile | undefined): string | undefined {
+  if (!profile || !isReferenceProfile(profile)) return undefined;
+
+  const hints: string[] = [];
+  if (profile.branding.institutionName) {
+    hints.push(`Target Institution Format: ${profile.branding.institutionName}`);
+  }
+  if (profile.typography.tone) {
+    hints.push(`Tone: ${profile.typography.tone}`);
+  }
+  if (profile.sections && profile.sections.length > 0) {
+    hints.push(`Preferred Sections: ${profile.sections.join(", ")}`);
+  }
+
+  return hints.length > 0 ? `[Reference Format Guidance: ${hints.join(" | ")}]` : undefined;
+}

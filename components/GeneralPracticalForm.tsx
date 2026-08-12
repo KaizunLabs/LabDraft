@@ -9,6 +9,7 @@ import GenerationProgress from "@/components/GenerationProgress";
 import GeneralResultSections from "@/components/GeneralResultSections";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
+import ReferencePdfField from "@/components/ReferencePdfField";
 import { GeneralLab as IconFlask } from "@/lib/icons";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
@@ -54,7 +55,9 @@ export default function GeneralPracticalForm({
     setAutoScreenshots,
     attachScreenshot,
     autoAttachScreenshot,
-    removeScreenshot
+    removeScreenshot,
+    referenceProfile,
+    setReferenceProfile
   } = form;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
@@ -208,6 +211,14 @@ export default function GeneralPracticalForm({
             ) : null}
           </label>
 
+          <div>
+            <ReferencePdfField
+              profile={referenceProfile}
+              onProfileChange={(p) => setReferenceProfile(p ?? undefined)}
+            />
+            <p className="mt-2 text-xs text-ld-text2">Optional — upload a college PDF to match its branding and structure.</p>
+          </div>
+
           <button
             type="button"
             onClick={handleGenerate}
@@ -269,6 +280,7 @@ export default function GeneralPracticalForm({
                 title={title.trim()}
                 result={result}
                 screenshots={screenshots}
+                referenceInstitution={referenceProfile?.branding.institutionName}
                 className="!w-full"
               />
               <DownloadGeneralDocxButton
@@ -277,6 +289,7 @@ export default function GeneralPracticalForm({
                 title={title.trim()}
                 result={result}
                 screenshots={screenshots}
+                referenceInstitution={referenceProfile?.branding.institutionName}
                 className="!w-full"
               />
             </div>

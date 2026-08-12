@@ -323,7 +323,7 @@ export default function PracticalSingleForm({
           <ReferencePdfField
             profile={referenceProfile}
             onProfileChange={(p) => {
-              setReferenceProfile(p);
+              setReferenceProfile(p ?? null);
               if (p?.visuals.terminalOs) setTerminalOs(p.visuals.terminalOs);
             }}
           />

@@ -23,6 +23,7 @@ import { validateSingleForm, type FieldErrors } from "@/lib/validation";
 import { resolveLanguage } from "@/lib/language";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
+import type { ReferenceProfile } from "@/lib/reference-profile";
 
 /** Pre-selection supplied by a deep link (global search / hero CTA). Applied
  *  as the initial state only — the user is free to change anything after
@@ -156,12 +157,10 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
   // DownloadPdfButton and the bulk hook's handleGenerateAll.
   const inFlightRef = useRef(false);
 
-  async function handleGenerate() {
+  async function handleGenerate(e?: React.FormEvent, referenceProfile?: ReferenceProfile) {
+    if (e) e.preventDefault();
     if (inFlightRef.current) return;
     if (!canGenerate) {
-      // Not a generation failure — `error` stays reserved for actual
-      // request failures (network/timeout/API). The form renders its own
-      // "fix the highlighted fields" notice straight from fieldErrors.
       setSubmitAttempted(true);
       return;
     }
@@ -187,6 +186,8 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
           language: effectiveLanguage,
           sections: toRequestSections(sections),
           environment,
+          terminalOs,
+          ...(referenceProfile ? { referenceProfile } : {}),
           ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {}),
           ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
         },

@@ -11,6 +11,7 @@ import {
 } from "@/lib/api-client";
 import { validateGeneralForm, type FieldErrors } from "@/lib/validation";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
+import type { ReferenceProfile } from "@/lib/reference-profile";
 
 /** Mirrors useSinglePracticalForm's structure/contracts (re-entrancy ref,
  *  submitAttempted gating, resetOutput) for the General Practical Lab. */
@@ -56,6 +57,7 @@ export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GeneralPracticalResult | null>(null);
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | undefined>(undefined);
 
   const fieldErrors: FieldErrors = useMemo(
     () => validateGeneralForm({ category, subject, practicalNumber, title, aim, instructions }),
@@ -94,7 +96,8 @@ export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
           practicalNumber,
           title: title.trim(),
           ...(aim.trim() ? { aim: aim.trim() } : {}),
-          ...(instructions.trim() ? { instructions: instructions.trim() } : {})
+          ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
+          ...(referenceProfile ? { referenceProfile } : {})
         },
         controller.signal
       );
@@ -146,7 +149,9 @@ export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
     setAutoScreenshots,
     attachScreenshot,
     autoAttachScreenshot,
-    removeScreenshot
+    removeScreenshot,
+    referenceProfile,
+    setReferenceProfile
   };
 }
 
