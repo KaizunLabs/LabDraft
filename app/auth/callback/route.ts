@@ -33,7 +33,20 @@ import { SITE_URL } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-type FailureReason = "provider_denied" | "missing_code" | "exchange_failed";
+type FailureReason = "provider_denied" | "signups_disabled" | "missing_code" | "exchange_failed";
+
+/**
+ * Supabase's documented signal for "this instance isn't accepting new
+ * accounts right now" (see supabase/auth#1677): `error=access_denied` with
+ * an `error_description` containing this phrase, for both OAuth and magic
+ * links. This is a project-wide policy, not a fact about the one email that
+ * tried — so it is safe to name specifically (unlike "does this email have
+ * an account", which the vague provider_denied message exists to avoid
+ * turning into an oracle).
+ */
+function isSignupsDisabledError(errorDescription: string | null): boolean {
+  return errorDescription !== null && /sign-?ups?\s*(?:are\s*)?not allowed/i.test(errorDescription);
+}
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
@@ -51,15 +64,18 @@ export async function GET(request: NextRequest) {
   const fail = (reason: FailureReason) => redirectTo(`/auth/auth-code-error?reason=${reason}`);
 
   // The provider itself refused — user cancelled the consent screen, app is
-  // misconfigured, account is blocked. `error_description` is deliberately
-  // not surfaced to the browser.
+  // misconfigured, account is blocked, or (see isSignupsDisabledError above)
+  // this project isn't accepting new accounts. `error_description` is never
+  // reflected to the browser verbatim — only matched against the one known,
+  // safe-to-disclose pattern above.
   const providerError = url.searchParams.get("error");
   if (providerError) {
+    const errorDescription = url.searchParams.get("error_description");
     console.error(
       `[LabDraft Auth Callback] OAuth provider returned an error: ${providerError} ` +
-        `(${url.searchParams.get("error_code") ?? "no code"})`
+        `(${url.searchParams.get("error_code") ?? "no code"}) ${errorDescription ?? ""}`
     );
-    return fail("provider_denied");
+    return fail(isSignupsDisabledError(errorDescription) ? "signups_disabled" : "provider_denied");
   }
 
   const code = url.searchParams.get("code");

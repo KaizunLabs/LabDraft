@@ -1,5 +1,6 @@
-import Link from "next/link";
 import type { Metadata } from "next";
+
+import ButtonLink from "@/components/ui/ButtonLink";
 
 /**
  * Terminal state for a sign-in link that could not be completed.
@@ -12,8 +13,13 @@ import type { Metadata } from "next";
  *
  * The `reason` parameter is untrusted, so it is used only to *look up* a
  * fixed message. Nothing from the URL is ever rendered, which keeps this page
- * from becoming a reflected-content sink, and the messages themselves are
- * deliberately vague about whether an account exists.
+ * from becoming a reflected-content sink, and most messages are deliberately
+ * vague about whether an account exists — the one exception is
+ * "signups_disabled", which names a project-wide policy (not a fact about
+ * the one email that tried), so being specific there does not turn this page
+ * into an account-existence oracle. See isSignupsDisabledError in
+ * app/auth/callback/route.ts for how that reason is distinguished from a
+ * generic provider refusal.
  */
 
 export const metadata: Metadata = {
@@ -24,6 +30,8 @@ export const metadata: Metadata = {
 const MESSAGES: Record<string, string> = {
   provider_denied:
     "The sign-in was cancelled or refused by the provider. You can close this page and try again.",
+  signups_disabled:
+    "New accounts aren't open on LabDraft yet, so this sign-in couldn't create one. If you already have an account, try signing in again below.",
   missing_code:
     "This sign-in link looks incomplete. It may have been cut short by your email client — try opening it again from the original message.",
   exchange_failed:
@@ -51,9 +59,14 @@ export default function AuthCodeErrorPage({
         Generating practicals, Code Studio and exports all work without an account, so you can carry
         on in the meantime.
       </p>
-      <Link href="/" className="btn-ld-primary mt-8">
-        Back to home
-      </Link>
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <ButtonLink href="/auth/login" variant="primary">
+          Try signing in again
+        </ButtonLink>
+        <ButtonLink href="/" variant="secondary">
+          Back to home
+        </ButtonLink>
+      </div>
     </main>
   );
 }
