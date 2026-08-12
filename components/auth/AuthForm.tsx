@@ -22,11 +22,7 @@ import { UnderlinedInput } from "@/components/ui/UnderlinedField";
  * This component holds no authority. It renders what the browser client
  * believes and calls Supabase; every protected action is re-checked
  * server-side against auth.getUser() (lib/supabase/session.ts). Nothing here
- * decides access.
- *
- * Feature gating is deliberately absent (Phase 4 scope): signing in currently
- * changes nothing about what the app allows. Quotas and tiers arrive in a
- * later phase.
+ * decides access — capability gating lives in lib/auth/capabilities.ts.
  */
 
 type Mode = "signin" | "signup";

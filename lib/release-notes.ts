@@ -46,8 +46,8 @@ export const RELEASES: readonly Release[] = [
     date: "2026-08-08",
     highlights: [
       "Note: v2.0.0 represents the complete platform rebuild shipped continuously since v1.0.6, bringing user accounts, cloud storage, a 268-subject catalog, and parallel generation.",
-      "Accounts & Cloud Library — Authentication and cloud-library infrastructure introduced in v2.0.0; public availability remains in active development (Coming Soon)",
-      "Accounts & Library — Personal user dashboard (/dashboard) and cloud-saved practicals library (/library) with version history, revision restoration, and favourites",
+      "Accounts & Cloud Library — Authentication and cloud-library infrastructure introduced in v2.0.0",
+      "Accounts & Library — Personal user dashboard (/dashboard) and cloud-saved practicals library (/dashboard/practicals) with version history, revision restoration, and favourites",
       "Accounts & Library — v1 Practicals REST API with 8 endpoints for cloud practical management and secure authorization",
       "Global Subject Catalog — 268 verified global subjects across 18 engineering and natural science branches",
       "Global Subject Catalog — Typeahead subject search matching names, abbreviations (DAA, OOP, SEPM), and aliases, plus private custom subject creation",

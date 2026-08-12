@@ -44,18 +44,6 @@ export default async function LoginPage({
     /* Centred card on the shell's textured background — the shell already
        provides the texture, so this only has to centre. */
     <main className="page-fade-in mx-auto flex min-h-[80vh] max-w-md flex-col items-center justify-center px-6 py-12">
-      <div className="mb-6 w-full rounded-ldSm border border-ld-border bg-ld-surface p-4 text-center">
-        <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ld-accent">
-          [ COMING SOON ]
-        </span>
-        <p className="mt-1 text-ld13 font-medium text-ld-text">
-          Accounts &amp; Cloud Sync
-        </p>
-        <p className="mt-1 text-ld12 text-ld-text2 leading-relaxed">
-          Public user accounts and cloud library persistence are currently in active development.
-        </p>
-      </div>
-
       <AuthForm next={next} />
       <p className="mt-6 max-w-sm text-center text-ld12 leading-relaxed text-ld-rdFaint">
         You don&apos;t need an account to use LabDraft — generating practicals, Code Studio and

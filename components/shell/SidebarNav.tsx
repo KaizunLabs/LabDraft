@@ -11,7 +11,7 @@ import {
   isNavItemActive,
   type NavItem
 } from "@/components/shell/nav-items";
-import { useAuthSession, sessionLabel } from "@/components/auth/useAuthSession";
+import { useAuthSession, sessionLabel, type AuthSession } from "@/components/auth/useAuthSession";
 import { SignIn, SignOut } from "@/lib/icons";
 
 type ListProps = {
@@ -61,13 +61,15 @@ function NavItemLink({
 }
 
 function AuthSidebarBlock({
+  session,
   collapsed,
   onNavigate
 }: {
+  session: AuthSession;
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
-  const { user, ready, signingOut, signOut } = useAuthSession();
+  const { user, ready, signingOut, signOut } = session;
 
   if (!ready) {
     return <div className="h-9 w-full animate-pulse rounded-ldSm bg-ld-elevated/40" />;
@@ -75,24 +77,19 @@ function AuthSidebarBlock({
 
   if (!user) {
     return (
-      <div
-        title="Accounts & Cloud Library — Coming Soon"
-        className={`flex h-9 shrink-0 cursor-not-allowed items-center gap-3 rounded-ldSm text-ld13 font-medium text-ld-text2/70 ${
+      <Link
+        href="/auth/login"
+        onClick={onNavigate}
+        title="Sign in"
+        className={`flex h-9 shrink-0 items-center gap-3 rounded-ldSm text-ld13 font-medium text-ld-text2 transition-colors hover:bg-ld-elevated hover:text-ld-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent ${
           collapsed ? "justify-center px-0" : "px-3"
         }`}
       >
         <span className="relative flex shrink-0 items-center">
           <SignIn size={17} strokeWidth={1.6} aria-hidden />
         </span>
-        {!collapsed && (
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
-            <span className="truncate">Sign in</span>
-            <span className="shrink-0 rounded-ldXs bg-ld-elevated px-1.5 py-0.5 text-[9px] font-mono font-semibold uppercase tracking-wider text-ld-accent">
-              Soon
-            </span>
-          </div>
-        )}
-      </div>
+        {!collapsed && <span className="truncate">Sign in</span>}
+      </Link>
     );
   }
 
@@ -149,6 +146,14 @@ function AuthSidebarBlock({
 
 function NavLinks({ collapsed, onNavigate, params }: ListProps) {
   const pathname = usePathname() ?? "/";
+  // Resolved once here and passed down to AuthSidebarBlock, rather than each
+  // calling useAuthSession() independently — one cookie probe / getUser()
+  // call per render instead of two.
+  const session = useAuthSession();
+  // Signed-out visitors must not see links that dead-end at a login wall.
+  // Treated the same as "not yet resolved": the common case is signed-out,
+  // so defaulting to hidden avoids a flash of items that immediately vanish.
+  const showWorkItems = session.ready && Boolean(session.user);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col justify-between">
@@ -176,27 +181,29 @@ function NavLinks({ collapsed, onNavigate, params }: ListProps) {
           </div>
         </div>
 
-        {/* Group 2: YOUR WORK */}
-        <div>
-          {!collapsed ? (
-            <div className="px-3 pb-1.5 pt-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-ld-rdLabel">
-              YOUR WORK
+        {/* Group 2: YOUR WORK — signed-in only, see showWorkItems above */}
+        {showWorkItems && (
+          <div>
+            {!collapsed ? (
+              <div className="px-3 pb-1.5 pt-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-ld-rdLabel">
+                YOUR WORK
+              </div>
+            ) : (
+              <div className="my-1.5 h-px w-full bg-ld-border/40" />
+            )}
+            <div className="flex flex-col gap-0.5">
+              {WORK_ITEMS.map((item) => (
+                <NavItemLink
+                  key={item.label}
+                  item={item}
+                  active={isNavItemActive(item, pathname, params)}
+                  collapsed={collapsed}
+                  onNavigate={onNavigate}
+                />
+              ))}
             </div>
-          ) : (
-            <div className="my-1.5 h-px w-full bg-ld-border/40" />
-          )}
-          <div className="flex flex-col gap-0.5">
-            {WORK_ITEMS.map((item) => (
-              <NavItemLink
-                key={item.label}
-                item={item}
-                active={isNavItemActive(item, pathname, params)}
-                collapsed={collapsed}
-                onNavigate={onNavigate}
-              />
-            ))}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Group 3: BOTTOM ANCHORED SECTION */}
@@ -220,7 +227,7 @@ function NavLinks({ collapsed, onNavigate, params }: ListProps) {
 
         {/* Auth / Account block pinned at bottom */}
         <div className="pt-2">
-          <AuthSidebarBlock collapsed={collapsed} onNavigate={onNavigate} />
+          <AuthSidebarBlock session={session} collapsed={collapsed} onNavigate={onNavigate} />
         </div>
       </div>
     </div>
