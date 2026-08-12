@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/capabilities";
 import { getUsageToday } from "@/lib/auth/viewer";
 import { createClient } from "@/lib/supabase/server";
+import { getOptionalUser } from "@/lib/supabase/session";
 
 /**
  * Dashboard data.
@@ -153,7 +154,8 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     [recentRes, recentFailed],
     [favRes, favFailed],
     [activityRes, activityFailed],
-    usage
+    usage,
+    authUser
   ] = await Promise.all([
     safe(profileQuery, { data: null } as { data: Record<string, unknown> | null }),
     safe(savedCountQuery, { count: 0 } as { count: number | null }),
@@ -161,7 +163,8 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     safe(recentQuery, { data: [] } as { data: unknown[] | null }),
     safe(favoritesQuery, { data: [] } as { data: unknown[] | null }),
     safe(activityQuery, { data: [] } as { data: unknown[] | null }),
-    getUsageToday(viewer)
+    getUsageToday(viewer),
+    getOptionalUser()
   ]);
 
   const profileRow = (profileRes.data ?? {}) as Record<string, unknown>;
@@ -170,7 +173,12 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
   return {
     profile: {
       fullName: (profileRow.full_name as string) ?? null,
-      email: (profileRow.email as string) ?? null,
+      // Read from the live session first, not the profiles.email column:
+      // that column is a denormalised copy written once by the signup
+      // trigger and never reconciled afterwards (see app/dashboard/settings/
+      // page.tsx for the same fix and the full explanation). Falls back to
+      // the column only if the live lookup is unavailable.
+      email: authUser?.email ?? (profileRow.email as string) ?? null,
       avatarPath: (profileRow.avatar_url as string) ?? null,
       provider: (profileRow.provider as string) ?? null,
       memberSince: (profileRow.created_at as string) ?? null
