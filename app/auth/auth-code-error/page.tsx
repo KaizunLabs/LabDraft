@@ -13,13 +13,11 @@ import ButtonLink from "@/components/ui/ButtonLink";
  *
  * The `reason` parameter is untrusted, so it is used only to *look up* a
  * fixed message. Nothing from the URL is ever rendered, which keeps this page
- * from becoming a reflected-content sink, and most messages are deliberately
- * vague about whether an account exists — the one exception is
- * "signups_disabled", which names a project-wide policy (not a fact about
- * the one email that tried), so being specific there does not turn this page
- * into an account-existence oracle. See isSignupsDisabledError in
- * app/auth/callback/route.ts for how that reason is distinguished from a
- * generic provider refusal.
+ * from becoming a reflected-content sink, and the messages are deliberately
+ * vague about whether an account exists — do not add a reason whose message
+ * asserts a specific cause unless that cause has been confirmed against a
+ * real captured error/error_description value first (an earlier "signups
+ * not allowed" message shipped here from documentation alone and was wrong).
  */
 
 export const metadata: Metadata = {
@@ -30,8 +28,6 @@ export const metadata: Metadata = {
 const MESSAGES: Record<string, string> = {
   provider_denied:
     "The sign-in was cancelled or refused by the provider. You can close this page and try again.",
-  signups_disabled:
-    "New accounts aren't open on LabDraft yet, so this sign-in couldn't create one. If you already have an account, try signing in again below.",
   missing_code:
     "This sign-in link looks incomplete. It may have been cut short by your email client — try opening it again from the original message.",
   exchange_failed:

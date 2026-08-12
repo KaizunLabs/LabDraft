@@ -33,20 +33,7 @@ import { SITE_URL } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-type FailureReason = "provider_denied" | "signups_disabled" | "missing_code" | "exchange_failed";
-
-/**
- * Supabase's documented signal for "this instance isn't accepting new
- * accounts right now" (see supabase/auth#1677): `error=access_denied` with
- * an `error_description` containing this phrase, for both OAuth and magic
- * links. This is a project-wide policy, not a fact about the one email that
- * tried — so it is safe to name specifically (unlike "does this email have
- * an account", which the vague provider_denied message exists to avoid
- * turning into an oracle).
- */
-function isSignupsDisabledError(errorDescription: string | null): boolean {
-  return errorDescription !== null && /sign-?ups?\s*(?:are\s*)?not allowed/i.test(errorDescription);
-}
+type FailureReason = "provider_denied" | "missing_code" | "exchange_failed";
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
@@ -64,10 +51,15 @@ export async function GET(request: NextRequest) {
   const fail = (reason: FailureReason) => redirectTo(`/auth/auth-code-error?reason=${reason}`);
 
   // The provider itself refused — user cancelled the consent screen, app is
-  // misconfigured, account is blocked, or (see isSignupsDisabledError above)
-  // this project isn't accepting new accounts. `error_description` is never
-  // reflected to the browser verbatim — only matched against the one known,
-  // safe-to-disclose pattern above.
+  // misconfigured, account is blocked, or the request never should have
+  // reached here at all. `error_description` is logged (server-side only,
+  // never reflected to the browser) so a real cause can be read from the
+  // logs when this fires — nothing here should be inferred and turned into
+  // a specific user-facing claim without confirming it against an actual
+  // captured value first. See the 2026-08 postmortem in git history: an
+  // earlier version of this branch shipped a specific "signups not allowed"
+  // message inferred from Supabase's docs, which was wrong for this
+  // project (signups are enabled) and never actually reachable here.
   const providerError = url.searchParams.get("error");
   if (providerError) {
     const errorDescription = url.searchParams.get("error_description");
@@ -75,7 +67,7 @@ export async function GET(request: NextRequest) {
       `[LabDraft Auth Callback] OAuth provider returned an error: ${providerError} ` +
         `(${url.searchParams.get("error_code") ?? "no code"}) ${errorDescription ?? ""}`
     );
-    return fail(isSignupsDisabledError(errorDescription) ? "signups_disabled" : "provider_denied");
+    return fail("provider_denied");
   }
 
   const code = url.searchParams.get("code");
