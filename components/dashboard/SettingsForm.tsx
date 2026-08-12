@@ -61,7 +61,7 @@ export default function SettingsForm({
           defaultValue={email ?? ""}
           readOnly
           disabled
-          hint={email ? undefined : "No email on this account."}
+          hint={email ? undefined : "Your sign-in provider didn't share an email address with LabDraft."}
         />
       </Group>
 

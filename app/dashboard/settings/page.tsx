@@ -8,6 +8,7 @@ import { canViewHistory } from "@/lib/auth/capabilities";
 import { getViewer } from "@/lib/auth/viewer";
 import { getUserSettings } from "@/lib/dashboard/settings";
 import { createClient } from "@/lib/supabase/server";
+import { getOptionalUser } from "@/lib/supabase/session";
 
 /**
  * /dashboard/settings — the sidebar link that used to 404.
@@ -51,20 +52,19 @@ export default async function SettingsPage({
   const supabase = createClient();
   const { settings, degraded } = await getUserSettings(supabase, viewer.userId);
 
-  // Email is identity, not a preference — read from profiles and shown
-  // read-only. Changing it means re-verifying an address, which is an auth
-  // flow, not a settings field.
-  let email: string | null = null;
-  try {
-    const { data } = await supabase
-      .from("profiles")
-      .select("email")
-      .eq("id", viewer.userId)
-      .maybeSingle();
-    email = (data as { email: string | null } | null)?.email ?? null;
-  } catch {
-    // Non-fatal: the rest of the form is still usable without it.
-  }
+  // Email is identity, not a preference — shown read-only. Changing it means
+  // re-verifying an address, which is an auth flow, not a settings field.
+  //
+  // Read from the live session (auth.users, via getOptionalUser), not from
+  // the profiles.email column: profiles.email is a denormalised copy written
+  // once by the signup trigger and never reconciled afterwards (see
+  // supabase/migrations/20260727120100_profiles.sql's own comment — "auth.users
+  // remains the source of truth"). If that first write ever captured a stale
+  // or missing value, profiles.email stays wrong forever with no self-healing
+  // path. The session's User object has no such gap — it reflects auth.users
+  // as of this request.
+  const authUser = await getOptionalUser();
+  const email = authUser?.email ?? null;
 
   const saved = searchParams.saved === "1";
   const error = typeof searchParams.error === "string" ? searchParams.error : null;
