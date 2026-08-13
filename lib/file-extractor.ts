@@ -18,9 +18,12 @@ export const SUPPORTED_UPLOAD_EXTENSIONS = [
   ".odt"
 ] as const;
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+// 4 MB for the same reason as the reference-PDF limit: Vercel rejects a
+// serverless request body over ~4.5 MB with its own HTML 413 before any
+// handler runs, so a larger advertised limit can never actually be honoured.
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
 
-/** Zip-bomb guard: a 10 MB upload may not inflate past this, in total. */
+/** Zip-bomb guard: a 4 MB upload may not inflate past this, in total. */
 const MAX_DECOMPRESSED_BYTES = 20 * 1024 * 1024;
 
 /**

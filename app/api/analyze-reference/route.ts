@@ -10,7 +10,12 @@ import { startTimer } from "@/lib/timing";
 
 export const maxDuration = 30;
 
-const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
+// 4 MB, not 10: Vercel caps a serverless function's request body at ~4.5 MB
+// and rejects anything larger with its own HTML 413 — before this handler
+// runs. A 10 MB limit therefore advertised a size that could never arrive,
+// and the rejection surfaced to the client as an HTML-parse failure rather
+// than this route's JSON error. Keep this under the platform cap.
+const MAX_PDF_BYTES = 4 * 1024 * 1024; // 4 MB
 
 export async function POST(req: Request) {
   const timer = startTimer();
@@ -39,7 +44,7 @@ export async function POST(req: Request) {
 
   if (file.size > MAX_PDF_BYTES) {
     timer.done("analyze-reference:too_large");
-    return jsonError("Reference PDF is too large (max 10 MB).", 413);
+    return jsonError("Reference PDF is too large (max 4 MB).", 413);
   }
 
   const filename = file.name || "reference.pdf";

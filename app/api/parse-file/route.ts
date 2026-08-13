@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   const contentLength = Number.parseInt(req.headers.get("content-length") ?? "", 10);
   if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD_BYTES + 4096) {
     timer.done("parse-file:too_large");
-    return jsonError("File is too large (max 10 MB).", 413);
+    return jsonError("File is too large (max 4 MB).", 413);
   }
 
   let formData: FormData;
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
 
   if (file.size > MAX_UPLOAD_BYTES) {
     timer.done("parse-file:too_large");
-    return jsonError("File is too large (max 10 MB).", 413);
+    return jsonError("File is too large (max 4 MB).", 413);
   }
 
   const filename = file.name || "upload.txt";

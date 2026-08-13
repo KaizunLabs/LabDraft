@@ -16,10 +16,12 @@ describe("Reference PDF Feature — Deep Verification", () => {
     expect(DEFAULT_REFERENCE_PROFILE.visuals.terminalOs).toBe("mac");
   });
 
-  it("2. Rejects oversized files (> 10MB) cleanly", async () => {
-    const oversizedBuffer = Buffer.alloc(11 * 1024 * 1024);
+  it("2. Rejects oversized files (> 4MB) cleanly", async () => {
+    // 4 MB, not 10: Vercel's ~4.5 MB serverless request-body cap rejects
+    // anything larger with its own HTML 413 before this code is reached.
+    const oversizedBuffer = Buffer.alloc(5 * 1024 * 1024);
     await expect(analyzeReferencePdf(oversizedBuffer, "large.pdf")).rejects.toThrow(
-      "Reference PDF exceeds the maximum allowed size of 10 MB."
+      "Reference PDF exceeds the maximum allowed size of 4 MB."
     );
   });
 

@@ -5,7 +5,9 @@ import {
 } from "@/lib/reference-profile";
 import type { TerminalOs } from "@/lib/ai-types";
 
-const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB limit
+// Must stay in step with the same constant in app/api/analyze-reference/
+// route.ts, which explains why this sits below Vercel's ~4.5 MB body cap.
+const MAX_PDF_BYTES = 4 * 1024 * 1024; // 4 MB limit
 const MAX_ANALYSIS_CHARS = 30000; // Limit extracted text to prevent LLM context exhaustion
 
 /**
@@ -34,7 +36,7 @@ export async function analyzeReferencePdf(
   filename: string
 ): Promise<{ profile: ReferenceProfile; rawTextSnippet: string }> {
   if (buffer.length > MAX_PDF_BYTES) {
-    throw new Error("Reference PDF exceeds the maximum allowed size of 10 MB.");
+    throw new Error("Reference PDF exceeds the maximum allowed size of 4 MB.");
   }
 
   const ext = filename.split(".").pop()?.toLowerCase();

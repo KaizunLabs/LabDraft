@@ -432,8 +432,11 @@ export function useBulkGeneralPracticalGeneration(
       setBulkError("Unsupported file type. Please upload a valid document.");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setBulkError("File is too large (max 10 MB).");
+    // Mirrors MAX_UPLOAD_BYTES in lib/file-extractor.ts (kept as a literal:
+    // importing that module would pull mammoth/exceljs/adm-zip into the
+    // client bundle). The server re-checks regardless.
+    if (file.size > 4 * 1024 * 1024) {
+      setBulkError("File is too large (max 4 MB).");
       return;
     }
 
