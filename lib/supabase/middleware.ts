@@ -88,11 +88,34 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   });
 
   try {
-    // Return value intentionally unused: the call is made for its side
-    // effects — validating the token against the auth server and refreshing
-    // it through setAll above. Authorization decisions are made per-route
-    // with requireUser(), never from middleware state.
-    await supabase.auth.getUser();
+    const { error } = await supabase.auth.getUser();
+
+    if (error) {
+      // The session is invalid — the refresh token was revoked (global
+      // sign-out from another device), rotated out from under this browser,
+      // or the access token expired and the refresh failed.
+      //
+      // auth-js internally fires a SIGNED_OUT event that clears cookies via
+      // setAll *only* when the access token is also expired. During the
+      // window where the access token is still technically valid (up to ~1h
+      // after revocation), auth-js preserves the session and no SIGNED_OUT
+      // fires. Without the explicit clearing below, the stale sb-* cookies
+      // survive on the response, the browser retains them, and the client
+      // shell shows "signed in" while Server Components (which independently
+      // call getUser and see the error) redirect to /auth/login.
+      //
+      // Clearing here closes that window: the very first navigation after
+      // the session becomes invalid removes the cookies, regardless of
+      // whether auth-js's internal heuristics already did so.
+      //
+      // Security note: no token values are logged; only the presence of the
+      // error drives the clearing decision.
+      for (const cookie of request.cookies.getAll()) {
+        if (cookie.name.startsWith(SUPABASE_COOKIE_PREFIX)) {
+          response.cookies.delete(cookie.name);
+        }
+      }
+    }
   } catch {
     // Network failure, DNS problem, Supabase outage. Degrade to "no session"
     // rather than failing the page. Deliberately not logged: this runs on

@@ -260,67 +260,31 @@ describe("Phase 5 — General Lab Single ReferenceProfile Integration", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Phase 6 — Engineering Single Form Wiring Protection
+// Phase 6 — Engineering Single Form Component Wiring Regression Tests
 // ─────────────────────────────────────────────────────────────────────────────
-describe("Phase 6 — Engineering Single ReferenceProfile Wiring Protection", () => {
-  it("17. Generate onClick handler forwards referenceProfile to handleGenerate", () => {
-    const handleGenerateMock = vi.fn();
-    const profile = DEFAULT_REFERENCE_PROFILE;
+import fs from "node:fs";
+import path from "node:path";
 
-    // Mirrors PracticalSingleForm.tsx line 348:
-    // onClick={(e) => handleGenerate(e, referenceProfile ?? undefined)}
-    const generateOnClick = (e: React.FormEvent) => handleGenerateMock(e, profile ?? undefined);
+describe("Phase 6 — Engineering Single Form Component Wiring Regression Tests", () => {
+  const componentPath = path.join(process.cwd(), "components/PracticalSingleForm.tsx");
+  const componentSource = fs.readFileSync(componentPath, "utf-8");
 
-    const fakeEvent = { preventDefault: vi.fn() } as unknown as React.FormEvent;
-    generateOnClick(fakeEvent);
-
-    expect(handleGenerateMock).toHaveBeenCalledTimes(1);
-    expect(handleGenerateMock).toHaveBeenCalledWith(fakeEvent, profile);
+  it("17. Generate button onClick prop in PracticalSingleForm.tsx forwards referenceProfile to handleGenerate", () => {
+    // Verifies the Generate button passes referenceProfile (not raw onClick={handleGenerate})
+    expect(componentSource).toContain("onClick={(e) => handleGenerate(e, referenceProfile ?? undefined)}");
+    expect(componentSource).not.toMatch(/<button[^>]*onClick=\{handleGenerate\}/);
   });
 
-  it("18. Legacy un-wrapped onClick=handleGenerate (the bug) fails to forward referenceProfile", () => {
-    const handleGenerateMock = vi.fn();
-    const profile = DEFAULT_REFERENCE_PROFILE;
-
-    // Legacy broken wiring in PracticalSingleForm.tsx: onClick={handleGenerate}
-    const legacyOnClick = handleGenerateMock;
-
-    const fakeEvent = { preventDefault: vi.fn() } as unknown as React.FormEvent;
-    legacyOnClick(fakeEvent);
-
-    expect(handleGenerateMock).toHaveBeenCalledTimes(1);
-    // 2nd argument is undefined because React onClick only passes the event
-    expect(handleGenerateMock).toHaveBeenCalledWith(fakeEvent);
-    const [, passedProfile] = handleGenerateMock.mock.calls[0];
-    expect(passedProfile).toBeUndefined();
+  it("18. GenerationErrorPanel onRetry prop in PracticalSingleForm.tsx forwards referenceProfile to handleGenerate", () => {
+    // Verifies onRetry passes referenceProfile (not raw onRetry={handleGenerate})
+    expect(componentSource).toContain("onRetry={() => handleGenerate(undefined, referenceProfile ?? undefined)}");
+    expect(componentSource).not.toMatch(/<GenerationErrorPanel[^>]*onRetry=\{handleGenerate\}/);
   });
 
-  it("19. GenerationErrorPanel onRetry handler forwards referenceProfile to handleGenerate", () => {
-    const handleGenerateMock = vi.fn();
-    const profile = DEFAULT_REFERENCE_PROFILE;
-
-    // Mirrors PracticalSingleForm.tsx line 383:
-    // onRetry={() => handleGenerate(undefined, referenceProfile ?? undefined)}
-    const retryHandler = () => handleGenerateMock(undefined, profile ?? undefined);
-
-    retryHandler();
-
-    expect(handleGenerateMock).toHaveBeenCalledTimes(1);
-    expect(handleGenerateMock).toHaveBeenCalledWith(undefined, profile);
-  });
-
-  it("20. Generate and Retry handlers pass undefined when no referenceProfile is uploaded", () => {
-    const handleGenerateMock = vi.fn();
-    const nullProfile: ReferenceProfile | null = null;
-
-    const generateOnClick = (e: React.FormEvent) => handleGenerateMock(e, nullProfile ?? undefined);
-    const retryHandler = () => handleGenerateMock(undefined, nullProfile ?? undefined);
-
-    const fakeEvent = { preventDefault: vi.fn() } as unknown as React.FormEvent;
-    generateOnClick(fakeEvent);
-    retryHandler();
-
-    expect(handleGenerateMock).toHaveBeenNthCalledWith(1, fakeEvent, undefined);
-    expect(handleGenerateMock).toHaveBeenNthCalledWith(2, undefined, undefined);
+  it("19. useSinglePracticalForm handleGenerate signature accepts referenceProfile as argument 2", () => {
+    const hookPath = path.join(process.cwd(), "hooks/useSinglePracticalForm.ts");
+    const hookSource = fs.readFileSync(hookPath, "utf-8");
+    expect(hookSource).toContain("async function handleGenerate(e?: React.FormEvent, referenceProfile?: ReferenceProfile)");
+    expect(hookSource).toContain("...(referenceProfile ? { referenceProfile } : {})");
   });
 });
