@@ -172,88 +172,88 @@ export default function PracticalSingleForm({
             ) : null}
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2">
-            <label className="block">
-              <div className="mb-1 text-sm font-medium text-ld-text2">Practical number</div>
-              <input
-                value={practicalNumber}
-                onChange={(e) => setPracticalNumber(Number(e.target.value))}
-                className={`input-ld${showFieldError("practicalNumber") ? " input-ld-invalid" : ""}`}
-                type="number"
-                min={1}
-                step={1}
-                aria-invalid={showFieldError("practicalNumber")}
-                aria-describedby={showFieldError("practicalNumber") ? "single-practicalnumber-error" : undefined}
+          <div className="block">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor={generationMode === "single" ? "single-language" : "single-stack"}
+                className="text-sm font-medium text-ld-text2"
+              >
+                {generationMode === "single" ? "Programming language" : "Technology stack"}
+              </label>
+              <SegmentedControl
+                value={generationMode}
+                onChange={setGenerationMode}
+                options={GENERATION_MODE_OPTIONS}
+                ariaLabel="Generation mode"
               />
-              {showFieldError("practicalNumber") ? (
-                <p id="single-practicalnumber-error" className="mt-1 text-xs text-ld-accent">
-                  {fieldErrors.practicalNumber}
-                </p>
-              ) : null}
-            </label>
-
-            <div className="block">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label
-                  htmlFor={generationMode === "single" ? "single-language" : "single-stack"}
-                  className="text-sm font-medium text-ld-text2"
-                >
-                  {generationMode === "single" ? "Programming language" : "Technology stack"}
-                </label>
-                <SegmentedControl
-                  value={generationMode}
-                  onChange={setGenerationMode}
-                  options={GENERATION_MODE_OPTIONS}
-                  ariaLabel="Generation mode"
-                />
-              </div>
-
-              {generationMode === "single" ? (
-                <LanguagePicker
-                  inputId="single-language"
-                  value={language}
-                  onChange={setLanguage}
-                  customValue={customLanguage}
-                  onCustomValueChange={setCustomLanguage}
-                  invalid={showFieldError("language") || showFieldError("customLanguage")}
-                  describedBy={
-                    showFieldError("language")
-                      ? "single-language-error"
-                      : showFieldError("customLanguage")
-                        ? "single-customlanguage-error"
-                        : undefined
-                  }
-                />
-              ) : (
-                <TechMultiSelect
-                  id="single-stack"
-                  ariaLabel="Technology stack"
-                  value={stack}
-                  onChange={setStack}
-                  options={TECHNOLOGIES}
-                  min={MIN_STACK_SIZE}
-                  max={MAX_STACK_SIZE}
-                />
-              )}
-              {generationMode === "single" && showFieldError("language") ? (
-                <p id="single-language-error" className="mt-1 text-xs text-ld-accent">
-                  {fieldErrors.language}
-                </p>
-              ) : generationMode === "single" && showFieldError("customLanguage") ? (
-                <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
-                  {fieldErrors.customLanguage}
-                </p>
-              ) : generationMode === "stack" && showFieldError("stack") ? (
-                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
-              ) : null}
             </div>
+
+            {generationMode === "single" ? (
+              <LanguagePicker
+                inputId="single-language"
+                value={language}
+                onChange={setLanguage}
+                customValue={customLanguage}
+                onCustomValueChange={setCustomLanguage}
+                invalid={showFieldError("language") || showFieldError("customLanguage")}
+                describedBy={
+                  showFieldError("language")
+                    ? "single-language-error"
+                    : showFieldError("customLanguage")
+                      ? "single-customlanguage-error"
+                      : undefined
+                }
+              />
+            ) : (
+              <TechMultiSelect
+                id="single-stack"
+                ariaLabel="Technology stack"
+                value={stack}
+                onChange={setStack}
+                options={TECHNOLOGIES}
+                min={MIN_STACK_SIZE}
+                max={MAX_STACK_SIZE}
+              />
+            )}
+            {generationMode === "single" && showFieldError("language") ? (
+              <p id="single-language-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.language}
+              </p>
+            ) : generationMode === "single" && showFieldError("customLanguage") ? (
+              <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.customLanguage}
+              </p>
+            ) : generationMode === "stack" && showFieldError("stack") ? (
+              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+            ) : null}
           </div>
 
           <label className="block">
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-sm font-medium text-ld-text2">Aim of the practical</span>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm font-medium text-ld-text2">Aim of the practical</span>
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-ld-border bg-ld-surface/80 px-2.5 py-0.5 text-xs text-ld-text2 shadow-sm transition-colors hover:border-ld-accent/40">
+                  <span className="text-ld-muted font-medium select-none">Practical #</span>
+                  <input
+                    id="single-practical-number"
+                    value={practicalNumber}
+                    onChange={(e) => setPracticalNumber(Number(e.target.value))}
+                    className="w-8 bg-transparent text-center font-semibold text-ld-text outline-none focus:text-ld-accent"
+                    type="number"
+                    min={1}
+                    step={1}
+                    aria-invalid={showFieldError("practicalNumber")}
+                    aria-describedby={showFieldError("practicalNumber") ? "single-practicalnumber-error" : undefined}
+                  />
+                </div>
+              </div>
               <CharCounter value={aim} max={500} />
             </div>
+            {showFieldError("practicalNumber") ? (
+              <p id="single-practicalnumber-error" className="mb-1 text-xs text-ld-accent">
+                {fieldErrors.practicalNumber}
+              </p>
+            ) : null}
             <textarea
               value={aim}
               onChange={(e) => setAim(e.target.value)}

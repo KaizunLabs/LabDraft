@@ -3,6 +3,23 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.2 — 2026-08-13 — Generator UX, Configuration & Language Picker Overhaul
+
+### Added & Redesigned
+
+#### Generator UX & Language Picker Architecture (2026-08-13)
+- **Redesigned Language Picker (`LanguagePicker.tsx`)**: Command-palette style combobox picker with display labels, secondary descriptions (e.g. `Shell / Terminal`), keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), and instant search filtering.
+- **Interactive Technology Stack Input (`TechMultiSelect.tsx`)**: In-flow tag combobox supporting multi-technology selection, chip management (`Backspace` / click removal), and custom technology creation without focus loss.
+- **Local Persistence for Custom Languages**: User-typed custom languages and technologies (e.g., `MAS`) persist across sessions in `localStorage` under `labdraft_custom_languages` without modifying global definitions.
+- **Full-Width Workstation & Compact Badge Practical Number (`PracticalSingleForm.tsx`)**: Made the language selector full-width matching Bulk Generation for collision-free description rendering, while refactoring the practical number field into a subordinate `Practical # [1]` badge input.
+- **Tabbed Configuration Panel (`ConfigurationPanel.tsx`)**: Segmented advanced options into 3 clean tabs (*Execution & Environment*, *Structure*, *Formatting & References*) across Engineering Single, Engineering Bulk, General Single, and General Bulk forms.
+- **Compact Mode Switcher (`SegmentedControl.tsx`)**: Apple/Linear-style compact radio switcher for toggling between Single Technology and Technology Stack modes.
+
+#### Authentication & Reliability (2026-08-13)
+- **Auth Session Desync Fix**: Fixed client-server session desync in `lib/supabase/middleware.ts` by clearing stale session cookies on `invalid_grant` / `refresh_token_not_found` errors.
+
+---
+
 ## v2.0.0 — 2026-08-08 — User Accounts, Subject Catalog & System Overhaul
 
 *Note: v2.0.0 represents the complete platform rebuild shipped continuously since v1.0.6 (spanning July 30, 2026 through August 8, 2026). No versions shipped in between; v2.0.0 captures the entire architectural shift to server-side persistence, global app shell, 268-subject catalog, and multi-provider bulk generation.*

@@ -275,11 +275,11 @@ export default function LanguagePicker({
                             onClick={() => selectIndex(index)}
                             onMouseMove={() => setActiveIndex(index)}
                           >
-                            <span className="min-w-0 flex-1 truncate text-sm text-ld-text">
+                            <span className="min-w-0 shrink truncate text-sm font-medium text-ld-text">
                               {item.displayLabel || item.name}
                             </span>
                             {item.description ? (
-                              <span className="ml-2 shrink-0 text-xs text-ld-muted">
+                              <span className="ml-auto shrink-0 pl-3 text-xs text-ld-muted truncate max-w-[180px] sm:max-w-[320px]">
                                 {item.description}
                               </span>
                             ) : null}
