@@ -26,9 +26,9 @@ describe("extractTextFromFile", () => {
     expect(text).not.toContain("Times New Roman");
   });
 
-  it("extracts text from a real PDF (pdf-parse v2 API)", async () => {
-    // A real jsPDF-built document, not a mock — exercises the actual
-    // pdf-parse@2 PDFParse class shape used in production.
+  it("extracts text from a real PDF", async () => {
+    // A real jsPDF-built document, not a mock — exercises the actual unpdf
+    // extraction path used in production.
     const doc = new jsPDF({ unit: "pt", format: "a4" });
     doc.text("Practical 1: implement a binary search tree.", 40, 60);
     doc.addPage();

@@ -1,4 +1,3 @@
-import { PDFParse } from "pdf-parse";
 import mammoth from "mammoth";
 import ExcelJS from "exceljs";
 import AdmZip from "adm-zip";
@@ -135,13 +134,26 @@ export async function extractTextFromFile(buffer: Buffer, filename: string): Pro
     }
 
     case "pdf": {
-      const parser = new PDFParse({ data: new Uint8Array(buffer) });
-      try {
-        const result = await parser.getText();
-        return result.text;
-      } finally {
-        await parser.destroy();
-      }
+      // Imported dynamically, INSIDE the case, on purpose. A top-level import
+      // of a PDF library is what took this whole module — and therefore both
+      // routes that reach it — down in production: pdf-parse@2 pulled
+      // pdfjs-dist@5, which throws at module-initialisation time on a runtime
+      // without Promise.withResolvers (Node < 22). That crash happened before
+      // any handler ran, so Next served its HTML 500 page and callers got
+      // `Unexpected token '<'` instead of JSON.
+      //
+      // unpdf bundles its own patched PDF.js (zero dependencies) and polyfills
+      // Promise.withResolvers itself, so it does not have that failure mode.
+      // Loading it here anyway keeps the blast radius of any future PDF-layer
+      // failure inside this function's caller try/catch — a broken PDF parser
+      // can then only fail PDF extraction, not docx/xlsx/pptx/txt, and never
+      // the module load itself.
+      const { extractText, getDocumentProxy } = await import("unpdf");
+      const pdf = await getDocumentProxy(new Uint8Array(buffer));
+      const { text } = await extractText(pdf, { mergePages: true });
+      // mergePages:true yields a single string; the union covers the
+      // per-page array form we don't ask for.
+      return Array.isArray(text) ? text.join("\n") : text;
     }
 
     case "pptx": {
