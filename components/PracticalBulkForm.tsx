@@ -7,7 +7,7 @@ import EngineeringDecoration from "@/components/EngineeringDecoration";
 import EnvironmentField from "@/components/EnvironmentField";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
-import GlassSelect from "@/components/GlassSelect";
+import LanguagePicker from "@/components/LanguagePicker";
 import ReferencePdfField from "@/components/ReferencePdfField";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import { useEffect } from "react";
@@ -29,12 +29,12 @@ import { isCustomLanguageSelected } from "@/lib/language";
 import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
 
-const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
-const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
+
+import SegmentedControl from "@/components/ui/SegmentedControl";
 
 const GENERATION_MODE_OPTIONS = [
-  { value: "single", label: "Single Technology" },
-  { value: "stack", label: "Technology Stack" }
+  { value: "single", label: "Single" },
+  { value: "stack", label: "Stack" }
 ] as const;
 
 const BULK_MODE_OPTIONS = [
@@ -209,6 +209,62 @@ export default function PracticalBulkForm({
             ) : null}
           </div>
 
+          <div className="block">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor={generationMode === "single" ? "bulk-language" : "bulk-stack"}
+                className="text-sm font-medium text-ld-text2"
+              >
+                {generationMode === "single" ? "Programming language" : "Technology stack"}
+              </label>
+              <SegmentedControl
+                value={generationMode}
+                onChange={setGenerationMode}
+                options={GENERATION_MODE_OPTIONS}
+                ariaLabel="Generation mode"
+              />
+            </div>
+
+            {generationMode === "single" ? (
+              <LanguagePicker
+                inputId="bulk-language"
+                value={bulkLanguage}
+                onChange={setBulkLanguage}
+                customValue={bulkCustomLanguage}
+                onCustomValueChange={setBulkCustomLanguage}
+                invalid={showFieldError("language") || showFieldError("customLanguage")}
+                describedBy={
+                  showFieldError("language")
+                    ? "bulk-language-error"
+                    : showFieldError("customLanguage")
+                      ? "bulk-customlanguage-error"
+                      : undefined
+                }
+              />
+            ) : (
+              <TechMultiSelect
+                id="bulk-stack"
+                ariaLabel="Technology stack"
+                value={stack}
+                onChange={setStack}
+                options={TECHNOLOGIES}
+                min={MIN_STACK_SIZE}
+                max={MAX_STACK_SIZE}
+              />
+            )}
+            {generationMode === "single" && showFieldError("language") ? (
+              <p id="bulk-language-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.language}
+              </p>
+            ) : generationMode === "single" && showFieldError("customLanguage") ? (
+              <p id="bulk-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                {fieldErrors.customLanguage}
+              </p>
+            ) : generationMode === "stack" && showFieldError("stack") ? (
+              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+            ) : null}
+          </div>
+
           <div className="mt-2">
             {bulkMethod === "onebyone" ? (
               <PracticalBulkOneByOneEditor
@@ -237,78 +293,13 @@ export default function PracticalBulkForm({
 
           <ConfigurationPanel
             title="BATCH CONFIGURATION"
-            subtitle="Language, environment, mode, sections, and references (applies to all practicals)"
+            subtitle="Batch speed, environment, sections, and references (applies to all practicals)"
             groups={[
               {
                 id: "environment",
-                label: "Language & Execution",
+                label: "Execution & Environment",
                 children: (
                   <>
-                    <div className="block">
-                      <span className="tag-label mb-2 block">Generation Mode</span>
-                      <FluidTabs
-                        value={generationMode}
-                        onChange={setGenerationMode}
-                        options={GENERATION_MODE_OPTIONS}
-                        ariaLabel="Generation mode"
-                      />
-                    </div>
-
-                    {generationMode === "single" ? (
-                      <div className="block">
-                        <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
-                        <GlassSelect
-                          id="bulk-language"
-                          ariaLabel="Programming language"
-                          value={bulkLanguage}
-                          onChange={(v) => setBulkLanguage(v as PracticalLanguage)}
-                          options={languageSelectOptions}
-                        />
-                        {showFieldError("language") ? (
-                          <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div className="block">
-                        <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
-                        <TechMultiSelect
-                          id="bulk-stack"
-                          ariaLabel="Technology stack"
-                          value={stack}
-                          onChange={setStack}
-                          options={TECHNOLOGIES}
-                          min={MIN_STACK_SIZE}
-                          max={MAX_STACK_SIZE}
-                        />
-                        {showFieldError("stack") ? (
-                          <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
-                        ) : null}
-                      </div>
-                    )}
-
-                    {generationMode === "single" && isCustomLanguageSelected(bulkLanguage) ? (
-                      <label className="block">
-                        <div className="mb-1 flex items-center justify-between">
-                          <span className="text-sm font-medium text-ld-text2">Programming Language</span>
-                          <CharCounter value={bulkCustomLanguage} max={50} />
-                        </div>
-                        <input
-                          value={bulkCustomLanguage}
-                          onChange={(e) => setBulkCustomLanguage(e.target.value)}
-                          className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
-                          type="text"
-                          maxLength={50}
-                          placeholder="e.g., Rust, Kotlin, Go..."
-                          aria-invalid={showFieldError("customLanguage")}
-                          aria-describedby={showFieldError("customLanguage") ? "bulk-customlanguage-error" : undefined}
-                        />
-                        {showFieldError("customLanguage") ? (
-                          <p id="bulk-customlanguage-error" className="mt-1 text-xs text-ld-accent">
-                            {fieldErrors.customLanguage}
-                          </p>
-                        ) : null}
-                      </label>
-                    ) : null}
 
                     <div className="block">
                       <span className="tag-label mb-2 block">Generation Speed</span>

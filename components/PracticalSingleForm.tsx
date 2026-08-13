@@ -12,10 +12,10 @@ import EngineeringDecoration from "@/components/EngineeringDecoration";
 import EnvironmentField from "@/components/EnvironmentField";
 import { useEffect } from "react";
 import ExecutionPathField from "@/components/ExecutionPathField";
-import FluidTabs from "@/components/FluidTabs";
+import SegmentedControl from "@/components/ui/SegmentedControl";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
 import GenerationProgress from "@/components/GenerationProgress";
-import GlassSelect from "@/components/GlassSelect";
+import LanguagePicker from "@/components/LanguagePicker";
 import { ProgrammingLab as IconCodeBrackets } from "@/lib/icons";
 import ProgramInputsField from "@/components/ProgramInputsField";
 import ResultSections from "@/components/ResultSections";
@@ -32,12 +32,9 @@ import { isCustomLanguageSelected } from "@/lib/language";
 import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
 
-const languages: PracticalLanguage[] = ["Python", "C", "C++", "Java", "HTML/CSS", "SQL", "Other"];
-const languageSelectOptions = languages.map((l) => ({ value: l, label: l }));
-
 const GENERATION_MODE_OPTIONS = [
-  { value: "single", label: "Single Technology" },
-  { value: "stack", label: "Technology Stack" }
+  { value: "single", label: "Single" },
+  { value: "stack", label: "Stack" }
 ] as const;
 
 export default function PracticalSingleForm({
@@ -175,24 +172,82 @@ export default function PracticalSingleForm({
             ) : null}
           </div>
 
-          <label className="block">
-            <div className="mb-1 text-sm font-medium text-ld-text2">Practical number</div>
-            <input
-              value={practicalNumber}
-              onChange={(e) => setPracticalNumber(Number(e.target.value))}
-              className={`input-ld${showFieldError("practicalNumber") ? " input-ld-invalid" : ""}`}
-              type="number"
-              min={1}
-              step={1}
-              aria-invalid={showFieldError("practicalNumber")}
-              aria-describedby={showFieldError("practicalNumber") ? "single-practicalnumber-error" : undefined}
-            />
-            {showFieldError("practicalNumber") ? (
-              <p id="single-practicalnumber-error" className="mt-1 text-xs text-ld-accent">
-                {fieldErrors.practicalNumber}
-              </p>
-            ) : null}
-          </label>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <label className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Practical number</div>
+              <input
+                value={practicalNumber}
+                onChange={(e) => setPracticalNumber(Number(e.target.value))}
+                className={`input-ld${showFieldError("practicalNumber") ? " input-ld-invalid" : ""}`}
+                type="number"
+                min={1}
+                step={1}
+                aria-invalid={showFieldError("practicalNumber")}
+                aria-describedby={showFieldError("practicalNumber") ? "single-practicalnumber-error" : undefined}
+              />
+              {showFieldError("practicalNumber") ? (
+                <p id="single-practicalnumber-error" className="mt-1 text-xs text-ld-accent">
+                  {fieldErrors.practicalNumber}
+                </p>
+              ) : null}
+            </label>
+
+            <div className="block">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor={generationMode === "single" ? "single-language" : "single-stack"}
+                  className="text-sm font-medium text-ld-text2"
+                >
+                  {generationMode === "single" ? "Programming language" : "Technology stack"}
+                </label>
+                <SegmentedControl
+                  value={generationMode}
+                  onChange={setGenerationMode}
+                  options={GENERATION_MODE_OPTIONS}
+                  ariaLabel="Generation mode"
+                />
+              </div>
+
+              {generationMode === "single" ? (
+                <LanguagePicker
+                  inputId="single-language"
+                  value={language}
+                  onChange={setLanguage}
+                  customValue={customLanguage}
+                  onCustomValueChange={setCustomLanguage}
+                  invalid={showFieldError("language") || showFieldError("customLanguage")}
+                  describedBy={
+                    showFieldError("language")
+                      ? "single-language-error"
+                      : showFieldError("customLanguage")
+                        ? "single-customlanguage-error"
+                        : undefined
+                  }
+                />
+              ) : (
+                <TechMultiSelect
+                  id="single-stack"
+                  ariaLabel="Technology stack"
+                  value={stack}
+                  onChange={setStack}
+                  options={TECHNOLOGIES}
+                  min={MIN_STACK_SIZE}
+                  max={MAX_STACK_SIZE}
+                />
+              )}
+              {generationMode === "single" && showFieldError("language") ? (
+                <p id="single-language-error" className="mt-1 text-xs text-ld-accent">
+                  {fieldErrors.language}
+                </p>
+              ) : generationMode === "single" && showFieldError("customLanguage") ? (
+                <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                  {fieldErrors.customLanguage}
+                </p>
+              ) : generationMode === "stack" && showFieldError("stack") ? (
+                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+              ) : null}
+            </div>
+          </div>
 
           <label className="block">
             <div className="mb-1 flex items-center justify-between">
@@ -221,75 +276,9 @@ export default function PracticalSingleForm({
             groups={[
               {
                 id: "environment",
-                label: "Language & Execution",
+                label: "Execution & Environment",
                 children: (
                   <>
-                    <div className="block">
-                      <span className="tag-label mb-2 block">Generation Mode</span>
-                      <FluidTabs
-                        value={generationMode}
-                        onChange={setGenerationMode}
-                        options={GENERATION_MODE_OPTIONS}
-                        ariaLabel="Generation mode"
-                      />
-                    </div>
-
-                    {generationMode === "single" ? (
-                      <div className="block">
-                        <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
-                        <GlassSelect
-                          id="single-language"
-                          ariaLabel="Programming language"
-                          value={language}
-                          onChange={(v) => setLanguage(v as PracticalLanguage)}
-                          options={languageSelectOptions}
-                        />
-                        {showFieldError("language") ? (
-                          <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div className="block">
-                        <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
-                        <TechMultiSelect
-                          id="single-stack"
-                          ariaLabel="Technology stack"
-                          value={stack}
-                          onChange={setStack}
-                          options={TECHNOLOGIES}
-                          min={MIN_STACK_SIZE}
-                          max={MAX_STACK_SIZE}
-                        />
-                        {showFieldError("stack") ? (
-                          <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
-                        ) : null}
-                      </div>
-                    )}
-
-                    {generationMode === "single" && isCustomLanguageSelected(language) ? (
-                      <label className="block">
-                        <div className="mb-1 flex items-center justify-between">
-                          <span className="text-sm font-medium text-ld-text2">Programming Language</span>
-                          <CharCounter value={customLanguage} max={50} />
-                        </div>
-                        <input
-                          value={customLanguage}
-                          onChange={(e) => setCustomLanguage(e.target.value)}
-                          className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
-                          type="text"
-                          maxLength={50}
-                          placeholder="e.g., Rust, Kotlin, Go..."
-                          aria-invalid={showFieldError("customLanguage")}
-                          aria-describedby={showFieldError("customLanguage") ? "single-customlanguage-error" : undefined}
-                        />
-                        {showFieldError("customLanguage") ? (
-                          <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
-                            {fieldErrors.customLanguage}
-                          </p>
-                        ) : null}
-                      </label>
-                    ) : null}
-
                     {effectiveLanguage !== "Not applicable" ? (
                       <EnvironmentField
                         value={environment}

@@ -1,15 +1,14 @@
 "use client";
 
-import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useId,
   useMemo,
   useRef,
-  useState,
-  type CSSProperties
+  useState
 } from "react";
+import { addCustomLanguage, getCustomLanguages } from "@/lib/language";
 
 type Props = {
   value: string[];
@@ -22,14 +21,6 @@ type Props = {
   max?: number;
 };
 
-/**
- * Multi-select combobox for Technology Stack mode: selected technologies
- * render as removable chips inside the trigger; opening the panel offers a
- * search box over the remaining (not-yet-selected) options, so duplicates
- * are structurally impossible. Shares GlassSelect/TechSelect's portal +
- * fixed-position panel so it matches their look and never gets clipped by
- * an ancestor's overflow.
- */
 export default function TechMultiSelect({
   value,
   onChange,
@@ -41,203 +32,300 @@ export default function TechMultiSelect({
   max = 4
 }: Props) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState("");
-  const triggerRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
-  const [renderPanel, setRenderPanel] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const reactId = useId();
+  const listboxId = `tech-stack-listbox-${reactId}`;
+  const inputElementId = id ?? `tech-stack-input-${reactId}`;
 
   const atMax = value.length >= max;
 
+  // Merge built-in options with locally saved custom languages
+  const allTechOptions = useMemo(() => {
+    const customLangs = getCustomLanguages();
+    const merged = [...options];
+    for (const c of customLangs) {
+      if (!merged.some((m) => m.toLowerCase() === c.toLowerCase())) {
+        merged.push(c);
+      }
+    }
+    return merged;
+  }, [options]);
+
+  // Options that are not already selected
   const available = useMemo(
-    () => options.filter((o) => !value.includes(o)),
-    [options, value]
+    () => allTechOptions.filter((o) => !value.includes(o)),
+    [allTechOptions, value]
   );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return available;
     return available.filter((o) => o.toLowerCase().includes(q));
   }, [available, query]);
 
-  const updatePanelPosition = useCallback(() => {
-    const el = triggerRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const gap = 6;
-    setPanelStyle({
-      position: "fixed",
-      left: r.left,
-      top: r.bottom + gap,
-      minWidth: r.width,
-      zIndex: 10050
-    });
-  }, []);
+  const trimmedQuery = query.trim();
+  const canAddCustom =
+    trimmedQuery.length > 0 &&
+    !value.some((v) => v.toLowerCase() === trimmedQuery.toLowerCase()) &&
+    !filtered.some((f) => f.toLowerCase() === trimmedQuery.toLowerCase());
 
-  useLayoutEffect(() => {
-    setMounted(true);
-  }, []);
+  const totalRows = filtered.length + (canAddCustom ? 1 : 0);
+  const customRowIndex = canAddCustom ? filtered.length : -1;
 
-  useLayoutEffect(() => {
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, open]);
+
+  // Close on outside click
+  useEffect(() => {
     if (!open) return;
-    updatePanelPosition();
-  }, [open, updatePanelPosition]);
-
-  useLayoutEffect(() => {
-    if (!renderPanel) return;
-    updatePanelPosition();
-  }, [renderPanel, updatePanelPosition]);
-
-  useLayoutEffect(() => {
-    if (open) setRenderPanel(true);
+    function onPointerDown(e: PointerEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  useEffect(() => {
-    if (open) return;
-    const t = window.setTimeout(() => setRenderPanel(false), 160);
-    return () => window.clearTimeout(t);
-  }, [open]);
-
+  // Scroll active item into view
   useEffect(() => {
     if (!open) return;
-    const onScroll = () => updatePanelPosition();
-    const onResize = () => updatePanelPosition();
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [open, updatePanelPosition]);
+    const active = listRef.current?.querySelector<HTMLElement>("[data-active]");
+    active?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, open, filtered]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDocMouseDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (triggerRef.current?.contains(t) || panelRef.current?.contains(t)) return;
+  const addTech = useCallback(
+    (techName: string) => {
+      const trimmed = techName.trim();
+      if (!trimmed || value.length >= max) return;
+      if (value.some((v) => v.toLowerCase() === trimmed.toLowerCase())) return;
+
+      const isCustom = !options.some((o) => o.toLowerCase() === trimmed.toLowerCase());
+      if (isCustom) {
+        addCustomLanguage(trimmed);
+      }
+
+      onChange([...value, trimmed]);
+      setQuery("");
+      if (value.length + 1 >= max) {
+        setOpen(false);
+      } else {
+        inputRef.current?.focus();
+      }
+    },
+    [value, max, options, onChange]
+  );
+
+  const removeTech = useCallback(
+    (techName: string) => {
+      onChange(value.filter((v) => v !== techName));
+      inputRef.current?.focus();
+    },
+    [value, onChange]
+  );
+
+  const selectIndex = useCallback(
+    (index: number) => {
+      if (index === customRowIndex) {
+        addTech(trimmedQuery);
+      } else if (filtered[index]) {
+        addTech(filtered[index]);
+      }
+    },
+    [customRowIndex, trimmedQuery, filtered, addTech]
+  );
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
       setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocMouseDown);
-    return () => document.removeEventListener("mousedown", onDocMouseDown);
-  }, [open]);
+      return;
+    }
 
-  useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    const t = window.setTimeout(() => searchRef.current?.focus(), 0);
-    return () => window.clearTimeout(t);
-  }, [open]);
+    if (e.key === "Backspace" && !query && value.length > 0) {
+      removeTech(value[value.length - 1]);
+      return;
+    }
 
-  // Auto-close once the cap is reached — nothing left to add.
-  useEffect(() => {
-    if (atMax) setOpen(false);
-  }, [atMax]);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (totalRows === 0) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActiveIndex((i) => (i + step + totalRows) % totalRows);
+      return;
+    }
 
-  function addTech(tech: string) {
-    if (atMax || value.includes(tech)) return;
-    onChange([...value, tech]);
+    if (e.key === "Enter") {
+      e.preventDefault(); // Never submit the parent form on Enter
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (totalRows === 0 && trimmedQuery) {
+        addTech(trimmedQuery);
+        return;
+      }
+      if (totalRows > 0) {
+        selectIndex(activeIndex);
+      }
+      return;
+    }
+
+    if (e.key === "Tab") {
+      if (open && totalRows > 0 && activeIndex < totalRows) {
+        selectIndex(activeIndex);
+      }
+      setOpen(false);
+    }
   }
 
-  function removeTech(tech: string) {
-    onChange(value.filter((v) => v !== tech));
-  }
-
-  const panel = mounted && renderPanel && !atMax ? (
-    <div
-      ref={panelRef}
-      role="listbox"
-      id={id ? `${id}-listbox` : undefined}
-      aria-label={ariaLabel}
-      style={panelStyle}
-      className={`glass-select-panel origin-top overflow-hidden p-1.5 transition-[opacity,transform] duration-150 ease-out will-change-[opacity,transform] ${
-        open ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"
-      }`}
-    >
-      <input
-        ref={searchRef}
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            setOpen(false);
-          } else if (e.key === "Enter" && filtered.length > 0) {
-            e.preventDefault();
-            addTech(filtered[0]);
-            setQuery("");
-          }
-        }}
-        placeholder="Search technologies..."
-        className="input-ld mb-1.5 !py-2 text-sm"
-        aria-label={`Search ${ariaLabel.toLowerCase()}`}
-      />
-      <div className="max-h-64 overflow-y-auto">
-        {filtered.length === 0 ? (
-          <p className="px-3.5 py-2.5 text-sm text-ld-muted">No matches.</p>
-        ) : (
-          filtered.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              role="option"
-              aria-selected={false}
-              className="glass-select-option flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-all duration-150 ease-out"
-              onClick={() => addTech(opt)}
-            >
-              <span>{opt}</span>
-            </button>
-          ))
-        )}
-      </div>
-    </div>
-  ) : null;
+  const activeId = open && totalRows > 0 ? `${listboxId}-opt-${activeIndex}` : undefined;
 
   return (
-    <div className={`relative ${className}`}>
+    <div ref={rootRef} className={`relative ${className}`}>
       <div
-        ref={triggerRef}
-        id={id}
         role="group"
         aria-label={ariaLabel}
         onClick={() => {
-          if (!atMax) setOpen((o) => !o);
+          if (!atMax) {
+            inputRef.current?.focus();
+            setOpen(true);
+          }
         }}
-        className="input-ld flex w-full flex-wrap items-center gap-2 text-left font-sans"
+        className="input-ld flex min-h-[44px] flex-wrap items-center gap-1.5 py-1.5 px-2.5 cursor-text"
       >
-        {value.length === 0 ? (
-          <span className="text-[15px] text-ld-muted">Select 2–4 technologies...</span>
-        ) : (
-          value.map((tech) => (
-            <span
-              key={tech}
-              className="tech-chip"
-              onClick={(e) => e.stopPropagation()}
+        {value.map((tech) => (
+          <span
+            key={tech}
+            className="tech-chip inline-flex items-center gap-1 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span>{tech}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${tech}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                removeTech(tech);
+              }}
+              className="tech-chip-remove hover:opacity-100"
             >
-              {tech}
-              <button
-                type="button"
-                aria-label={`Remove ${tech}`}
-                onClick={() => removeTech(tech)}
-                className="tech-chip-remove"
-              >
-                ×
-              </button>
-            </span>
-          ))
-        )}
-        {!atMax ? (
-          <span className="ml-auto shrink-0 text-xs font-medium text-ld-muted">
-            {value.length}/{max}
+              ×
+            </button>
           </span>
+        ))}
+
+        {!atMax ? (
+          <input
+            ref={inputRef}
+            id={inputElementId}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={handleKeyDown}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listboxId}
+            aria-activedescendant={activeId}
+            aria-autocomplete="list"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={50}
+            placeholder={
+              value.length === 0
+                ? "Search or type technology (e.g. Python, React)..."
+                : "Add another..."
+            }
+            className="min-w-[120px] flex-1 bg-transparent text-sm text-ld-text placeholder:text-ld-muted outline-none border-none p-0 focus:ring-0"
+          />
         ) : (
-          <span className="ml-auto shrink-0 text-xs font-medium text-ld-accent">Max {max}</span>
+          <span className="text-xs text-ld-accent font-medium py-1 px-1">
+            Max {max} selected
+          </span>
         )}
+
+        <span className="ml-auto shrink-0 text-xs font-medium text-ld-muted select-none">
+          {value.length}/{max}
+        </span>
       </div>
+
       {value.length < min ? (
-        <p className="mt-1.5 text-xs text-ld-text2">Select at least {min} technologies.</p>
+        <p className="mt-1 text-xs text-ld-text2">
+          Select at least {min} technologies for stack mode.
+        </p>
       ) : null}
-      {panel ? createPortal(panel, document.body) : null}
+
+      {open && !atMax ? (
+        <div className="subject-pop">
+          <div ref={listRef} className="subject-pop-scroll">
+            {filtered.length > 0 ? (
+              <ul role="listbox" id={listboxId} className="cmd-list">
+                {filtered.map((item, idx) => (
+                  <li key={item} role="none">
+                    <button
+                      type="button"
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={idx === activeIndex}
+                      data-active={idx === activeIndex ? "" : undefined}
+                      className="cmd-row"
+                      onClick={() => selectIndex(idx)}
+                      onMouseMove={() => setActiveIndex(idx)}
+                    >
+                      <span className="min-w-0 flex-1 truncate text-sm text-ld-text">
+                        {item}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : !canAddCustom ? (
+              <div className="cmd-empty">
+                <p className="text-sm font-medium text-ld-text">No matching technologies</p>
+              </div>
+            ) : null}
+
+            {canAddCustom ? (
+              <ul role="listbox" id={`${listboxId}-custom-list`} className="cmd-list">
+                <li role="none">
+                  <button
+                    type="button"
+                    id={`${listboxId}-opt-${customRowIndex}`}
+                    role="option"
+                    aria-selected={activeIndex === customRowIndex}
+                    data-active={activeIndex === customRowIndex ? "" : undefined}
+                    className="cmd-row"
+                    onClick={() => selectIndex(customRowIndex)}
+                    onMouseMove={() => setActiveIndex(customRowIndex)}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm text-ld-text">
+                      Add “<span className="font-semibold">{trimmedQuery}</span>”
+                    </span>
+                    <span className="cmd-row-enter" aria-hidden>
+                      ↵
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
