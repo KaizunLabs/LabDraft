@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BrandingProvider } from "@/components/BrandingContext";
 import BrandingModal from "@/components/BrandingModal";
@@ -75,6 +75,32 @@ function PracticalGeneratorInner() {
     setLabType(next);
     setLabTypeChosen(true);
   }
+
+  // Sidebar navigation between "Engineering Lab Manual" (?type=programming) and
+  // "General Lab Manual" (?type=general) only changes the query string. The
+  // App Router does NOT remount this route for a query-only navigation, so the
+  // state above — seeded from useSearchParams as INITIAL values only — never
+  // re-derived, and the generator kept its previous lab type (the user had to
+  // return home to switch). This syncs labType when the URL's `type` actually
+  // changes.
+  //
+  // Keyed on the parsed `linkedLabType` (a plain "programming"|"general"|null
+  // string), so it fires only on a real change of the param:
+  //   - On mount it is a no-op — labType already equals linkedLabType.
+  //   - The in-app tab switcher (GeneratorChrome → setLabType) does not touch
+  //     the URL, so linkedLabType is unchanged and this never fights it.
+  //   - It only swaps which already-mounted form renders; both form hooks stay
+  //     mounted, so no in-progress form state is discarded (see the deliberate
+  //     always-mounted design of singleForm/generalForm/bulk/generalBulk).
+  // A `type`-less navigation (linkedLabType === null) is ignored, preserving
+  // whatever the user had — deep links without a type never reset the flow.
+  useEffect(() => {
+    if (linkedLabType && linkedLabType !== labType) {
+      setLabType(linkedLabType);
+      setLabTypeChosen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedLabType]);
 
   // The single flow's preview exists only once the user has actually started a
   // generation — see the note at its render site. Derived from the SAME hook
