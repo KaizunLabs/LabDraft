@@ -345,7 +345,7 @@ export default function PracticalSingleForm({
 
           <button
             type="button"
-            onClick={handleGenerate}
+            onClick={(e) => handleGenerate(e, referenceProfile ?? undefined)}
             disabled={loading || showStages}
             className={`btn-ld-coral w-full rounded-full${loading || showStages ? " animate-btn-pulse" : ""}`}
           >
@@ -380,7 +380,7 @@ export default function PracticalSingleForm({
           ) : null}
 
           {phase === "error" && error ? (
-            <GenerationErrorPanel message={error} onRetry={handleGenerate} />
+            <GenerationErrorPanel message={error} onRetry={() => handleGenerate(undefined, referenceProfile ?? undefined)} />
           ) : null}
 
           {result && exportResult && !showStages ? (

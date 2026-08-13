@@ -147,7 +147,7 @@ export type WiresharkPacket = {
 export const TERMINAL_OS_OPTIONS = ["mac", "windows"] as const;
 export type TerminalOs = (typeof TERMINAL_OS_OPTIONS)[number];
 
-export const DEFAULT_TERMINAL_OS: TerminalOs = "windows";
+export const DEFAULT_TERMINAL_OS: TerminalOs = "mac";
 
 export const TERMINAL_OS_LABELS: Record<TerminalOs, string> = {
   mac: "macOS",
