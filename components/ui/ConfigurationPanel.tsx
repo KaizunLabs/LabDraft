@@ -2,19 +2,31 @@
 
 import { useState } from "react";
 import { ChevronDown } from "@/lib/icons";
+import FluidTabs from "@/components/FluidTabs";
 
-export default function SettingsPanel({
-  title,
-  subtitle,
-  children,
+export type ConfigGroup = {
+  id: string;
+  label: string;
+  children: React.ReactNode;
+};
+
+export default function ConfigurationPanel({
+  title = "CONFIGURATION",
+  subtitle = "Advanced settings",
+  groups,
   defaultOpen = false,
 }: {
-  title: string;
+  title?: string;
   subtitle?: string;
-  children: React.ReactNode;
+  groups: ConfigGroup[];
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [activeTab, setActiveTab] = useState(groups[0]?.id);
+
+  const hasTabs = groups.length > 1;
+  const tabOptions = groups.map((g) => ({ value: g.id, label: g.label }));
+  const activeContent = groups.find((g) => g.id === activeTab)?.children;
 
   return (
     <div className="panel-ld overflow-hidden !p-0 transition-colors">
@@ -36,7 +48,17 @@ export default function SettingsPanel({
       </button>
       {open ? (
         <div className="border-t border-ld-border p-5">
-          <div className="grid gap-6">{children}</div>
+          {hasTabs ? (
+            <div className="mb-6 border-b border-ld-border pb-6">
+              <FluidTabs
+                value={activeTab}
+                onChange={setActiveTab}
+                options={tabOptions}
+                ariaLabel="Configuration tabs"
+              />
+            </div>
+          ) : null}
+          <div className="grid gap-6 animate-labdraft-fade-up">{activeContent}</div>
         </div>
       ) : null}
     </div>

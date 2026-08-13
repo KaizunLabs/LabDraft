@@ -7,7 +7,7 @@ import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
 import ReferencePdfField from "@/components/ReferencePdfField";
-import SettingsPanel from "@/components/ui/SettingsPanel";
+import ConfigurationPanel from "@/components/ui/ConfigurationPanel";
 import { GeneralLab as IconFlask } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
@@ -169,33 +169,45 @@ export default function GeneralBulkForm({
             ) : null}
           </div>
 
-          <SettingsPanel title="BATCH CONFIGURATION" subtitle="Instructions, branding, and reference material (applies to all practicals)">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-ld-inset-bg p-4">
-              <div>
-                <div className="text-sm font-medium text-ld-text">Document branding</div>
-                <p className="mt-0.5 text-xs text-ld-text2">
-                  Add your institution logo and roll no. — applied to every exported page.
-                </p>
-              </div>
-              <BrandingButton className="sm:shrink-0" />
-            </div>
+          <ConfigurationPanel
+            title="BATCH CONFIGURATION"
+            subtitle="Instructions, branding, and reference material (applies to all practicals)"
+            groups={[
+              {
+                id: "formatting",
+                label: "Formatting & References",
+                children: (
+                  <>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-ld-inset-bg p-4">
+                      <div>
+                        <div className="text-sm font-medium text-ld-text">Document branding</div>
+                        <p className="mt-0.5 text-xs text-ld-text2">
+                          Add your institution logo and roll no. — applied to every exported page.
+                        </p>
+                      </div>
+                      <BrandingButton className="sm:shrink-0" />
+                    </div>
 
-            <div className="block">
-              <AdditionalInstructionsField
-                idPrefix="bulk-general-instructions"
-                value={additionalInstructions}
-                onChange={setAdditionalInstructions}
-                error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
-              />
-            </div>
+                    <div className="block">
+                      <AdditionalInstructionsField
+                        idPrefix="bulk-general-instructions"
+                        value={additionalInstructions}
+                        onChange={setAdditionalInstructions}
+                        error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+                      />
+                    </div>
 
-            <div className="block">
-              <ReferencePdfField
-                profile={referenceProfile}
-                onProfileChange={(p) => setReferenceProfile(p ?? null)}
-              />
-            </div>
-          </SettingsPanel>
+                    <div className="block">
+                      <ReferencePdfField
+                        profile={referenceProfile}
+                        onProfileChange={(p) => setReferenceProfile(p ?? null)}
+                      />
+                    </div>
+                  </>
+                )
+              }
+            ]}
+          />
         </div>
 
         {bulkError ? (
