@@ -35,7 +35,8 @@ export const PRACTICAL_LANGUAGES = [
   "Java",
   "HTML/CSS",
   "SQL",
-  "Other"
+  "Other",
+  "Not applicable"
 ] as const;
 
 export type PracticalLanguage = (typeof PRACTICAL_LANGUAGES)[number];
@@ -146,7 +147,7 @@ export type WiresharkPacket = {
 export const TERMINAL_OS_OPTIONS = ["mac", "windows"] as const;
 export type TerminalOs = (typeof TERMINAL_OS_OPTIONS)[number];
 
-export const DEFAULT_TERMINAL_OS: TerminalOs = "mac";
+export const DEFAULT_TERMINAL_OS: TerminalOs = "windows";
 
 export const TERMINAL_OS_LABELS: Record<TerminalOs, string> = {
   mac: "macOS",
@@ -178,43 +179,25 @@ export type ScreenshotSpec =
       variant: "kali" | "linux";
       command: string;
       stdout: string;
-      /** Absent means the historical macOS chrome, so any spec written before
-       *  this option existed still renders exactly as it used to. */
       os?: TerminalOs;
     }
-  | { tool: "nmap"; target: string; startedAt: string; elapsed: string; ports: NmapPort[] }
-  | { tool: "jadx"; className: string; packageTree: string[]; decompiledJava: string }
-  | { tool: "wireshark"; filter: string; packets: WiresharkPacket[] }
-  | { tool: "metasploit"; command: string; output: string }
-  | { tool: "burp"; host: string; method: string; path: string; requestRaw: string; responseRaw: string }
-  // ── Non-terminal figure kinds. Same pipeline (spec -> skin -> html2canvas
-  // -> PNG -> export), so they need no separate plumbing; they simply widen
-  // what a "figure" can be beyond a security-tool window.
-  /** A VS Code editor window: the practical's own code, with an optional
-   *  integrated-terminal pane underneath. The IDE analogue of `terminal`. */
+  | { tool: "nmap"; target: string; startedAt: string; elapsed: string; ports: NmapPort[]; os?: TerminalOs }
+  | { tool: "jadx"; className: string; packageTree: string[]; decompiledJava: string; os?: TerminalOs }
+  | { tool: "wireshark"; filter: string; packets: WiresharkPacket[]; os?: TerminalOs }
+  | { tool: "metasploit"; command: string; output: string; os?: TerminalOs }
+  | { tool: "burp"; host: string; method: string; path: string; requestRaw: string; responseRaw: string; os?: TerminalOs }
   | {
       tool: "vscode";
       filename: string;
       language: string;
       code: string;
       terminalOutput: string;
+      os?: TerminalOs;
     }
-  /** A plain program-output console (an IDE Run panel), for practicals whose
-   *  figure is "what the program printed" rather than an editor view. */
-  | { tool: "console"; title: string; command: string; stdout: string }
-  /** A ruled observation/readings table — the General Lab's primary figure
-   *  kind, and useful for programming practicals with tabulated results. */
-  | { tool: "table"; title: string; columns: string[]; rows: string[][] }
-  /** A labelled apparatus/circuit/flow diagram, authored by the model as SVG.
-   *  The markup is sanitized (see sanitizeDiagramSvg) before it is ever
-   *  mounted — model output is untrusted and SVG can carry script. */
-  | { tool: "diagram"; title: string; svg: string }
-  /** A GUI application window — the right figure for a practical whose
-   *  result is something the user SEES rather than something printed: a
-   *  Tkinter form, a PyGame frame, a matplotlib plot. The model authors the
-   *  window's contents as SVG (sanitized identically to `diagram`); the skin
-   *  supplies the OS/toolkit chrome so it reads as a real screenshot. */
-  | { tool: "gui"; title: string; app: GuiApp; svg: string };
+  | { tool: "console"; title: string; command: string; stdout: string; os?: TerminalOs }
+  | { tool: "table"; title: string; columns: string[]; rows: string[][]; os?: TerminalOs }
+  | { tool: "diagram"; title: string; svg: string; os?: TerminalOs }
+  | { tool: "gui"; title: string; app: GuiApp; svg: string; os?: TerminalOs };
 
 /** Which toolkit's window chrome to draw around a `gui` figure. */
 export const GUI_APPS = ["tkinter", "pygame", "matplotlib", "generic"] as const;

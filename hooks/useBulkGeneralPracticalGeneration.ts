@@ -13,6 +13,7 @@ import {
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateBulkGeneralForm, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
+import type { ReferenceProfile } from "@/lib/reference-profile";
 
 /**
  * General Practical Lab counterpart of hooks/useBulkPracticalGeneration.ts —
@@ -117,6 +118,7 @@ export function useBulkGeneralPracticalGeneration(
 
   // Applies to every practical in this batch — same scope as category/subject.
   const [additionalInstructions, setAdditionalInstructions] = useState("");
+  const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | null>(null);
 
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const fieldErrors: FieldErrors = useMemo(
@@ -199,7 +201,8 @@ export function useBulkGeneralPracticalGeneration(
             subject: bulkSubject,
             practicalNumber: p.number,
             title: p.title.trim(),
-            ...(additionalInstructions.trim() ? { instructions: additionalInstructions.trim() } : {})
+            ...(additionalInstructions.trim() ? { instructions: additionalInstructions.trim() } : {}),
+            ...(referenceProfile ? { referenceProfile } : {})
           }),
           signal: withTimeout(signal, CLIENT_FETCH_TIMEOUT_MS)
         });
@@ -553,6 +556,8 @@ export function useBulkGeneralPracticalGeneration(
     bulkResults,
     failedItems,
     restoredDraft,
+    referenceProfile,
+    setReferenceProfile,
     handleGenerateAll,
     screenshots,
     autoScreenshots,

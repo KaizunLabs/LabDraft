@@ -10,6 +10,7 @@ import FluidTabs from "@/components/FluidTabs";
 import GlassSelect from "@/components/GlassSelect";
 import ReferencePdfField from "@/components/ReferencePdfField";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
+import { useEffect } from "react";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
 import { ProgrammingLab as IconCodeBrackets } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
@@ -20,6 +21,7 @@ import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
 import SubjectPicker from "@/components/subjects/SubjectPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
+import SettingsPanel from "@/components/ui/SettingsPanel";
 import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
@@ -123,6 +125,14 @@ export default function PracticalBulkForm({
     editParsedAimsInOneByOne
   } = bulk;
 
+  useEffect(() => {
+    if (effectiveBulkLanguage === "Not applicable") {
+      if (sections.includes("code") || sections.includes("output")) {
+        setSections(sections.filter((s) => s !== "code" && s !== "output"));
+      }
+    }
+  }, [effectiveBulkLanguage, sections, setSections]);
+
   function handleEditParsedAims() {
     editParsedAimsInOneByOne();
     onSwitchToOneByOne();
@@ -172,24 +182,10 @@ export default function PracticalBulkForm({
         </div>
       </div>
 
-      <div className="panel-ld flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="text-sm font-medium text-ld-text">Document branding</div>
-          <p className="mt-0.5 text-xs text-ld-text2">
-            Add your institution logo and roll no. — applied to every exported page.
-          </p>
-        </div>
-        <BrandingButton className="sm:shrink-0" />
-      </div>
-
       <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
         <EngineeringDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
-        <div className="relative grid gap-4 sm:grid-cols-2">
-          {/* Not a <label> wrapper: the picker's popover contains buttons, and
-              clicking one inside a label re-focuses the input and fights the
-              selection. Associated by htmlFor instead — same as the single
-              form. */}
-          <div className="block sm:col-span-2">
+        <div className="relative grid gap-4">
+          <div className="block">
             <div className="mb-1 flex items-center justify-between">
               <label htmlFor="bulk-subject" className="text-sm font-medium text-ld-text2">
                 Subject name
@@ -212,160 +208,174 @@ export default function PracticalBulkForm({
               </p>
             ) : null}
           </div>
-          <div className="block sm:col-span-2">
-            <span className="tag-label mb-2 block">Generation Mode</span>
-            <FluidTabs
-              value={generationMode}
-              onChange={setGenerationMode}
-              options={GENERATION_MODE_OPTIONS}
-              ariaLabel="Generation mode"
-            />
+
+          <div className="mt-2">
+            {bulkMethod === "onebyone" ? (
+              <PracticalBulkOneByOneEditor
+                bulkRows={bulkRows}
+                onAddRow={addBulkRow}
+                onRemoveRow={removeBulkRow}
+                onUpdateRow={updateBulkRow}
+                highlightEmptyAims={submitAttempted && bulkPracticalsList.length === 0}
+              />
+            ) : null}
+
+            {bulkMethod === "paste" ? (
+              <PracticalBulkPasteEditor pasteText={pasteText} onChange={setPasteText} />
+            ) : null}
+
+            {bulkMethod === "upload" ? (
+              <PracticalBulkUploadEditor
+                fileName={fileName}
+                fileParsing={fileParsing}
+                filePreview={filePreview}
+                onFileChange={onFileChange}
+                onEditParsedAims={handleEditParsedAims}
+              />
+            ) : null}
           </div>
 
-          {generationMode === "single" ? (
-            <div className="block sm:col-span-2">
-              <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
-              <GlassSelect
-                id="bulk-language"
-                ariaLabel="Programming language"
-                value={bulkLanguage}
-                onChange={(v) => setBulkLanguage(v as PracticalLanguage)}
-                options={languageSelectOptions}
-              />
-              {showFieldError("language") ? (
-                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
-              ) : null}
-            </div>
-          ) : (
-            <div className="block sm:col-span-2">
-              <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
-              <TechMultiSelect
-                id="bulk-stack"
-                ariaLabel="Technology stack"
-                value={stack}
-                onChange={setStack}
-                options={TECHNOLOGIES}
-                min={MIN_STACK_SIZE}
-                max={MAX_STACK_SIZE}
-              />
-              {showFieldError("stack") ? (
-                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
-              ) : null}
-              <p className="mt-1 text-xs text-ld-text2">Applies to every practical in this batch.</p>
-            </div>
-          )}
-
-          {generationMode === "single" && isCustomLanguageSelected(bulkLanguage) ? (
-            <label className="block sm:col-span-2">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-sm font-medium text-ld-text2">Programming Language</span>
-                <CharCounter value={bulkCustomLanguage} max={50} />
-              </div>
-              <input
-                value={bulkCustomLanguage}
-                onChange={(e) => setBulkCustomLanguage(e.target.value)}
-                className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
-                type="text"
-                maxLength={50}
-                placeholder="e.g., Rust, Kotlin, Go..."
-                aria-invalid={showFieldError("customLanguage")}
-                aria-describedby={showFieldError("customLanguage") ? "bulk-customlanguage-error" : undefined}
-              />
-              {showFieldError("customLanguage") ? (
-                <p id="bulk-customlanguage-error" className="mt-1 text-xs text-ld-accent">
-                  {fieldErrors.customLanguage}
+          <SettingsPanel title="BATCH CONFIGURATION" subtitle="Language, environment, mode, sections, and references (applies to all practicals)">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-ld-inset-bg p-4">
+              <div>
+                <div className="text-sm font-medium text-ld-text">Document branding</div>
+                <p className="mt-0.5 text-xs text-ld-text2">
+                  Add your institution logo and roll no. — applied to every exported page.
                 </p>
-              ) : null}
-            </label>
-          ) : null}
+              </div>
+              <BrandingButton className="sm:shrink-0" />
+            </div>
+
+            <div className="block">
+              <span className="tag-label mb-2 block">Generation Mode</span>
+              <FluidTabs
+                value={generationMode}
+                onChange={setGenerationMode}
+                options={GENERATION_MODE_OPTIONS}
+                ariaLabel="Generation mode"
+              />
+            </div>
+
+            {generationMode === "single" ? (
+              <div className="block">
+                <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
+                <GlassSelect
+                  id="bulk-language"
+                  ariaLabel="Programming language"
+                  value={bulkLanguage}
+                  onChange={(v) => setBulkLanguage(v as PracticalLanguage)}
+                  options={languageSelectOptions}
+                />
+                {showFieldError("language") ? (
+                  <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="block">
+                <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
+                <TechMultiSelect
+                  id="bulk-stack"
+                  ariaLabel="Technology stack"
+                  value={stack}
+                  onChange={setStack}
+                  options={TECHNOLOGIES}
+                  min={MIN_STACK_SIZE}
+                  max={MAX_STACK_SIZE}
+                />
+                {showFieldError("stack") ? (
+                  <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+                ) : null}
+              </div>
+            )}
+
+            {generationMode === "single" && isCustomLanguageSelected(bulkLanguage) ? (
+              <label className="block">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-sm font-medium text-ld-text2">Programming Language</span>
+                  <CharCounter value={bulkCustomLanguage} max={50} />
+                </div>
+                <input
+                  value={bulkCustomLanguage}
+                  onChange={(e) => setBulkCustomLanguage(e.target.value)}
+                  className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
+                  type="text"
+                  maxLength={50}
+                  placeholder="e.g., Rust, Kotlin, Go..."
+                  aria-invalid={showFieldError("customLanguage")}
+                  aria-describedby={showFieldError("customLanguage") ? "bulk-customlanguage-error" : undefined}
+                />
+                {showFieldError("customLanguage") ? (
+                  <p id="bulk-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                    {fieldErrors.customLanguage}
+                  </p>
+                ) : null}
+              </label>
+            ) : null}
+
+            <div className="block">
+              <span className="tag-label mb-2 block">Generation Speed</span>
+              <FluidTabs
+                value={bulkMode}
+                onChange={setBulkMode}
+                options={BULK_MODE_OPTIONS}
+                ariaLabel="Generation speed"
+              />
+              <p className="mt-2 text-xs text-ld-text2">{BULK_MODE_COPY[bulkMode]}</p>
+            </div>
+
+            {effectiveBulkLanguage !== "Not applicable" ? (
+              <div className="block">
+                <EnvironmentField
+                  value={bulkEnvironment}
+                  onChange={setBulkEnvironment}
+                  idPrefix="bulk-environment"
+                  os={bulkTerminalOs}
+                  onOsChange={setBulkTerminalOs}
+                  language={effectiveBulkLanguage}
+                  subject={bulkSubject}
+                />
+              </div>
+            ) : null}
+
+            <div className="block">
+              <SectionPicker
+                idPrefix="bulk"
+                selected={sections}
+                onChange={setSections}
+                disabledSections={effectiveBulkLanguage === "Not applicable" ? ["code", "output"] : []}
+              />
+            </div>
+
+            <div className="block">
+              <ExecutionPathField
+                idPrefix="bulk-exec-path"
+                enabled={showExecutionPath}
+                onToggle={setShowExecutionPath}
+                value={executionPath}
+                onChange={setExecutionPath}
+              />
+            </div>
+
+            <div className="block">
+              <AdditionalInstructionsField
+                idPrefix="bulk-instructions"
+                value={additionalInstructions}
+                onChange={setAdditionalInstructions}
+                error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+              />
+            </div>
+
+            <div className="block">
+              <ReferencePdfField
+                profile={referenceProfile}
+                onProfileChange={(p) => {
+                  setReferenceProfile(p);
+                  if (p?.visuals.terminalOs) setBulkTerminalOs(p.visuals.terminalOs);
+                }}
+              />
+            </div>
+          </SettingsPanel>
         </div>
-
-        <div className="mt-4">
-          <span className="tag-label mb-2 block">Generation Speed</span>
-          <FluidTabs
-            value={bulkMode}
-            onChange={setBulkMode}
-            options={BULK_MODE_OPTIONS}
-            ariaLabel="Generation speed"
-          />
-          <p className="mt-2 text-xs text-ld-text2">{BULK_MODE_COPY[bulkMode]}</p>
-        </div>
-
-        <div className="mt-4">
-          <EnvironmentField
-            value={bulkEnvironment}
-            onChange={setBulkEnvironment}
-            idPrefix="bulk-environment"
-            os={bulkTerminalOs}
-            onOsChange={setBulkTerminalOs}
-            language={effectiveBulkLanguage}
-            subject={bulkSubject}
-          />
-          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
-        </div>
-
-        <div className="mt-4">
-          <SectionPicker idPrefix="bulk" selected={sections} onChange={setSections} />
-          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
-        </div>
-
-        <div className="mt-4">
-          <ExecutionPathField
-            idPrefix="bulk-exec-path"
-            enabled={showExecutionPath}
-            onToggle={setShowExecutionPath}
-            value={executionPath}
-            onChange={setExecutionPath}
-          />
-          {showExecutionPath ? (
-            <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
-          ) : null}
-        </div>
-
-        <div className="mt-4">
-          <AdditionalInstructionsField
-            idPrefix="bulk-instructions"
-            value={additionalInstructions}
-            onChange={setAdditionalInstructions}
-            error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
-          />
-          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
-        </div>
-
-        <div className="mt-4">
-          <ReferencePdfField
-            profile={referenceProfile}
-            onProfileChange={(p) => {
-              setReferenceProfile(p);
-              if (p?.visuals.terminalOs) setBulkTerminalOs(p.visuals.terminalOs);
-            }}
-          />
-          <p className="mt-2 text-xs text-ld-text2">Applies to every practical in this batch (analyzed once).</p>
-        </div>
-
-        {bulkMethod === "onebyone" ? (
-          <PracticalBulkOneByOneEditor
-            bulkRows={bulkRows}
-            onAddRow={addBulkRow}
-            onRemoveRow={removeBulkRow}
-            onUpdateRow={updateBulkRow}
-            highlightEmptyAims={submitAttempted && bulkPracticalsList.length === 0}
-          />
-        ) : null}
-
-        {bulkMethod === "paste" ? (
-          <PracticalBulkPasteEditor pasteText={pasteText} onChange={setPasteText} />
-        ) : null}
-
-        {bulkMethod === "upload" ? (
-          <PracticalBulkUploadEditor
-            fileName={fileName}
-            fileParsing={fileParsing}
-            filePreview={filePreview}
-            onFileChange={onFileChange}
-            onEditParsedAims={handleEditParsedAims}
-          />
-        ) : null}
 
         {bulkError ? (
           <div className="panel-ld mt-4 p-3 text-sm text-ld-text">{bulkError}</div>

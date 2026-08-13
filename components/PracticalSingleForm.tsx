@@ -10,6 +10,7 @@ import DownloadPdfButton from "@/components/DownloadPdfButton";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
 import EngineeringDecoration from "@/components/EngineeringDecoration";
 import EnvironmentField from "@/components/EnvironmentField";
+import { useEffect } from "react";
 import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import GenerationErrorPanel from "@/components/GenerationErrorPanel";
@@ -22,6 +23,7 @@ import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
 import SubjectPicker from "@/components/subjects/SubjectPicker";
 import TechMultiSelect from "@/components/TechMultiSelect";
+import SettingsPanel from "@/components/ui/SettingsPanel";
 import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
@@ -96,6 +98,14 @@ export default function PracticalSingleForm({
     handleGenerate
   } = form;
 
+  useEffect(() => {
+    if (effectiveLanguage === "Not applicable") {
+      if (sections.includes("code") || sections.includes("output")) {
+        setSections(sections.filter((s) => s !== "code" && s !== "output"));
+      }
+    }
+  }, [effectiveLanguage, sections, setSections]);
+
   const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | null>(null);
 
   // Resolved to undefined whenever the toggle is off or the field is blank,
@@ -140,21 +150,7 @@ export default function PracticalSingleForm({
           Fill in your details and click <span className="font-semibold text-ld-text">Generate</span>.
         </p>
 
-        <div className="panel-ld mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="text-sm font-medium text-ld-text">Document branding</div>
-            <p className="mt-0.5 text-xs text-ld-text2">
-              Add your institution logo and roll no. — applied to every exported page.
-            </p>
-          </div>
-          <BrandingButton className="sm:shrink-0" />
-        </div>
-
-        <div className="mt-6 grid gap-4">
-          {/* Not a <label> wrapper: the picker owns a combobox whose popover
-              contains its own buttons, and clicking one of those inside a
-              label would re-focus the input and fight the selection. The
-              label is associated by htmlFor instead. */}
+        <div className="mt-5 grid gap-5">
           <div className="block">
             <div className="mb-1 flex items-center justify-between">
               <label htmlFor="single-subject" className="text-sm font-medium text-ld-text2">
@@ -219,124 +215,139 @@ export default function PracticalSingleForm({
             ) : null}
           </label>
 
-          <div className="block">
-            <span className="tag-label mb-2 block">Generation Mode</span>
-            <FluidTabs
-              value={generationMode}
-              onChange={setGenerationMode}
-              options={GENERATION_MODE_OPTIONS}
-              ariaLabel="Generation mode"
-            />
-          </div>
-
-          {generationMode === "single" ? (
-            <div className="block">
-              <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
-              <GlassSelect
-                id="single-language"
-                ariaLabel="Programming language"
-                value={language}
-                onChange={(v) => setLanguage(v as PracticalLanguage)}
-                options={languageSelectOptions}
-              />
-              {showFieldError("language") ? (
-                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
-              ) : null}
-            </div>
-          ) : (
-            <div className="block">
-              <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
-              <TechMultiSelect
-                id="single-stack"
-                ariaLabel="Technology stack"
-                value={stack}
-                onChange={setStack}
-                options={TECHNOLOGIES}
-                min={MIN_STACK_SIZE}
-                max={MAX_STACK_SIZE}
-              />
-              {showFieldError("stack") ? (
-                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
-              ) : null}
-            </div>
-          )}
-
-          {generationMode === "single" && isCustomLanguageSelected(language) ? (
-            <label className="block">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-sm font-medium text-ld-text2">Programming Language</span>
-                <CharCounter value={customLanguage} max={50} />
-              </div>
-              <input
-                value={customLanguage}
-                onChange={(e) => setCustomLanguage(e.target.value)}
-                className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
-                type="text"
-                maxLength={50}
-                placeholder="e.g., Rust, Kotlin, Go..."
-                aria-invalid={showFieldError("customLanguage")}
-                aria-describedby={showFieldError("customLanguage") ? "single-customlanguage-error" : undefined}
-              />
-              {showFieldError("customLanguage") ? (
-                <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
-                  {fieldErrors.customLanguage}
+          <SettingsPanel title="DOCUMENT SETTINGS & CONFIGURATION" subtitle="Language, environment, sections, branding, and references">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-ld-inset-bg p-4">
+              <div>
+                <div className="text-sm font-medium text-ld-text">Document branding</div>
+                <p className="mt-0.5 text-xs text-ld-text2">
+                  Add your institution logo and roll no. — applied to every exported page.
                 </p>
-              ) : null}
-            </label>
-          ) : null}
+              </div>
+              <BrandingButton className="sm:shrink-0" />
+            </div>
 
-          <EnvironmentField
-            value={environment}
-            onChange={setEnvironment}
-            idPrefix="single-environment"
-            os={terminalOs}
-            onOsChange={setTerminalOs}
-            language={effectiveLanguage}
-            subject={subject}
-          />
+            <div className="block">
+              <span className="tag-label mb-2 block">Generation Mode</span>
+              <FluidTabs
+                value={generationMode}
+                onChange={setGenerationMode}
+                options={GENERATION_MODE_OPTIONS}
+                ariaLabel="Generation mode"
+              />
+            </div>
 
-          <SectionPicker idPrefix="single" selected={sections} onChange={setSections} />
+            {generationMode === "single" ? (
+              <div className="block">
+                <div className="mb-1 text-sm font-medium text-ld-text2">Programming language</div>
+                <GlassSelect
+                  id="single-language"
+                  ariaLabel="Programming language"
+                  value={language}
+                  onChange={(v) => setLanguage(v as PracticalLanguage)}
+                  options={languageSelectOptions}
+                />
+                {showFieldError("language") ? (
+                  <p className="mt-1 text-xs text-ld-accent">{fieldErrors.language}</p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="block">
+                <div className="mb-1 text-sm font-medium text-ld-text2">Technology Stack</div>
+                <TechMultiSelect
+                  id="single-stack"
+                  ariaLabel="Technology stack"
+                  value={stack}
+                  onChange={setStack}
+                  options={TECHNOLOGIES}
+                  min={MIN_STACK_SIZE}
+                  max={MAX_STACK_SIZE}
+                />
+                {showFieldError("stack") ? (
+                  <p className="mt-1 text-xs text-ld-accent">{fieldErrors.stack}</p>
+                ) : null}
+              </div>
+            )}
 
-          <ExecutionPathField
-            idPrefix="single-exec-path"
-            enabled={showExecutionPath}
-            onToggle={setShowExecutionPath}
-            value={executionPath}
-            onChange={setExecutionPath}
-          />
+            {generationMode === "single" && isCustomLanguageSelected(language) ? (
+              <label className="block">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-sm font-medium text-ld-text2">Programming Language</span>
+                  <CharCounter value={customLanguage} max={50} />
+                </div>
+                <input
+                  value={customLanguage}
+                  onChange={(e) => setCustomLanguage(e.target.value)}
+                  className={`input-ld${showFieldError("customLanguage") ? " input-ld-invalid" : ""}`}
+                  type="text"
+                  maxLength={50}
+                  placeholder="e.g., Rust, Kotlin, Go..."
+                  aria-invalid={showFieldError("customLanguage")}
+                  aria-describedby={showFieldError("customLanguage") ? "single-customlanguage-error" : undefined}
+                />
+                {showFieldError("customLanguage") ? (
+                  <p id="single-customlanguage-error" className="mt-1 text-xs text-ld-accent">
+                    {fieldErrors.customLanguage}
+                  </p>
+                ) : null}
+              </label>
+            ) : null}
 
-          <ProgramInputsField
-            idPrefix="single-program-inputs"
-            enabled={showProgramInputs}
-            onToggle={setShowProgramInputs}
-            value={programInputs}
-            onChange={setProgramInputs}
-          />
+            {effectiveLanguage !== "Not applicable" ? (
+              <EnvironmentField
+                value={environment}
+                onChange={setEnvironment}
+                idPrefix="single-environment"
+                os={terminalOs}
+                onOsChange={setTerminalOs}
+                language={effectiveLanguage}
+                subject={subject}
+              />
+            ) : null}
 
-          <AdditionalInstructionsField
-            idPrefix="single-instructions"
-            value={additionalInstructions}
-            onChange={setAdditionalInstructions}
-            error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
-          />
+            <SectionPicker
+              idPrefix="single"
+              selected={sections}
+              onChange={setSections}
+              disabledSections={effectiveLanguage === "Not applicable" ? ["code", "output"] : []}
+            />
 
-          <ReferencePdfField
-            profile={referenceProfile}
-            onProfileChange={(p) => {
-              setReferenceProfile(p ?? null);
-              if (p?.visuals.terminalOs) setTerminalOs(p.visuals.terminalOs);
-            }}
-          />
+            <ExecutionPathField
+              idPrefix="single-exec-path"
+              enabled={showExecutionPath}
+              onToggle={setShowExecutionPath}
+              value={executionPath}
+              onChange={setExecutionPath}
+            />
+
+            <ProgramInputsField
+              idPrefix="single-program-inputs"
+              enabled={showProgramInputs}
+              onToggle={setShowProgramInputs}
+              value={programInputs}
+              onChange={setProgramInputs}
+            />
+
+            <AdditionalInstructionsField
+              idPrefix="single-instructions"
+              value={additionalInstructions}
+              onChange={setAdditionalInstructions}
+              error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+            />
+
+            <ReferencePdfField
+              profile={referenceProfile}
+              onProfileChange={(p) => {
+                setReferenceProfile(p ?? null);
+                if (p?.visuals.terminalOs) setTerminalOs(p.visuals.terminalOs);
+              }}
+            />
+          </SettingsPanel>
 
           <button
             type="button"
             onClick={handleGenerate}
-            // Only disabled while a request is genuinely in flight — NOT
-            // while the form is invalid. A hard-disabled button when invalid
-            // gives no feedback at all about why; clicking it while invalid
-            // is exactly what reveals the field highlights and message below.
             disabled={loading || showStages}
-            className={`btn-ld-coral mt-2 w-full rounded-full${loading || showStages ? " animate-btn-pulse" : ""}`}
+            className={`btn-ld-coral w-full rounded-full${loading || showStages ? " animate-btn-pulse" : ""}`}
           >
             {loading || showStages ? (
               <span className="inline-flex items-center gap-3">

@@ -54,7 +54,7 @@ export const DEFAULT_WINDOW_CHROME: WindowChrome = "mac";
 
 /** Minimise / maximise / close, drawn as strokes rather than glyphs so they
  *  render identically without depending on Segoe MDL2 being installed. */
-function captionButtons(fg: string): string {
+export function captionButtons(fg: string): string {
   const box = (inner: string) =>
     `<span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:22px;">${inner}</span>`;
   const line = (style: string) =>

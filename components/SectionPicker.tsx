@@ -8,20 +8,23 @@ type Props = {
   selected: PracticalSection[];
   onChange: (next: PracticalSection[]) => void;
   idPrefix?: string;
+  disabledSections?: PracticalSection[];
 };
 
 /**
  * Checkbox group letting the user choose which sections to generate. "Aim" is
  * always included (it is the practical's heading) and shown as a locked chip.
  */
-export default function SectionPicker({ selected, onChange, idPrefix = "section" }: Props) {
+export default function SectionPicker({ selected, onChange, idPrefix = "section", disabledSections = [] }: Props) {
   const selectedSet = new Set(selected);
+  const disabledSet = new Set(disabledSections);
 
   function toggle(section: PracticalSection) {
+    if (disabledSet.has(section)) return;
     const next = new Set(selectedSet);
     if (next.has(section)) next.delete(section);
     else next.add(section);
-    onChange(OPTIONAL_SECTIONS.filter((s) => next.has(s)));
+    onChange(OPTIONAL_SECTIONS.filter((s) => next.has(s) && !disabledSet.has(s)));
   }
 
   return (
@@ -32,7 +35,7 @@ export default function SectionPicker({ selected, onChange, idPrefix = "section"
           <button
             type="button"
             className="transition-colors hover:text-ld-text"
-            onClick={() => onChange([...OPTIONAL_SECTIONS])}
+            onClick={() => onChange([...OPTIONAL_SECTIONS].filter((s) => !disabledSet.has(s)))}
           >
             Select all
           </button>
@@ -60,18 +63,20 @@ export default function SectionPicker({ selected, onChange, idPrefix = "section"
           <span className="sr-only"> (always included)</span>
         </span>
         {OPTIONAL_SECTIONS.map((section) => {
-          const isOn = selectedSet.has(section);
+          const isDisabled = disabledSet.has(section);
+          const isOn = selectedSet.has(section) && !isDisabled;
           const id = `${idPrefix}-${section}`;
           return (
             <label
               key={section}
               htmlFor={id}
-              className={toggleChipClass(isOn)}
+              className={`${toggleChipClass(isOn)}${isDisabled ? " opacity-50 cursor-not-allowed pointer-events-none" : ""}`}
             >
               <input
                 id={id}
                 type="checkbox"
                 checked={isOn}
+                disabled={isDisabled}
                 onChange={() => toggle(section)}
                 className="h-4 w-4 accent-ld-accent"
               />

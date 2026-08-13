@@ -10,6 +10,7 @@ import GeneralResultSections from "@/components/GeneralResultSections";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
 import ReferencePdfField from "@/components/ReferencePdfField";
+import SettingsPanel from "@/components/ui/SettingsPanel";
 import { GeneralLab as IconFlask } from "@/lib/icons";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { GeneralPracticalFormState } from "@/hooks/useGeneralPracticalForm";
@@ -93,16 +94,6 @@ export default function GeneralPracticalForm({
           Non-programming subjects — pick a category and subject, enter your experiment title, and
           generate a complete write-up.
         </p>
-
-        <div className="panel-ld mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="text-sm font-medium text-ld-text">Document branding</div>
-            <p className="mt-0.5 text-xs text-ld-text2">
-              Add your institution logo and roll no. — applied to every exported page.
-            </p>
-          </div>
-          <BrandingButton className="sm:shrink-0" />
-        </div>
 
         <div className="mt-6 grid gap-4">
           <div className="block">
@@ -191,33 +182,45 @@ export default function GeneralPracticalForm({
             ) : null}
           </label>
 
-          <label className="block">
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-sm font-medium text-ld-text2">
-                Additional instructions <span className="text-ld-muted">(optional)</span>
-              </span>
-              <CharCounter value={instructions} max={MAX_GENERAL_INSTRUCTIONS_LENGTH} />
+          <SettingsPanel title="DOCUMENT SETTINGS & CONFIGURATION" subtitle="Instructions, branding, and reference material">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-ld-inset-bg p-4">
+              <div>
+                <div className="text-sm font-medium text-ld-text">Document branding</div>
+                <p className="mt-0.5 text-xs text-ld-text2">
+                  Add your institution logo and roll no. — applied to every exported page.
+                </p>
+              </div>
+              <BrandingButton className="sm:shrink-0" />
             </div>
-            <textarea
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
-              className={`input-ld min-h-[90px] resize-y${showFieldError("instructions") ? " input-ld-invalid" : ""}`}
-              maxLength={MAX_GENERAL_INSTRUCTIONS_LENGTH}
-              placeholder="e.g., Include an observation table with 5 readings..."
-              aria-invalid={showFieldError("instructions")}
-            />
-            {showFieldError("instructions") ? (
-              <p className="mt-1 text-xs text-ld-accent">{fieldErrors.instructions}</p>
-            ) : null}
-          </label>
 
-          <div>
-            <ReferencePdfField
-              profile={referenceProfile}
-              onProfileChange={(p) => setReferenceProfile(p ?? undefined)}
-            />
-            <p className="mt-2 text-xs text-ld-text2">Optional — upload a college PDF to match its branding and structure.</p>
-          </div>
+            <label className="block">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-sm font-medium text-ld-text2">
+                  Additional instructions <span className="text-ld-muted">(optional)</span>
+                </span>
+                <CharCounter value={instructions} max={MAX_GENERAL_INSTRUCTIONS_LENGTH} />
+              </div>
+              <textarea
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                className={`input-ld min-h-[90px] resize-y${showFieldError("instructions") ? " input-ld-invalid" : ""}`}
+                maxLength={MAX_GENERAL_INSTRUCTIONS_LENGTH}
+                placeholder="e.g., Include an observation table with 5 readings..."
+                aria-invalid={showFieldError("instructions")}
+              />
+              {showFieldError("instructions") ? (
+                <p className="mt-1 text-xs text-ld-accent">{fieldErrors.instructions}</p>
+              ) : null}
+            </label>
+
+            <div>
+              <ReferencePdfField
+                profile={referenceProfile}
+                onProfileChange={setReferenceProfile}
+              />
+              <p className="mt-2 text-xs text-ld-text2">Optional — upload a college PDF to match its branding and structure.</p>
+            </div>
+          </SettingsPanel>
 
           <button
             type="button"

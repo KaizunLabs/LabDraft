@@ -300,7 +300,7 @@ export function deriveTerminalSpec(
  * on, and the model has no way to know that.
  */
 export function withTerminalOs(spec: ScreenshotSpec, os: TerminalOs | undefined): ScreenshotSpec {
-  if (!os || spec.tool !== "terminal") return spec;
+  if (!os) return spec;
   return { ...spec, os };
 }
 

@@ -6,6 +6,8 @@ import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
+import ReferencePdfField from "@/components/ReferencePdfField";
+import SettingsPanel from "@/components/ui/SettingsPanel";
 import { GeneralLab as IconFlask } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
@@ -62,6 +64,8 @@ export default function GeneralBulkForm({
     updateBulkRow,
     onFileChange,
     editParsedAimsInOneByOne,
+    referenceProfile,
+    setReferenceProfile,
     screenshots
   } = bulk;
 
@@ -108,16 +112,6 @@ export default function GeneralBulkForm({
         </div>
       </div>
 
-      <div className="panel-ld flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="text-sm font-medium text-ld-text">Document branding</div>
-          <p className="mt-0.5 text-xs text-ld-text2">
-            Add your institution logo and roll no. — applied to every exported page.
-          </p>
-        </div>
-        <BrandingButton className="sm:shrink-0" />
-      </div>
-
       <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
         <LabDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
         <div className="relative grid gap-4">
@@ -149,38 +143,60 @@ export default function GeneralBulkForm({
             ) : null}
           </div>
 
-          <AdditionalInstructionsField
-            idPrefix="bulk-general-instructions"
-            value={additionalInstructions}
-            onChange={setAdditionalInstructions}
-            error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
-          />
-          <p className="-mt-2 text-xs text-ld-text2">Applies to every practical in this batch.</p>
+          <div className="mt-2">
+            {bulkMethod === "onebyone" ? (
+              <PracticalBulkOneByOneEditor
+                bulkRows={bulkRows}
+                onAddRow={addBulkRow}
+                onRemoveRow={removeBulkRow}
+                onUpdateRow={updateBulkRow}
+                highlightEmptyAims={submitAttempted && bulkPracticalsList.length === 0}
+              />
+            ) : null}
+
+            {bulkMethod === "paste" ? (
+              <PracticalBulkPasteEditor pasteText={pasteText} onChange={setPasteText} />
+            ) : null}
+
+            {bulkMethod === "upload" ? (
+              <PracticalBulkUploadEditor
+                fileName={fileName}
+                fileParsing={fileParsing}
+                filePreview={filePreview}
+                onFileChange={onFileChange}
+                onEditParsedAims={handleEditParsedAims}
+              />
+            ) : null}
+          </div>
+
+          <SettingsPanel title="BATCH CONFIGURATION" subtitle="Instructions, branding, and reference material (applies to all practicals)">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-ld-inset-bg p-4">
+              <div>
+                <div className="text-sm font-medium text-ld-text">Document branding</div>
+                <p className="mt-0.5 text-xs text-ld-text2">
+                  Add your institution logo and roll no. — applied to every exported page.
+                </p>
+              </div>
+              <BrandingButton className="sm:shrink-0" />
+            </div>
+
+            <div className="block">
+              <AdditionalInstructionsField
+                idPrefix="bulk-general-instructions"
+                value={additionalInstructions}
+                onChange={setAdditionalInstructions}
+                error={showFieldError("instructions") ? fieldErrors.instructions : undefined}
+              />
+            </div>
+
+            <div className="block">
+              <ReferencePdfField
+                profile={referenceProfile}
+                onProfileChange={(p) => setReferenceProfile(p ?? null)}
+              />
+            </div>
+          </SettingsPanel>
         </div>
-
-        {bulkMethod === "onebyone" ? (
-          <PracticalBulkOneByOneEditor
-            bulkRows={bulkRows}
-            onAddRow={addBulkRow}
-            onRemoveRow={removeBulkRow}
-            onUpdateRow={updateBulkRow}
-            highlightEmptyAims={submitAttempted && bulkPracticalsList.length === 0}
-          />
-        ) : null}
-
-        {bulkMethod === "paste" ? (
-          <PracticalBulkPasteEditor pasteText={pasteText} onChange={setPasteText} />
-        ) : null}
-
-        {bulkMethod === "upload" ? (
-          <PracticalBulkUploadEditor
-            fileName={fileName}
-            fileParsing={fileParsing}
-            filePreview={filePreview}
-            onFileChange={onFileChange}
-            onEditParsedAims={handleEditParsedAims}
-          />
-        ) : null}
 
         {bulkError ? (
           <div className="panel-ld mt-4 p-3 text-sm text-ld-text">{bulkError}</div>

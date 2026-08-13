@@ -51,12 +51,7 @@ export default function EnvironmentField({
   language?: string;
   subject?: string;
 }) {
-  // Only meaningful for a terminal practical, so it stays out of the way
-  // entirely for an IDE one rather than sitting there permanently disabled.
-  const showOs =
-    os !== undefined &&
-    onOsChange !== undefined &&
-    isTerminalEnvironment(resolveEffectiveEnvironment(value, language, subject));
+  const showOs = os !== undefined && onOsChange !== undefined;
 
   return (
     <div className="block">

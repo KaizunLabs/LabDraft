@@ -9,7 +9,7 @@
  * to read as code at a glance, and one tokenizer covers every language the
  * app supports, including custom ones.
  */
-import { esc, MONO_STACK, SANS_STACK } from "./shared";
+import { esc, MONO_STACK, SANS_STACK, captionButtons } from "./shared";
 
 const BG = "#1e1e1e";
 const GUTTER_FG = "#858585";
@@ -96,6 +96,7 @@ export function renderVsCodeSkin(opts: {
   code: string;
   terminalOutput: string;
   width?: number;
+  os?: "mac" | "windows";
 }): { html: string; width: number } {
   const width = opts.width ?? 820;
   const lines = opts.code.replace(/\r\n/g, "\n").split("\n");
@@ -129,8 +130,13 @@ export function renderVsCodeSkin(opts: {
 
   const langLabel = opts.language.trim() || "Plain Text";
 
-  const html = `<div style="width:${width}px;border-radius:8px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,0.4);font-family:${SANS_STACK};background:${BG};">
-    <div style="display:flex;align-items:center;background:${TAB_BAR_BG};padding:8px 12px;border-bottom:1px solid #1a1a1a;">
+  const chromeHeader =
+    opts.os === "windows"
+      ? `<div style="display:flex;align-items:center;background:${TAB_BAR_BG};padding:0 0 0 12px;height:35px;border-bottom:1px solid #1a1a1a;">
+      <span style="flex:1;color:#a9a9a9;font-size:11.5px;">${esc(opts.filename)} — Visual Studio Code</span>
+      ${captionButtons("#a9a9a9")}
+    </div>`
+      : `<div style="display:flex;align-items:center;background:${TAB_BAR_BG};padding:8px 12px;border-bottom:1px solid #1a1a1a;">
       <span style="display:inline-flex;gap:8px;margin-right:12px;">
         <span style="width:11px;height:11px;border-radius:50%;background:#ff5f57;"></span>
         <span style="width:11px;height:11px;border-radius:50%;background:#febc2e;"></span>
@@ -138,7 +144,10 @@ export function renderVsCodeSkin(opts: {
       </span>
       <span style="flex:1;text-align:center;color:#a9a9a9;font-size:11.5px;">${esc(opts.filename)} — Visual Studio Code</span>
       <span style="width:60px;"></span>
-    </div>
+    </div>`;
+
+  const html = `<div style="width:${width}px;border-radius:8px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,0.4);font-family:${SANS_STACK};background:${BG};">
+    ${chromeHeader}
     <div style="display:flex;">
       ${activityBar()}
       <div style="flex:1;min-width:0;">

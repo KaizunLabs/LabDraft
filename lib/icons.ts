@@ -55,7 +55,8 @@ export {
   Upload,
   Sparkles as Generate,
   Layers as BulkMode,
-  FileText as SinglePractical
+  FileText as SinglePractical,
+  ChevronDown
 } from "lucide-react";
 
 /** Props every registry icon accepts (lucide's own contract). */
