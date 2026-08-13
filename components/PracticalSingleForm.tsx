@@ -150,7 +150,7 @@ export default function PracticalSingleForm({
           Fill in your details and click <span className="font-semibold text-ld-text">Generate</span>.
         </p>
 
-        <div className="mt-5 grid gap-5">
+        <div className="mt-6 grid gap-6">
           <div className="block">
             <div className="mb-1 flex items-center justify-between">
               <label htmlFor="single-subject" className="text-sm font-medium text-ld-text2">
@@ -202,7 +202,7 @@ export default function PracticalSingleForm({
             <textarea
               value={aim}
               onChange={(e) => setAim(e.target.value)}
-              className={`input-ld min-h-[110px] resize-y${showFieldError("aim") ? " input-ld-invalid" : ""}`}
+              className={`input-ld min-h-[160px] md:min-h-[180px] resize-y${showFieldError("aim") ? " input-ld-invalid" : ""}`}
               maxLength={500}
               placeholder="Describe what you want to achieve in this practical..."
               aria-invalid={showFieldError("aim")}

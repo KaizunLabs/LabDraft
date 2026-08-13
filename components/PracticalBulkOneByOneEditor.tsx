@@ -44,7 +44,7 @@ export default function PracticalBulkOneByOneEditor({
                 value={row.aim}
                 onChange={(e) => onUpdateRow(row.id, { aim: e.target.value })}
                 rows={2}
-                className={`input-ld min-h-[72px] resize-y py-2 text-sm${invalid ? " input-ld-invalid" : ""}`}
+                className={`input-ld min-h-[96px] resize-y py-2 text-sm${invalid ? " input-ld-invalid" : ""}`}
                 maxLength={500}
                 placeholder="Aim for this practical..."
                 aria-invalid={invalid}

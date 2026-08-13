@@ -95,7 +95,7 @@ export default function GeneralPracticalForm({
           generate a complete write-up.
         </p>
 
-        <div className="mt-6 grid gap-4">
+        <div className="mt-6 grid gap-6">
           <div className="block">
             <div className="mb-1 text-sm font-medium text-ld-text2">General practical category</div>
             <GlassSelect
@@ -172,7 +172,7 @@ export default function GeneralPracticalForm({
             <textarea
               value={aim}
               onChange={(e) => setAim(e.target.value)}
-              className={`input-ld min-h-[90px] resize-y${showFieldError("aim") ? " input-ld-invalid" : ""}`}
+              className={`input-ld min-h-[160px] md:min-h-[180px] resize-y${showFieldError("aim") ? " input-ld-invalid" : ""}`}
               maxLength={MAX_GENERAL_AIM_LENGTH}
               placeholder="Leave blank to let LabDraft write a suitable aim from the title..."
               aria-invalid={showFieldError("aim")}

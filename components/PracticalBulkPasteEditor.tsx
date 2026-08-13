@@ -16,7 +16,7 @@ export default function PracticalBulkPasteEditor({
           onChange={(e) => onChange(e.target.value)}
           rows={10}
           placeholder={`Practical 1: Write a program to...\nPractical 2: Write a program to...`}
-          className="input-ld min-h-[220px] resize-y font-mono text-sm"
+          className="input-ld min-h-[260px] resize-y font-mono text-sm"
         />
       </label>
       <p className="mt-2 text-xs text-ld-muted">

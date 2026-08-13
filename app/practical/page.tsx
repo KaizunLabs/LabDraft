@@ -253,14 +253,14 @@ function PracticalGeneratorInner() {
             <div
               className={
                 bulkQueueVisible
-                  ? "flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] lg:gap-14"
+                  ? "flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,46rem)_minmax(0,1fr)] lg:gap-14"
                   : ""
               }
             >
               <div
                 ref={bulkFormRef}
                 className={`min-w-0${
-                  bulkQueueVisible ? " order-2 lg:order-1" : " mx-auto w-full max-w-2xl"
+                  bulkQueueVisible ? " order-2 lg:order-1" : " mx-auto w-full max-w-[46rem]"
                 }`}
               >
                 {labType === "programming" ? (
@@ -366,13 +366,13 @@ function PracticalGeneratorInner() {
             <div
               className={
                 singlePreviewVisible
-                  ? "grid gap-10 lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] lg:gap-14"
+                  ? "grid gap-10 lg:grid-cols-[minmax(0,46rem)_minmax(0,1fr)] lg:gap-14"
                   : ""
               }
             >
               <div
                 ref={singleFormRef}
-                className={`min-w-0${singlePreviewVisible ? "" : " mx-auto w-full max-w-2xl"}`}
+                className={`min-w-0${singlePreviewVisible ? "" : " mx-auto w-full max-w-[46rem]"}`}
               >
                 {labType === "programming" ? (
                   <PracticalSingleForm
