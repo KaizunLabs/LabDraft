@@ -13,6 +13,7 @@ import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { parseFigures, parseScreenshotSpec } from "@/lib/screenshots/spec";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
+import { recordSignedInUsage } from "@/lib/auth/usage";
 import { startTimer } from "@/lib/timing";
 import {
   acquireSpendAndConcurrency,
@@ -508,6 +509,12 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
     }
 
+    // Count this generation into the signed-in user's server-side usage so the
+    // dashboard reflects real activity (guests are counted in the shared store
+    // by the security preflight above). Fire-and-forget and guest-cheap — see
+    // recordSignedInUsage. Bulk generation calls this route once per practical,
+    // so each one is counted.
+    void recordSignedInUsage(req, { generations: 1 });
     timer.done("generate:ok");
     return apiJson(aiResult.data, 200);
   } catch (err) {

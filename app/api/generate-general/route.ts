@@ -12,6 +12,7 @@ import { wrapUserInput } from "@/lib/utils";
 import { parseScreenshotSpec } from "@/lib/screenshots/spec";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
+import { recordSignedInUsage } from "@/lib/auth/usage";
 import { startTimer } from "@/lib/timing";
 import {
   acquireSpendAndConcurrency,
@@ -177,6 +178,9 @@ Requirements:
       return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
     }
 
+    // Count this generation into the signed-in user's server-side usage so the
+    // dashboard reflects real activity — see the same call in /api/generate.
+    void recordSignedInUsage(req, { generations: 1 });
     timer.done("generate_general:ok");
     return apiJson(aiResult.data, 200);
   } catch (err) {

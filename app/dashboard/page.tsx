@@ -178,8 +178,8 @@ export default async function DashboardPage() {
             >
               <PracticalList
                 items={summary.recent}
-                emptyTitle="Nothing saved yet"
-                emptyHint="Generate a practical and save it to build your library."
+                emptyTitle="Cloud library coming soon"
+                emptyHint="Saving practicals to your account is in active development, so nothing appears here yet. Generating, Code Studio and PDF/Word exports all work today without saving."
                 emptyAction={{ href: "/practical", label: "Generate a practical" }}
               />
             </Section>
@@ -190,8 +190,8 @@ export default async function DashboardPage() {
             >
               <PracticalList
                 items={summary.favorites}
-                emptyTitle="No favourites yet"
-                emptyHint="Star a practical to pin it here for quick access."
+                emptyTitle="Favourites coming soon"
+                emptyHint="Once cloud saving lands you'll be able to star practicals and pin them here."
               />
             </Section>
           </div>

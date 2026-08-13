@@ -1,5 +1,6 @@
 import { generateCompletion, generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
+import { recordSignedInUsage } from "@/lib/auth/usage";
 import { startTimer } from "@/lib/timing";
 import {
   acquireSpendAndConcurrency,
@@ -117,6 +118,7 @@ export async function POST(req: Request) {
         const sandboxResult = await runInSandbox(language, code ?? "", programInputs ?? "");
         timer.mark("sandbox");
         if (sandboxResult.ok) {
+          void recordSignedInUsage(req, { codeStudioRuns: 1 });
           timer.done("code-studio:sandbox_ok");
           return apiJson({ output: sandboxResult.output, engine: "sandbox" }, 200);
         }
@@ -171,6 +173,7 @@ Task:
 
       const output = aiResult.content.trim();
       timer.done("code-studio:simulate_ai_ok");
+      void recordSignedInUsage(req, { codeStudioRuns: 1 });
       return apiJson({ output, engine: "ai" }, 200);
     }
 
@@ -215,6 +218,7 @@ Rules:
     }
 
     timer.done("code-studio:generate_ok");
+    void recordSignedInUsage(req, { codeStudioRuns: 1 });
     return apiJson(aiResult.data, 200);
   } catch (err) {
     timer.done("code-studio:error");

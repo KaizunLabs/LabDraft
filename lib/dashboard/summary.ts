@@ -170,18 +170,27 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
   const profileRow = (profileRes.data ?? {}) as Record<string, unknown>;
   const quotas = TIER_QUOTAS[viewer.tier];
 
+  // Identity fields come from the live auth user first, and fall back to the
+  // denormalised profiles row only when the session lookup is unavailable.
+  // profiles is a copy written once by the signup trigger and never
+  // reconciled; when that row is missing entirely (a user whose signup raced
+  // or predated the trigger — the same condition that makes settings saving
+  // fail with a foreign-key violation, see lib/dashboard/settings-actions.ts)
+  // every field read from it renders blank. auth.users has no such gap. This
+  // is the same fix already applied to email in 56b0d8c, extended to the
+  // remaining identity fields that were still reading the stale copy.
+  const meta = (authUser?.user_metadata ?? {}) as Record<string, unknown>;
+  const authFullName =
+    (meta.full_name as string) || (meta.name as string) || (meta.user_name as string) || null;
+  const authProvider = (authUser?.app_metadata?.provider as string | undefined) ?? null;
+
   return {
     profile: {
-      fullName: (profileRow.full_name as string) ?? null,
-      // Read from the live session first, not the profiles.email column:
-      // that column is a denormalised copy written once by the signup
-      // trigger and never reconciled afterwards (see app/dashboard/settings/
-      // page.tsx for the same fix and the full explanation). Falls back to
-      // the column only if the live lookup is unavailable.
+      fullName: authFullName ?? (profileRow.full_name as string) ?? null,
       email: authUser?.email ?? (profileRow.email as string) ?? null,
       avatarPath: (profileRow.avatar_url as string) ?? null,
-      provider: (profileRow.provider as string) ?? null,
-      memberSince: (profileRow.created_at as string) ?? null
+      provider: authProvider ?? (profileRow.provider as string) ?? null,
+      memberSince: authUser?.created_at ?? (profileRow.created_at as string) ?? null
     },
     usage,
     quota: {

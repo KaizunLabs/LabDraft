@@ -3,6 +3,7 @@ import "server-only";
 import { getClientIp } from "@/lib/api-security";
 import { getDailyQuotaCount, incrementDailyQuota } from "@/lib/rate-limit-store";
 import { createAdminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { getOptionalUser } from "@/lib/supabase/session";
 import { EMPTY_USAGE, type UsageToday, type Viewer } from "./capabilities";
 import { DEVICE_COOKIE_NAME, readDeviceId } from "./device-id";
 
@@ -160,5 +161,46 @@ export async function recordUsage(
     await Promise.all(writes);
   } catch (err) {
     console.error("[LabDraft Usage] Failed to record usage:", err);
+  }
+}
+
+/** Cheap synchronous "might this request carry a session?" check — an `sb-`
+ *  auth cookie present. Lets the generation hot path skip the auth round-trip
+ *  entirely for guests, who are the majority of traffic. */
+function requestHasSupabaseAuthCookie(req: Request): boolean {
+  const header = req.headers.get("cookie");
+  if (!header) return false;
+  return /(?:^|;)\s*sb-[^=]+=/.test(header);
+}
+
+/**
+ * Records usage for the signed-in user behind a request, if there is one.
+ *
+ * Exists so the generation routes can count a signed-in user's activity into
+ * the Postgres `usage_counters` the dashboard reads — historically nothing
+ * wrote generations there (only saves did, from /api/v1/practicals), so the
+ * dashboard showed 0 for every signed-in user no matter how much they
+ * generated.
+ *
+ * Guests are short-circuited before any auth work, so the guest-heavy hot
+ * path pays nothing. Best-effort and never throws: a counting miss must never
+ * fail a generation. Fire-and-forget by the caller (`void`), matching the
+ * existing save-usage call in /api/v1/practicals — recording is best-effort,
+ * not part of the response contract.
+ *
+ * `recordUsage`'s signed-in branch reads only `viewer.userId`, so a minimal
+ * viewer built from the session is sufficient and avoids getViewer()'s extra
+ * profiles lookup on the hot path.
+ */
+export async function recordSignedInUsage(req: Request, delta: UsageDelta): Promise<void> {
+  try {
+    if (!requestHasSupabaseAuthCookie(req)) return;
+    if (!isAdminClientConfigured()) return;
+    const user = await getOptionalUser();
+    if (!user) return;
+    const viewer: Viewer = { userId: user.id, tier: "student", emailVerified: false };
+    await recordUsage(viewer, { key: `user:${user.id}`, kind: "user" }, delta);
+  } catch (err) {
+    console.error("[LabDraft Usage] recordSignedInUsage failed:", err);
   }
 }
