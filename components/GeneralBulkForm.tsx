@@ -112,7 +112,7 @@ export default function GeneralBulkForm({
         </div>
       </div>
 
-      <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
+      <section className="card-ld card-ld-static hover:!translate-y-0">
         <LabDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
         <div className="relative grid gap-6">
           <div className="block">

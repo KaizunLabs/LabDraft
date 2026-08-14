@@ -41,6 +41,20 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.1",
+    title: "P1 Generator Experience & Visual Polish",
+    date: "2026-08-14",
+    highlights: [
+      "Execution Environment & Shell Picker — Polished combobox picker supporting Auto-detect, Bash / Shell, PowerShell, CMD, Terminal, Kali Linux, and IDE / Code Editor with secondary OS descriptions",
+      "Terminal Style Figure Skins — Restored macOS and Windows terminal visual figure skins with smart shell-matching defaults and manual overrides across Single and Bulk flows",
+      "Green Volumetric Lighting — Minimal, cinematic atmospheric green/sage ambient illumination with slow GPU-accelerated drift and complete prefers-reduced-motion support",
+      "Language Picker Overhaul — Searchable language combobox with keyboard navigation and interactive technology stack chip tag editor",
+      "Configuration Panel Architecture — Segmented 3-tab configuration panel (Execution & Environment, Structure, Formatting & References) with dynamic natural height expansion",
+      "Full-Width Generator Workstation — Responsive full-width layout with compact subordinate badge practical number input",
+      "Preserved Compatibility — 100% backward compatibility maintained across AI generation prompts, steps parsing, PDF, and DOCX export pipelines"
+    ]
+  },
+  {
     version: "2.0.0",
     title: "User Accounts, Subject Catalog & Complete Platform Rebuild",
     date: "2026-08-08",

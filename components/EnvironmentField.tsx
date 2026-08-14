@@ -171,9 +171,13 @@ export default function EnvironmentField({
     }
   }
 
-  // Calculate whether terminal figure styling should be visible
+  // Terminal style controls the visual appearance of generated terminal figures (macOS vs Windows).
+  // Rendered whenever terminal/shell execution is relevant (i.e. not in explicit IDE mode).
   const effectiveEnv = resolveEffectiveEnvironment(value, language, subject);
-  const showOs = os !== undefined && onOsChange !== undefined && isTerminalEnvironment(effectiveEnv);
+  const showOs =
+    os !== undefined &&
+    onOsChange !== undefined &&
+    (value !== "ide" || isTerminalEnvironment(effectiveEnv));
 
   const activeId = open && filteredOptions.length > 0 ? `${listboxId}-opt-${activeIndex}` : undefined;
 

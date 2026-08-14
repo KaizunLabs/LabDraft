@@ -120,7 +120,7 @@ export default function PracticalSingleForm({
 
   return (
     <div className="relative z-[1] mx-auto mt-6 max-w-4xl space-y-6 animate-labdraft-fade-up">
-      <section className="card-ld card-ld-static overflow-hidden hover:!translate-y-0">
+      <section className="card-ld card-ld-static hover:!translate-y-0">
         <EngineeringDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>

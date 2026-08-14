@@ -53,6 +53,7 @@
   --ld-glow-b: 120 128 136; /* ambient glow: graphite */
   --ld-glow-c: 140 158 110; /* #8C9E6E ambient glow: deeper sage */
   --ld-glow-alpha: 0.22;
+  --ld-volumetric-alpha: 0.025; /* subtle atmospheric green lighting (light) */
   --ld-grid-line: 74 85 96; /* graphite pencil grid */
   --ld-grid-alpha: 0.06;
   /* Film grain strength. The two themes carry very different numbers for the
@@ -125,6 +126,7 @@
   --ld-glow-b: 110 120 130;
   --ld-glow-c: 150 168 115; /* #96A873 deeper sage glow (dark) */
   --ld-glow-alpha: 0.2;
+  --ld-volumetric-alpha: 0.075; /* subtle atmospheric sage/olive depth (dark) */
   --ld-grid-line: 233 231 221;
   --ld-grid-alpha: 0.028;
   /* NOT the prototype's 0.028. That value assumed a mid-tone backdrop; on
@@ -1768,6 +1770,74 @@
   .ambient-glow-c {
     background: radial-gradient(circle, rgb(var(--ld-glow-c) / calc(var(--ld-glow-alpha) * 0.9)) 0%, transparent 70%);
     animation: glow-drift-c 38s ease-in-out infinite;
+  }
+
+  /* ── Subtle Green Volumetric Lighting (P1-F) ── */
+  .volumetric-light-container {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .volumetric-beam {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(105px);
+    will-change: transform, opacity;
+    pointer-events: none;
+  }
+  .volumetric-beam-top {
+    top: -10vh;
+    left: 8vw;
+    width: min(68vw, 880px);
+    height: min(46vh, 500px);
+    background: radial-gradient(ellipse 65% 50% at 50% 30%, rgb(var(--ld-accent) / var(--ld-volumetric-alpha)) 0%, transparent 75%);
+    animation: volumetric-beam-drift 32s ease-in-out infinite;
+  }
+  .volumetric-beam-center {
+    top: 22vh;
+    left: 16vw;
+    width: min(62vw, 820px);
+    height: min(52vh, 560px);
+    background: radial-gradient(ellipse 60% 50% at 50% 50%, rgb(var(--ld-warm) / calc(var(--ld-volumetric-alpha) * 0.85)) 0%, transparent 75%);
+    animation: volumetric-haze-drift 40s ease-in-out infinite;
+  }
+  .volumetric-beam-right {
+    top: 42vh;
+    right: -6vw;
+    width: min(48vw, 640px);
+    height: min(44vh, 480px);
+    background: radial-gradient(ellipse 55% 45% at 50% 50%, rgb(var(--ld-accent) / calc(var(--ld-volumetric-alpha) * 0.65)) 0%, transparent 75%);
+    animation: volumetric-beam-drift 36s ease-in-out infinite reverse;
+  }
+
+  @keyframes volumetric-beam-drift {
+    0%, 100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(-2.5vw, 1.8vh, 0) scale(1.02);
+    }
+  }
+
+  @keyframes volumetric-haze-drift {
+    0%, 100% {
+      transform: translate3d(0, 0, 0);
+      opacity: 0.85;
+    }
+    50% {
+      transform: translate3d(2vw, -1.5vh, 0);
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .volumetric-beam-top,
+    .volumetric-beam-center,
+    .volumetric-beam-right {
+      animation: none !important;
+      transform: none !important;
+    }
   }
 
   /* Tiny homepage-only floating particles/connection nodes — same "always

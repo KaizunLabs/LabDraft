@@ -3,21 +3,33 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
-## v2.0.2 — 2026-08-13 — Generator UX, Configuration & Language Picker Overhaul
+## v2.0.1 — 2026-08-14 — P1 Generator Experience & Visual Polish
 
 ### Added & Redesigned
 
-#### Generator UX & Language / Environment Architecture (2026-08-13 — 2026-08-14)
-- **Execution Environment Picker (`EnvironmentField.tsx`)**: Polished command-palette combobox picker supporting explicit environment selection (*Bash / Shell*, *PowerShell*, *CMD*, *Terminal*, *Kali Linux*, *IDE / Code Editor*, and *Auto-detect*) with secondary OS/platform descriptions and search filtering.
-- **Environment vs. Terminal Figure Style Distinction**: Clarified the conceptual separation between *Execution Environment* (where/how the practical runs) and *Terminal Figure Style* (visual macOS vs. Windows window chrome applied to generated terminal screenshot figures).
-- **Redesigned Language Picker (`LanguagePicker.tsx`)**: Command-palette style combobox picker with display labels, secondary descriptions (e.g. `Shell / Terminal`), keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), and instant search filtering.
-- **Interactive Technology Stack Input (`TechMultiSelect.tsx`)**: In-flow tag combobox supporting multi-technology selection, chip management (`Backspace` / click removal), and custom technology creation without focus loss.
-- **Local Persistence for Custom Languages**: User-typed custom languages and technologies (e.g., `MAS`) persist across sessions in `localStorage` under `labdraft_custom_languages` without modifying global definitions.
-- **Full-Width Workstation & Compact Badge Practical Number (`PracticalSingleForm.tsx`)**: Made the language selector full-width matching Bulk Generation for collision-free description rendering, while refactoring the practical number field into a subordinate `Practical # [1]` badge input.
-- **Tabbed Configuration Panel (`ConfigurationPanel.tsx`)**: Segmented advanced options into 3 clean tabs (*Execution & Environment*, *Structure*, *Formatting & References*) across Engineering Single, Engineering Bulk, General Single, and General Bulk forms.
-- **Compact Mode Switcher (`SegmentedControl.tsx`)**: Apple/Linear-style compact radio switcher for toggling between Single Technology and Technology Stack modes.
+#### P1-E: Execution Environment & Shell Redesign
+- **Searchable Environment Picker (`EnvironmentField.tsx`)**: Polished command-palette combobox picker supporting explicit execution environment selection (*Bash / Shell*, *PowerShell*, *CMD*, *Terminal*, *Kali Linux*, *IDE / Code Editor*, and *Auto-detect*) with keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`) and search filtering.
+- **OS / Platform Descriptions**: Concise secondary badges (e.g., `Unix / Linux / macOS shell`, `Windows PowerShell`, `Windows Command Prompt`) with collision-free truncation preventing layout jumps.
+- **Terminal Figure Style & Smart Defaults**: Restored `Terminal style` selector (`[ macOS ] [ Windows ]` tabs with descriptive copy) across Single and Bulk flows. Automatically suggests appropriate OS window chrome for Windows (`PowerShell`, `CMD`) and Unix (`Bash`, `Kali`) shells while preserving full manual toggle override.
+- **Preserved Environment Resolution**: 100% backward compatibility maintained for generation prompts, steps parsing (`steps[]`), tool-native screenshots, and PDF/DOCX exporters.
 
-#### Authentication & Reliability (2026-08-13)
+#### P1-F: Green Volumetric Lighting
+- **Atmospheric Visual Treatment (`PageBackground.tsx`, `globals.css`)**: Minimal, cinematic sage/olive ambient volumetric illumination layers (`.volumetric-beam-top`, `.volumetric-beam-center`, `.volumetric-beam-right`) providing subtle depth behind generator cards.
+- **Dark & Light Mode Tuning**: Primary dark mode tuning (`--ld-volumetric-alpha: 0.075`) preserves high-contrast readability (15.15:1 text contrast) and sharp card borders; light mode tuning (`--ld-volumetric-alpha: 0.025`) maintains clean paper aesthetics without muddy tints.
+- **Subtle Motion & Accessibility**: Ultra-slow 32s–40s GPU-accelerated drift animations with complete `@media (prefers-reduced-motion: reduce)` support rendering static fields.
+- **Zero Control Obstruction**: Placed in the fixed background layer with `pointer-events-none` ensuring zero interference with clicks, focus, scrolling, or dropdown interactions.
+
+#### P1-D: Language Picker & Technology Stack Input
+- **Searchable Language Combobox (`LanguagePicker.tsx`)**: Full-featured combobox picker with display labels, secondary descriptions (e.g. `Shell / Terminal`), keyboard navigation, and instant search filtering.
+- **Interactive Technology Stack Tag Input (`TechMultiSelect.tsx`)**: In-flow tag combobox supporting multi-technology selection, chip management (`Backspace` / click removal), and custom technology creation without focus loss.
+- **Local Persistence for Custom Technologies**: User-typed custom languages and technologies persist across sessions in `localStorage` under `labdraft_custom_languages`.
+
+#### P1-C: Configuration Architecture & Layout
+- **Tabbed Configuration Panel (`ConfigurationPanel.tsx`)**: Segmented advanced options into 3 clean tabs (*Execution & Environment*, *Structure*, *Formatting & References*) across Engineering Single, Engineering Bulk, General Single, and General Bulk forms with natural, unconstrained height expansion.
+- **Full-Width Workstation & Subordinate Practical Number**: Repositioned Practical Number into a compact `Practical # [1]` badge input inside the Aim header line, allowing the language selector to occupy 100% width.
+- **Compact Mode Switcher (`SegmentedControl.tsx`)**: Compact Apple/Linear-style segmented control for switching between Single Technology and Technology Stack modes.
+
+#### Authentication & Reliability
 - **Auth Session Desync Fix**: Fixed client-server session desync in `lib/supabase/middleware.ts` by clearing stale session cookies on `invalid_grant` / `refresh_token_not_found` errors.
 
 ---

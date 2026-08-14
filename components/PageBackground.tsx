@@ -115,6 +115,13 @@ export default function PageBackground({ variant = "home" }: Props) {
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-ld-bg"
       aria-hidden
     >
+      {/* Subtle Volumetric Green Lighting (P1-F) */}
+      <div className="volumetric-light-container">
+        <div data-depth="55" className="volumetric-beam volumetric-beam-top" />
+        <div data-depth="30" className="volumetric-beam volumetric-beam-center" />
+        <div data-depth="-40" className="volumetric-beam volumetric-beam-right" />
+      </div>
+
       {/* Ambient glows (behind the grid) */}
       <div data-depth="70" className="absolute" style={{ left: "-12vw", top: "-14vh" }}>
         <div

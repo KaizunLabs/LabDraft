@@ -29,7 +29,7 @@ export default function ConfigurationPanel({
   const activeContent = groups.find((g) => g.id === activeTab)?.children;
 
   return (
-    <div className="panel-ld overflow-hidden !p-0 transition-colors">
+    <div className="panel-ld !p-0 transition-colors">
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -58,7 +58,7 @@ export default function ConfigurationPanel({
               />
             </div>
           ) : null}
-          <div className="grid gap-6 animate-labdraft-fade-up">{activeContent}</div>
+          <div className="grid gap-6">{activeContent}</div>
         </div>
       ) : null}
     </div>

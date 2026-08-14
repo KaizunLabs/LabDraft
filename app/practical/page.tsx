@@ -165,7 +165,7 @@ function PracticalGeneratorInner() {
           globals.css). Undefined for the Programming Lab, so that workflow
           renders exactly as it always has. */}
       <main
-        className={`page-fade-in relative min-h-screen bg-ld-bg text-ld-text${
+        className={`page-fade-in relative min-h-screen bg-transparent text-ld-text${
           labType === "general" ? " lab-blueprint" : ""
         }`}
         data-accent={labType === "general" ? "rust" : undefined}
