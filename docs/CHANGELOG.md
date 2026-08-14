@@ -7,7 +7,9 @@ groupings; the project has shipped continuously from `main`.
 
 ### Added & Redesigned
 
-#### Generator UX & Language Picker Architecture (2026-08-13)
+#### Generator UX & Language / Environment Architecture (2026-08-13 — 2026-08-14)
+- **Execution Environment Picker (`EnvironmentField.tsx`)**: Polished command-palette combobox picker supporting explicit environment selection (*Bash / Shell*, *PowerShell*, *CMD*, *Terminal*, *Kali Linux*, *IDE / Code Editor*, and *Auto-detect*) with secondary OS/platform descriptions and search filtering.
+- **Environment vs. Terminal Figure Style Distinction**: Clarified the conceptual separation between *Execution Environment* (where/how the practical runs) and *Terminal Figure Style* (visual macOS vs. Windows window chrome applied to generated terminal screenshot figures).
 - **Redesigned Language Picker (`LanguagePicker.tsx`)**: Command-palette style combobox picker with display labels, secondary descriptions (e.g. `Shell / Terminal`), keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), and instant search filtering.
 - **Interactive Technology Stack Input (`TechMultiSelect.tsx`)**: In-flow tag combobox supporting multi-technology selection, chip management (`Backspace` / click removal), and custom technology creation without focus loss.
 - **Local Persistence for Custom Languages**: User-typed custom languages and technologies (e.g., `MAS`) persist across sessions in `localStorage` under `labdraft_custom_languages` without modifying global definitions.

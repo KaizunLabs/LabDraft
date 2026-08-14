@@ -48,12 +48,23 @@ describe("resolveEffectiveEnvironment", () => {
     expect(resolveEffectiveEnvironment("auto", "C#", "Console Application")).toBe("ide");
     expect(resolveEffectiveEnvironment("auto", "Java", "Console Based Banking System")).toBe("ide");
   });
+
+  it("resolves specific shell selections (powershell, cmd, bash, terminal) to linux terminal output", () => {
+    expect(resolveEffectiveEnvironment("powershell", "Python", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("cmd", "Python", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("bash", "Python", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("terminal", "Python", "")).toBe("linux");
+  });
 });
 
 describe("isTerminalEnvironment", () => {
-  it("is true only for linux/kali", () => {
+  it("is true for all terminal and shell environments and false for ide", () => {
     expect(isTerminalEnvironment("linux")).toBe(true);
     expect(isTerminalEnvironment("kali")).toBe(true);
+    expect(isTerminalEnvironment("bash")).toBe(true);
+    expect(isTerminalEnvironment("powershell")).toBe(true);
+    expect(isTerminalEnvironment("cmd")).toBe(true);
+    expect(isTerminalEnvironment("terminal")).toBe(true);
     expect(isTerminalEnvironment("ide")).toBe(false);
   });
 });

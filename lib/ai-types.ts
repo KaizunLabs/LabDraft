@@ -47,18 +47,83 @@ export type PracticalLanguage = (typeof PRACTICAL_LANGUAGES)[number];
  *  see getLanguagePromptHint's sibling resolveEffectiveEnvironment below.
  *  "auto" (the default sent by every existing caller) infers from the
  *  language string, so nothing that predates this field changes behavior. */
-export const PRACTICAL_ENVIRONMENTS = ["auto", "ide", "linux", "kali"] as const;
+export const PRACTICAL_ENVIRONMENTS = [
+  "auto",
+  "ide",
+  "linux",
+  "kali",
+  "bash",
+  "powershell",
+  "cmd",
+  "terminal"
+] as const;
 export type PracticalEnvironment = (typeof PRACTICAL_ENVIRONMENTS)[number];
+
+export type EnvironmentOption = {
+  value: PracticalEnvironment;
+  label: string;
+  description: string;
+  aliases: string[];
+};
+
+export const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
+  {
+    value: "auto",
+    label: "Auto-detect",
+    description: "Infer automatically from language & execution context",
+    aliases: ["auto", "default", "automatic", "smart"]
+  },
+  {
+    value: "bash",
+    label: "Bash / Shell",
+    description: "Unix / Linux / macOS shell environment",
+    aliases: ["bash", "sh", "zsh", "unix", "shell", "mac", "linux"]
+  },
+  {
+    value: "powershell",
+    label: "PowerShell",
+    description: "Windows PowerShell environment",
+    aliases: ["powershell", "ps", "pwsh", "windows"]
+  },
+  {
+    value: "cmd",
+    label: "CMD",
+    description: "Windows Command Prompt environment",
+    aliases: ["cmd", "command prompt", "batch", "dos", "windows"]
+  },
+  {
+    value: "terminal",
+    label: "Terminal",
+    description: "Generic terminal / command-line environment",
+    aliases: ["terminal", "cli", "console", "command-line"]
+  },
+  {
+    value: "kali",
+    label: "Kali Linux",
+    description: "Kali Linux penetration testing & security tools",
+    aliases: ["kali", "security", "hacking", "pentest", "nmap"]
+  },
+  {
+    value: "ide",
+    label: "IDE / Code Editor",
+    description: "Standard code editor (VS Code, IntelliJ, etc.)",
+    aliases: ["ide", "editor", "vscode", "visual studio", "intellij", "pycharm", "gui"]
+  }
+] as const;
 
 export const ENVIRONMENT_LABELS: Record<PracticalEnvironment, string> = {
   auto: "Auto-detect",
-  ide: "IDE / Editor (VS Code, etc.)",
-  linux: "Terminal / Shell (Linux)",
-  kali: "Terminal / Shell (Kali Linux)"
+  ide: "IDE / Code Editor",
+  linux: "Linux Shell",
+  kali: "Kali Linux",
+  bash: "Bash / Shell",
+  powershell: "PowerShell",
+  cmd: "CMD",
+  terminal: "Terminal"
 };
 
 /** Resolves "auto" against the language/subject text so the caller never has
- *  to special-case it — an explicit ide/linux/kali selection always wins.
+ *  to special-case it — an explicit environment selection always wins.
  *  Keyword-based on purpose: this only decides prompt style and rendering,
  *  never validity, so a wrong guess is a cosmetic miss, not a broken request. */
 export function resolveEffectiveEnvironment(
@@ -66,7 +131,18 @@ export function resolveEffectiveEnvironment(
   language: string,
   subject?: string
 ): "ide" | "linux" | "kali" {
-  if (environment === "ide" || environment === "linux" || environment === "kali") return environment;
+  if (environment === "ide") return "ide";
+  if (environment === "kali") return "kali";
+  if (
+    environment === "linux" ||
+    environment === "bash" ||
+    environment === "powershell" ||
+    environment === "cmd" ||
+    environment === "terminal"
+  ) {
+    return "linux";
+  }
+
   const haystack = `${language} ${subject ?? ""}`.toLowerCase();
   if (/\bkali\b/.test(haystack)) return "kali";
   // "shell" needs its own alternation without a leading \b: the word boundary
@@ -84,10 +160,17 @@ export function resolveEffectiveEnvironment(
   return "ide";
 }
 
-/** True for the two environments that render as a real terminal transcript
+/** True for the environments that render as a real terminal transcript
  *  (steps[]) instead of a single Code + Output pair. */
-export function isTerminalEnvironment(environment: "ide" | "linux" | "kali"): boolean {
-  return environment === "linux" || environment === "kali";
+export function isTerminalEnvironment(environment: string): boolean {
+  return (
+    environment === "linux" ||
+    environment === "kali" ||
+    environment === "bash" ||
+    environment === "powershell" ||
+    environment === "cmd" ||
+    environment === "terminal"
+  );
 }
 
 /** One "run command -> observe result" step in a terminal-environment
