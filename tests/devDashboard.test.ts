@@ -59,7 +59,7 @@ describe("metrics", () => {
     requestId: "abc123",
     task: "programming-lab" as const,
     providerId: "groq" as const,
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     latencyMs: 800,
     status: "ok" as const,
     fallbackCount: 0,

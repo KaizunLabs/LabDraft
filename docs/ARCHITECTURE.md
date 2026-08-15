@@ -98,7 +98,7 @@ Client Form → lib/validation.ts → lib/api-client.ts fetch
         ├─► Dynamic JSON Schema construction (SECTION_TO_FIELD + environment hints)
         └─► lib/ai/client.ts (Retry policy & deadline budget thread)
               └─► lib/ai/gateway.ts (Provider routing, failover, health tracking)
-                    ├─► Groq Adapter (llama-3.3-70b-versatile) — Primary
+                    ├─► Groq Adapter (openai/gpt-oss-120b) — Primary
                     ├─► Gemini Adapter (gemini-2.0-flash) — Fallback 1
                     ├─► OpenRouter Adapter (llama-3.3-70b-instruct) — Fallback 2
                     └─► NVIDIA Adapter (llama-3.1-70b-instruct) — Fallback 3

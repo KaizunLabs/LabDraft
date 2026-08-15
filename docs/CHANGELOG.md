@@ -5,6 +5,11 @@ groupings; the project has shipped continuously from `main`.
 
 ## v2.0.1 — 2026-08-14 — P1 Generator Experience & Visual Polish
 
+### Critical Fix
+
+#### Groq Model Migration (2026-08-14)
+- **Migrated Groq default model from `llama-3.3-70b-versatile` to `openai/gpt-oss-120b`**: The previous model is being decommissioned by Groq on 2026-08-16. GPT OSS 120B is a 120B-parameter model with 131K context window, 65K output ceiling, ~500 tok/s on Groq LPU, and strong JSON-schema adherence — a direct quality upgrade from the outgoing 70B model.
+
 ### Added & Redesigned
 
 #### P1-E: Execution Environment & Shell Redesign

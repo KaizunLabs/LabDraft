@@ -87,7 +87,10 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     apiKeyEnvVar: "GROQ_API_KEY",
     // AI_MODEL is the historical override and is still honoured first-class,
     // so existing deployments that set it keep working untouched.
-    model: () => process.env.GROQ_MODEL || process.env.AI_MODEL || "llama-3.3-70b-versatile",
+    // NOTE (2026-08-14): llama-3.3-70b-versatile decommissioned by Groq on
+    // 2026-08-16. Replaced with openai/gpt-oss-120b (131K ctx, 65K output,
+    // ~500 tok/s on Groq LPU, strong JSON-schema adherence).
+    model: () => process.env.GROQ_MODEL || process.env.AI_MODEL || "openai/gpt-oss-120b",
     baseUrl: "https://api.groq.com/openai/v1",
     maxTokens: 32768,
     attemptTimeoutMs: envInt("GROQ_ATTEMPT_TIMEOUT_MS", 13_000),
