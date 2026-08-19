@@ -5,6 +5,10 @@
 
 LabDraft generates publication-ready laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports complete with formal institution headers, front-matter certificates, and terminal output skins. AI generation runs through a resilient multi-provider gateway (Groq primary, Gemini, OpenRouter, NVIDIA fallbacks) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
+<p align="center">
+  <img src="docs/screenshots/hero-demo.gif" alt="LabDraft product preview" width="100%">
+</p>
+
 ---
 
 ## Features
@@ -24,11 +28,11 @@ LabDraft generates publication-ready laboratory manuals and practical write-ups 
 
 | Workstation & Generator | Document Export |
 |---|---|
-| ![LabDraft Workstation](docs/images/labdraft-workstation.png) | ![PDF Export Preview](docs/images/labdraft-pdf-export.png) |
+| ![LabDraft Workstation](docs/screenshots/workstation.png) | ![PDF Export Preview](docs/screenshots/pdf-export.png) |
 
 | User Dashboard & Library | Code Studio |
 |---|---|
-| ![Saved Library](docs/images/labdraft-library.png) | ![Code Studio](docs/images/labdraft-code-studio.png) |
+| ![Saved Library](docs/screenshots/library.png) | [![Code Studio](docs/screenshots/code-studio-demo.gif)](docs/screenshots/code-studio.png) |
 
 ---
 
