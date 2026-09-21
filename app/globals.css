@@ -878,7 +878,7 @@
   .nav-search-trigger-label {
     display: none;
   }
-  @media (min-width: 640px) {
+  @media (min-width: 768px) {
     .nav-search-trigger {
       min-width: 210px;
       justify-content: flex-start;
@@ -899,7 +899,7 @@
     letter-spacing: 0.02em;
     color: rgb(var(--ld-muted));
   }
-  @media (min-width: 640px) {
+  @media (min-width: 768px) {
     .nav-search-trigger-kbd {
       display: inline-block;
     }
@@ -1331,12 +1331,9 @@
   .feedback-fab svg {
     color: rgb(var(--ld-accent));
   }
-  @media (max-width: 640px) {
-    .feedback-fab span {
-      display: none;
-    }
+  @media (max-width: 1023px), (hover: none) and (pointer: coarse) {
     .feedback-fab {
-      padding: 0.7rem;
+      display: none;
     }
   }
 
@@ -1510,6 +1507,34 @@
     border: 1px solid rgb(var(--ld-border));
     border-radius: 50px;
     padding: 4px;
+  }
+
+  /* The feedback categories use the same pill treatment, but a predictable
+     grid on narrow screens. The generic wrapping switcher packed items by
+     content width, producing uneven rows that looked stacked on each other. */
+  .feedback-category-grid {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    border-radius: 18px;
+  }
+  .feedback-category-grid .pill-tab {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 10px;
+    text-align: center;
+  }
+  @media (min-width: 360px) {
+    .feedback-category-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 640px) {
+    .feedback-category-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-radius: 50px;
+    }
   }
 
   /* FluidTabs' gliding pill. transform (GPU) carries the movement; width
@@ -2515,6 +2540,14 @@ input[type="checkbox"]:checked {
    document completes, and the reset happens while the card is faded out —
    invisible. */
 
+.dd-page {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  animation: dd-page-cycle var(--dd-rotation-cycle) linear infinite both;
+  animation-delay: var(--dd-page-delay);
+}
+
 .dd-doc {
   animation: dd-cycle var(--dd-cycle) linear infinite;
 }
@@ -2550,6 +2583,15 @@ input[type="checkbox"]:checked {
 @keyframes dd-cycle {
   0%, 88% { opacity: 1; }
   95%, 100% { opacity: 0; }
+}
+
+/* Each page owns one quarter of the 72s rotation. The first short fade-in
+   lands with the department reveal; the fade-out begins when the document's
+   own 18s drafting cycle starts clearing, so pages never cross over visibly. */
+@keyframes dd-page-cycle {
+  0% { opacity: 0; }
+  0.6%, 22% { opacity: 1; }
+  24.5%, 100% { opacity: 0; }
 }
 
 @keyframes dd-blink {
@@ -2619,6 +2661,8 @@ input[type="checkbox"]:checked {
    retired to its end state and the loop is stopped, so a reader who opts out
    of motion sees the completed manual rather than an empty page. */
 @media (prefers-reduced-motion: reduce) {
+  .dd-page { animation: none; opacity: 0; }
+  .dd-page:first-child { opacity: 1; }
   .dd-doc { animation: none; opacity: 1; }
   .dd-rv::after { animation: none; transform: scaleX(0); }
   .dd-caret { animation: none; opacity: 1; }

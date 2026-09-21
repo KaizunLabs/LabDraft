@@ -34,12 +34,23 @@ export function readApiKey(id: ProviderId): string | null {
  * provider disagreeing about (say) whether 403 is retryable would produce
  * confusing, inconsistent failover.
  */
-export function classifyHttpStatus(status: number): ProviderFailureKind {
+export function classifyHttpStatus(status: number, message = ""): ProviderFailureKind {
   if (status === 401 || status === 403) return "auth";
-  // 400/422 mean the request itself is malformed — the one class that must
-  // not fail over, since every other provider would reject it identically.
-  if (status === 400 || status === 422) return "permanent";
+  // Providers also use 400/422 for a deleted, retired, unsupported, or unknown
+  // model. That is a provider/model incompatibility, not proof that the same
+  // logical LabDraft request would fail elsewhere, so it remains failover-safe.
+  if (status === 400 || status === 422) {
+    if (
+      /model.{0,80}(?:not found|not supported|does not exist|unavailable|invalid|retired|deprecated|decommissioned)|(?:unknown|invalid).{0,40}model|no endpoints found/i.test(
+        message
+      )
+    ) {
+      return "unavailable";
+    }
+    return "permanent";
+  }
   if (status === 404) return "unavailable";
+  if (status === 410) return "unavailable";
   if (status === 429) return "rate_limit";
   if (status === 502 || status === 503 || status === 504) return "unavailable";
   if (status >= 500) return "transient";
@@ -83,6 +94,8 @@ export function sanitizeMessage(message: string): string {
     .replace(/(Bearer\s+)[A-Za-z0-9._\-]+/gi, "$1[redacted]")
     .replace(/([?&](?:key|api_key|apikey|access_token)=)[^&\s"']+/gi, "$1[redacted]")
     .replace(/\b(gsk_|sk-or-|sk-|nvapi-|AIza)[A-Za-z0-9._\-]{8,}/g, "[redacted]")
+    .replace(/\b(?:org|user|acct|account|project)_[A-Za-z0-9_-]+\b/gi, "[redacted-account]")
+    .replace(/("(?:user_id|organization_id|project_id)"\s*:\s*")[^"]+("?)/gi, "$1[redacted]$2")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 300);

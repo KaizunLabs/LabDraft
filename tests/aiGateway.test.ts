@@ -78,6 +78,11 @@ const baseRequest = { prompt: "hello world", temperature: 0.2, maxTokens: 128, t
 
 beforeEach(async () => {
   groqCreate.mockReset();
+  delete process.env.AI_ALLOW_PAID_MODELS;
+  delete process.env.GROQ_MODEL;
+  delete process.env.GEMINI_MODEL;
+  delete process.env.OPENROUTER_MODEL;
+  delete process.env.AI_MODEL;
   const { resetHealth } = await import("@/lib/ai/health");
   resetHealth();
   setKeys(...ALL_KEYS);
@@ -90,11 +95,9 @@ afterEach(() => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("configuration", () => {
-  it("orders fast+reliable first and slow/flaky last", async () => {
+  it("uses only the approved free production chain", async () => {
     const { PROVIDER_PRIORITY } = await import("@/lib/ai/config");
-    // OpenRouter is both the slowest and the likeliest to return unparseable
-    // JSON, so reaching it should mean the other three are truly unavailable.
-    expect(PROVIDER_PRIORITY).toEqual(["groq", "nvidia", "gemini", "openrouter"]);
+    expect(PROVIDER_PRIORITY).toEqual(["groq", "gemini", "openrouter"]);
   });
 
   it("routes every task through the same Groq-first chain (no behaviour change yet)", async () => {
@@ -104,14 +107,33 @@ describe("configuration", () => {
     }
   });
 
-  it("honours the historical AI_MODEL override for Groq", async () => {
+  it("uses the approved production model defaults", async () => {
     const { PROVIDERS } = await import("@/lib/ai/config");
-    const previous = process.env.AI_MODEL;
+    expect(PROVIDERS.groq.model()).toBe("openai/gpt-oss-120b");
+    expect(PROVIDERS.gemini.model()).toBe("gemini-3.8-flash");
+    expect(PROVIDERS.openrouter.model()).toBe("meta-llama/llama-3.3-70b-instruct:free");
+  });
+
+  it("rejects a paid model override by default without exposing its value", async () => {
+    const { PROVIDERS, rejectedModelOverrideEnvVar } = await import("@/lib/ai/config");
     process.env.AI_MODEL = "legacy-model";
     delete process.env.GROQ_MODEL;
-    expect(PROVIDERS.groq.model()).toBe("legacy-model");
-    if (previous === undefined) delete process.env.AI_MODEL;
-    else process.env.AI_MODEL = previous;
+    expect(PROVIDERS.groq.model()).toBe("openai/gpt-oss-120b");
+    expect(rejectedModelOverrideEnvVar("groq")).toBe("AI_MODEL");
+  });
+
+  it("allows an explicit model override only when paid routing is opted in", async () => {
+    const { PROVIDERS } = await import("@/lib/ai/config");
+    process.env.AI_ALLOW_PAID_MODELS = "true";
+    process.env.GROQ_MODEL = "operator-approved-model";
+    expect(PROVIDERS.groq.model()).toBe("operator-approved-model");
+  });
+
+  it("does not enable paid routing for an unrecognized flag value", async () => {
+    const { PROVIDERS } = await import("@/lib/ai/config");
+    process.env.AI_ALLOW_PAID_MODELS = "perhaps";
+    process.env.GROQ_MODEL = "operator-paid-model";
+    expect(PROVIDERS.groq.model()).toBe("openai/gpt-oss-120b");
   });
 
   it("stores only the NAME of each API key variable, never a value", async () => {
@@ -126,7 +148,7 @@ describe("configuration", () => {
 describe("registry", () => {
   it("self-registers all four providers", async () => {
     const { registeredProviderIds } = await import("@/lib/ai/registry");
-    expect(registeredProviderIds()).toEqual(["groq", "nvidia", "gemini", "openrouter"]);
+    expect(registeredProviderIds()).toEqual(["groq", "gemini", "openrouter", "nvidia"]);
   });
 
   it("exposes the full metadata set for each provider", async () => {
@@ -145,6 +167,9 @@ describe("registry", () => {
     expect(groq.maxTokens).toBeGreaterThan(0);
     expect(groq.defaultModel).toBeTruthy();
     expect(Array.isArray(groq.recommendedTasks)).toBe(true);
+    const nvidia = getProviderMetadata().find((m) => m.id === "nvidia")!;
+    expect(nvidia.productionEnabled).toBe(false);
+    expect(nvidia.freeProductionApproved).toBe(false);
   });
 
   it("reports Gemini as the only image-capable provider", async () => {
@@ -203,6 +228,28 @@ describe("providers work independently", () => {
     expect(result.ok && result.content).toBe("part one part two");
   });
 
+  it("Gemini excludes thought-only parts from user-facing content", async () => {
+    mockFetchByHost({
+      gemini: () =>
+        jsonResponse({
+          candidates: [
+            { content: { parts: [{ text: "internal reasoning", thought: true }, { text: '{"ok":true}' }] } }
+          ]
+        })
+    });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    const result = await geminiProvider.generate(baseRequest);
+    expect(result.ok && result.content).toBe('{"ok":true}');
+  });
+
+  it("Gemini 3.8 uses the documented generation config without deprecated sampling fields", async () => {
+    const fetchMock = mockFetchByHost({ gemini: () => jsonResponse(geminiBody("ok")) });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    await geminiProvider.generate(baseRequest);
+    const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+    expect(body.generationConfig).toEqual({ maxOutputTokens: 128 });
+  });
+
   it("Gemini sends the key as a header, never in the URL", async () => {
     const fetchMock = mockFetchByHost({ gemini: () => jsonResponse(geminiBody("ok")) });
     const { geminiProvider } = await import("@/lib/ai/providers/gemini");
@@ -229,6 +276,8 @@ describe("providers work independently", () => {
     expect(headers["HTTP-Referer"]).toBeTruthy();
     expect(headers["X-Title"]).toBeTruthy();
     expect(headers.Authorization).toMatch(/^Bearer /);
+    const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
+    expect(body.provider).toEqual({ allow_fallbacks: false });
   });
 
   it("NVIDIA generates via the shared OpenAI-compatible transport", async () => {
@@ -265,9 +314,11 @@ describe("failure classification", () => {
     expect(classifyHttpStatus(400)).toBe("permanent");
     expect(classifyHttpStatus(422)).toBe("permanent");
     expect(classifyHttpStatus(404)).toBe("unavailable");
+    expect(classifyHttpStatus(410)).toBe("unavailable");
     expect(classifyHttpStatus(429)).toBe("rate_limit");
     expect(classifyHttpStatus(503)).toBe("unavailable");
     expect(classifyHttpStatus(500)).toBe("transient");
+    expect(classifyHttpStatus(400, "model has been retired")).toBe("unavailable");
   });
 
   it("fails over on everything except a malformed request", async () => {
@@ -278,11 +329,11 @@ describe("failure classification", () => {
     }
   });
 
-  it("only retries the same provider for rate limits and transient errors", async () => {
+  it("only retries the same provider for transient errors", async () => {
     const { isRetryableSameProvider } = await import("@/lib/ai/types");
-    expect(isRetryableSameProvider("rate_limit")).toBe(true);
+    expect(isRetryableSameProvider("rate_limit")).toBe(false);
     expect(isRetryableSameProvider("transient")).toBe(true);
-    for (const kind of ["timeout", "auth", "unavailable", "permanent"] as const) {
+    for (const kind of ["timeout", "rate_limit", "auth", "unavailable", "permanent"] as const) {
       expect(isRetryableSameProvider(kind), kind).toBe(false);
     }
   });
@@ -313,11 +364,11 @@ describe("automatic failover", () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.RateLimitError(429, {}, "slow down", new Headers())
     );
-    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.ok && result.content).toBe("from nvidia");
-    expect(result.providerId).toBe("nvidia");
+    expect(result.ok && result.content).toBe("from gemini");
+    expect(result.providerId).toBe("gemini");
     expect(result.fallbackCount).toBe(1);
   });
 
@@ -325,18 +376,18 @@ describe("automatic failover", () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.AuthenticationError(401, {}, "bad key", new Headers())
     );
-    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.providerId).toBe("nvidia");
+    expect(result.providerId).toBe("gemini");
   });
 
   it("falls over on a timeout", async () => {
     groqCreate.mockRejectedValueOnce(new actualGroq.default.APIConnectionTimeoutError());
-    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("from nvidia")) });
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("from gemini")) });
     const { generate } = await import("@/lib/ai/gateway");
     const result = await generate(baseRequest, { attempt: 1 });
-    expect(result.providerId).toBe("nvidia");
+    expect(result.providerId).toBe("gemini");
   });
 
   it("walks the whole chain down to the last provider", async () => {
@@ -344,7 +395,6 @@ describe("automatic failover", () => {
       new actualGroq.default.InternalServerError(503, {}, "down", new Headers())
     );
     mockFetchByHost({
-      nvidia: () => jsonResponse({ error: "unavailable" }, 503),
       gemini: () => jsonResponse({ error: "rate limited" }, 429),
       openrouter: () => jsonResponse(openAiBody("from openrouter"))
     });
@@ -352,7 +402,7 @@ describe("automatic failover", () => {
     const result = await generate(baseRequest, { attempt: 1 });
     expect(result.ok && result.content).toBe("from openrouter");
     expect(result.providerId).toBe("openrouter");
-    expect(result.fallbackCount).toBe(3);
+    expect(result.fallbackCount).toBe(2);
   });
 
   it("does NOT fail over on a malformed request", async () => {
@@ -452,6 +502,14 @@ describe("health monitoring", () => {
     expect(isHealthy("openrouter")).toBe(false);
   });
 
+  it("parks authentication and model-unavailable failures immediately", async () => {
+    const { recordFailure, isHealthy } = await import("@/lib/ai/health");
+    recordFailure("gemini", "auth", 10);
+    recordFailure("openrouter", "unavailable", 10);
+    expect(isHealthy("gemini")).toBe(false);
+    expect(isHealthy("openrouter")).toBe(false);
+  });
+
   it("never opens the breaker for a malformed request", async () => {
     const { recordFailure, isHealthy } = await import("@/lib/ai/health");
     for (let i = 0; i < 10; i++) recordFailure("nvidia", "permanent", 5);
@@ -487,15 +545,13 @@ describe("health monitoring", () => {
     expect(resolveChain().map((p) => p.id)).not.toContain("groq");
   });
 
-  it("falls back to the configured chain when every provider is cooling down", async () => {
+  it("returns an empty chain when every production provider is cooling down", async () => {
     const { recordFailure } = await import("@/lib/ai/health");
     const { resolveChain } = await import("@/lib/ai/registry");
-    for (const id of ["groq", "gemini", "openrouter", "nvidia"] as const) {
+    for (const id of ["groq", "gemini", "openrouter"] as const) {
       recordFailure(id, "rate_limit", 10);
     }
-    // A degraded attempt beats a guaranteed failure, and doubles as the probe
-    // that lets a recovered provider close its breaker.
-    expect(resolveChain().length).toBe(4);
+    expect(resolveChain()).toEqual([]);
   });
 
   it("healthCheck() probes a provider without throwing", async () => {
@@ -542,11 +598,11 @@ describe("logging", () => {
     groqCreate.mockRejectedValueOnce(
       new actualGroq.default.RateLimitError(429, {}, "slow", new Headers())
     );
-    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody("ok")) });
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody("ok")) });
     const { generate } = await import("@/lib/ai/gateway");
     await generate(baseRequest, { attempt: 1 });
     const okLine = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("status=ok"))!;
-    expect(okLine).toContain("provider=nvidia");
+    expect(okLine).toContain("provider=gemini");
     expect(okLine).toContain("fallback=1");
   });
 
@@ -561,7 +617,7 @@ describe("logging", () => {
     // on the NEXT provider — which makes this a stronger check than before:
     // the id has to survive a failover hop, not just a same-provider retry.
     groqCreate.mockResolvedValue({ choices: [{ message: { content: "not json" } }] });
-    mockFetchByHost({ nvidia: () => jsonResponse(openAiBody('{"ok":true}')) });
+    mockFetchByHost({ gemini: () => jsonResponse(geminiBody('{"ok":true}')) });
     const { generateParsed } = await import("@/lib/ai/client");
     await generateParsed(
       "prompt",

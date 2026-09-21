@@ -75,7 +75,7 @@ export async function generateCompletion(
 ): Promise<AiResult> {
 
   // Each iteration is one full pass over the failover chain. Only failures
-  // that a repeat could plausibly fix (rate limit, transient) are retried;
+  // that a repeat could plausibly fix (transient) are retried;
   // timeouts, auth problems and malformed requests return immediately, so a
   // retry can never push the total past the route's execution budget.
   for (let attempt = 0; attempt < RETRY_CONFIG.maxAttempts; attempt++) {
@@ -129,9 +129,8 @@ export async function generateCompletion(
     }
 
     if (attempt < RETRY_CONFIG.maxAttempts - 1) {
-      // A rate limit gets a real pause — and honours the provider's own
-      // Retry-After when it sent one, capped so a long suggestion cannot eat
-      // the whole remaining budget by itself.
+      // Kept generic for future retryable classes; rate limits are parked by
+      // health.ts and therefore fail over rather than retrying the same tier.
       const pause =
         failure.kind === "rate_limit"
           ? Math.min(
@@ -183,7 +182,9 @@ export async function generateParsed<T>(
     const result = await generateCompletion(prompt, opts, deadline, onMark, task, requestId);
     if (!result.ok) {
       timedOut = result.timedOut;
-      if (timedOut) break;
+      // The gateway already walked every eligible provider. Repeating the
+      // whole chain cannot add capacity and may re-hit auth/model failures.
+      if (timedOut || result.exhausted) break;
       continue;
     }
     try {

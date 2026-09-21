@@ -85,11 +85,12 @@ export function shouldFailover(kind: ProviderFailureKind): boolean {
   return kind !== "permanent";
 }
 
-/** True when retrying the SAME provider could plausibly succeed. Auth,
- *  timeout, unavailable and permanent failures are all hopeless to repeat
- *  against the same backend. */
+/** True when retrying the SAME provider could plausibly succeed inside the
+ * current request. Rate limits are deliberately excluded: the health tracker
+ * parks them immediately, so waiting only to re-enter an empty chain wastes
+ * latency and risks hammering an exhausted free tier. */
 export function isRetryableSameProvider(kind: ProviderFailureKind): boolean {
-  return kind === "rate_limit" || kind === "transient";
+  return kind === "transient";
 }
 
 export type ProviderResult =
@@ -172,6 +173,12 @@ export type ProviderMetadata = {
   priority: number;
   /** Has an API key configured. */
   enabled: boolean;
+  /** Eligible for normal product traffic, not merely registered. */
+  productionEnabled: boolean;
+  /** Effective model is on the free-production allowlist. */
+  freeProductionApproved: boolean;
+  /** Rejected override name only; environment values are never exposed. */
+  rejectedModelOverrideEnvVar: string | null;
   /** Not currently in a failure cooldown. */
   healthy: boolean;
   supportsJSON: boolean;

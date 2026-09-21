@@ -163,7 +163,8 @@ Task:
         promptText,
         { temperature: 0.2, maxTokens: 4096 },
         deadline,
-        timer.mark
+        timer.mark,
+        "code-studio"
       );
 
       if (!aiResult.ok) {
@@ -209,7 +210,8 @@ Rules:
       { temperature: 0.2, maxTokens: 4096 },
       makeGenerateParser(language),
       deadline,
-      timer.mark
+      timer.mark,
+      "code-studio"
     );
 
     if (!aiResult.ok) {

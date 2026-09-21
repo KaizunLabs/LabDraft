@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-08-08
+Last Updated: 2026-09-21
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -10,7 +10,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
 
 - AI output formatting is occasionally inconsistent across runs for the same input; only one retry is attempted per request.
 - The whole request must finish inside the 60s serverless budget (`maxDuration = 60`, 55s hard call ceiling). Long practicals with many sections can hit the deadline.
-- Model quality is bound to whatever Groq serves for `openai/gpt-oss-120b`; switching models via `AI_MODEL` may break the latency budget.
+- Model quality is bound to the approved production models. With `AI_ALLOW_PAID_MODELS=false` (the default), non-allowlisted `AI_MODEL` and provider-specific overrides are ignored.
 - Generated code and outputs are AI-produced and are not verified for correctness unless the Piston sandbox is enabled.
 - Auto-generated tool skins and figures are plausible reconstructions from model-supplied data, not real captures or measured readings — they should not be presented as genuine tool output or actual experimental results.
 - AI-authored SVG diagrams vary in quality: the model may mislabel or over-simplify an apparatus. Every diagram should be checked before a manual is submitted.
@@ -25,11 +25,13 @@ Not bugs — accepted constraints of the current design. These stay listed until
   - **Accurate Mode**: Processes practicals sequentially using a single AI provider. Ensures a uniform authorial voice and structure across an entire manual, but takes longer for large batches.
   - **Fast Mode**: Fans out generation across multiple providers simultaneously (up to 3 in flight). Significantly reduces wait time, but authorial voice and styling nuances may vary slightly between practicals within the same manual due to different underlying models.
 - **Provider Quota & Health**:
-  - The Gemini key's free-tier quota is currently exhausted (`RESOURCE_EXHAUSTED` on `gemini-2.0-flash`). The integration itself is correct — the gateway classifies the 429 and fails over — but Gemini will not serve traffic until quota resets or billing is enabled.
-  - NVIDIA's `meta/llama-3.3-70b-instruct` hangs indefinitely on this account tier. Config pins `meta/llama-3.1-70b-instruct` instead, which answers in under a second once warm. First call after idle can take ~20s (cold start).
-  - Fallback output quality varies by provider. OpenRouter's `llama-3.3-70b-instruct` was observed failing the strict JSON schema on `parse-practicals` twice in a row (returning 502) where Groq's `openai/gpt-oss-120b` succeeded on the same prompt. Failover preserves availability, not identical output quality.
+  - Production routing is Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` → OpenRouter `meta-llama/llama-3.3-70b-instruct:free`. NVIDIA is diagnostic-only.
+  - Free-tier quotas are finite. If all three approved providers are exhausted or unavailable, generation intentionally returns a temporary-capacity error instead of selecting a paid model.
+  - Groq and Gemini model IDs are available on free tiers but are not intrinsically zero-price routes on billing-enabled accounts. Production credentials must be attached to free-tier/no-billing projects (and provider-side spend controls should remain enabled); the code-level allowlist prevents paid model substitution but cannot change an account's billing plan.
+  - Fallback output quality varies by provider. OpenRouter's free route may be unavailable or return malformed structured output; the gateway cools it rather than switching to the paid equivalent.
   - Quota-vs-burst 429 detection is heuristic and errs toward the short cooldown to avoid mis-parking a healthy provider.
   - Provider health state is in-memory and per-serverless-instance. A cold instance re-learns health on its first request.
+  - Run `npm run ai:check` manually to make one sanitized structured-output probe per configured provider. It is intentionally excluded from builds and normal unit tests.
 
 ---
 
@@ -51,7 +53,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
 ## State, Accounts & Local Storage
 
 - Authenticated users can save practicals to the cloud via Supabase. Guest users rely on browser `localStorage` for branding and section preferences.
-- Custom user subjects created without an account are stored in `localStorage` only; account sync for custom subjects is planned for v2.0.1.
+- Custom user subjects created without an account are stored in `localStorage` only; account sync for custom subjects remains planned for a future release.
 - Usage counters on the homepage are per-browser local statistics, not platform-wide metrics.
 
 ---
@@ -65,6 +67,6 @@ Not bugs — accepted constraints of the current design. These stay listed until
 
 ## UX
 
-- Mobile layout optimization pass is pending for complex bulk editors and multi-step forms.
+- The homepage, shared header, feedback form, and product cards are optimized for compact phones and tablets. Complex bulk editors and multi-step workstation action bars still need a dedicated narrow-screen pass.
 - Email contact links open Gmail's web compose to avoid broken `mailto:` handlers on desktop machines without mail clients configured.
 - Feedback form opens a prefilled email compose; no direct server database logging is performed.

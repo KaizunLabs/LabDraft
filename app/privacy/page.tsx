@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       <div className="mx-auto max-w-3xl px-6 py-16">
         <p className="section-kicker">— LEGAL</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Privacy Policy</h1>
-        <p className="mt-3 text-sm text-ld-text2">Last updated: July 2026</p>
+        <p className="mt-3 text-sm text-ld-text2">Last updated: September 2026</p>
         <div className="card-ld card-ld-static mt-8 space-y-6 text-sm leading-relaxed text-ld-text2">
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">1. Information We Collect</h2>
@@ -20,7 +20,7 @@ export default function PrivacyPage() {
               LabDraft collects minimal data to provide its services. When you use the Lab Manual
               Generator, General Practical Generator, or Code Studio, the text and options you provide
               (such as subject, title, aim, and code) are sent to third-party AI provider platforms
-              (including Groq, Google Gemini, NVIDIA, and OpenRouter) for processing. Requests may
+              (Groq, Google Gemini, and OpenRouter) for processing. Requests may
               be intelligently routed between available providers to ensure reliability. We do not
               store your generated content on our servers after the response is delivered.
             </p>
@@ -42,8 +42,8 @@ export default function PrivacyPage() {
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">3. Third-Party Services</h2>
             <p>
-              We integrate with third-party AI provider platforms (including Groq, Google Gemini,
-              NVIDIA, and OpenRouter) to process AI generation requests. Your input text is sent to
+              We integrate with third-party AI provider platforms (Groq, Google Gemini, and
+              OpenRouter) to process AI generation requests. Your input text is sent to
               these provider services solely to generate your requested content, in accordance with
               their respective terms and privacy policies.
             </p>

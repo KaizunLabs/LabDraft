@@ -1,19 +1,19 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-08-08
+Last Updated: 2026-09-21
 
 ## Tech Stack
 
 - **Framework:** Next.js 14 (App Router), React 18, TypeScript 5
 - **Database & Auth:** Supabase (Postgres with Row Level Security, email/password authentication, JWT sessions via `@supabase/ssr` middleware)
 - **Styling & UI Shell:** Vanilla CSS with token-driven design system (`app/globals.css`), retractable overlay sidebar, three-zone header, background grain texture, unified Lucide icon registry (`lib/icons.ts`)
-- **AI Providers:** Groq (primary) → Gemini → OpenRouter → NVIDIA, managed via an AI Gateway with automatic failover, health cooldowns, concurrency slots, and structured telemetry logging (`lib/ai/`)
+- **AI Providers:** Groq (primary) → Gemini → OpenRouter `:free` → controlled temporary-capacity error. NVIDIA is diagnostic-only. The AI Gateway manages free-only routing, health cooldowns, concurrency slots, and structured telemetry (`lib/ai/`).
 - **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio / figure canvas capture)
 - **File Parsing:** `pdf-parse`, `mammoth` (DOCX), `adm-zip`, `exceljs`
 - **Code Execution:** Piston sandbox (optional, via `PISTON_URL` for Code Studio execution)
 - **Rate Limiting:** In-memory + optional Upstash Redis / Vercel KV REST
 - **Analytics:** `@vercel/analytics`
-- **Tests:** Vitest (`npm test`, 44 test files, 700+ tests passing)
+- **Tests:** Vitest (`npm test`, 50 test files, 762 tests passing)
 
 ---
 
@@ -36,6 +36,7 @@ app/                    App Router pages & API routes
     code-studio         Code Studio single-file code & output generation
     parse-file          Syllabus file extraction & AI practical parsing
     parse-practicals    Pasted text AI practical parsing
+    cron/supabase-health Daily protected read-only Supabase health request
     dev/metrics         Token-gated developer dashboard telemetry
     v1/practicals/      Supabase saved practicals CRUD, versioning, favourites & stats
   code-studio/          Code Studio workstation page
@@ -97,17 +98,25 @@ Client Form → lib/validation.ts → lib/api-client.ts fetch
         ├─► lib/api-security.ts (IP rate-limit, deduplication, daily spend budget, concurrency slot)
         ├─► Dynamic JSON Schema construction (SECTION_TO_FIELD + environment hints)
         └─► lib/ai/client.ts (Retry policy & deadline budget thread)
-              └─► lib/ai/gateway.ts (Provider routing, failover, health tracking)
+              └─► lib/ai/gateway.ts (Free-only provider routing, failover, health tracking)
                     ├─► Groq Adapter (openai/gpt-oss-120b) — Primary
-                    ├─► Gemini Adapter (gemini-2.0-flash) — Fallback 1
-                    ├─► OpenRouter Adapter (llama-3.3-70b-instruct) — Fallback 2
-                    └─► NVIDIA Adapter (llama-3.1-70b-instruct) — Fallback 3
+                    ├─► Gemini Adapter (gemini-3.8-flash) — Secondary
+                    ├─► OpenRouter Adapter (meta-llama/llama-3.3-70b-instruct:free) — Fallback
+                    └─► Controlled 503 when all approved free capacity is unavailable
 ```
+
+`AI_ALLOW_PAID_MODELS` defaults to `false`. In that mode, environment model
+overrides outside the production allowlist are ignored, NVIDIA is never added
+to routing merely because its key exists, and no paid emergency model is used.
+NVIDIA remains registered only for the explicit manual provider check. The
+Groq and Gemini credentials must also belong to free-tier/no-billing projects;
+an application model allowlist cannot change an account's provider-side billing
+plan.
 
 ### Generation Modes (Bulk Operations)
 
 - **Accurate Mode (Sequential)**: Processes practicals sequentially using a single AI provider voice to ensure uniform tone and structure across an entire lab manual.
-- **Fast Mode (Parallel Fan-out)**: Fans out generation across available providers (up to 3 concurrent requests in flight), per-chunk failover, and ordered recombination. Ideal for rapid manual drafting.
+- **Fast Mode (Parallel Fan-out)**: Fans out generation across healthy, production-approved free providers only (up to 3 concurrent requests in flight), with per-chunk failover and ordered recombination. NVIDIA never participates.
 
 ---
 
@@ -126,6 +135,7 @@ Supabase provides authentication and persistent server-side storage:
 - **Authentication**: Email & password signup, sign-in, email verification, password reset, session refresh via `@supabase/ssr` middleware.
 - **User Dashboard & Library**: Authenticated users can save generated practicals to the cloud, track revision history, tag favourites, and search saved manuals.
 - **Row Level Security (RLS)**: Enforced across all 14 Supabase migrations. Custom user subjects and saved practicals are restricted to their owner (`auth.uid()`).
+- **Free-project activity check**: Vercel Cron calls `GET /api/cron/supabase-health` once daily with `CRON_SECRET`. The server uses the anon/RLS client for `subject_branches.select("id").limit(1)`; it creates no user session, performs no write, and never uses the service-role key.
 
 ---
 
@@ -140,6 +150,7 @@ Supabase provides authentication and persistent server-side storage:
 | `/api/code-studio` | `POST` | Generate single-file multi-tech code & simulated output |
 | `/api/parse-file` | `POST` | Extract text from uploaded syllabus file and AI-parse into practicals |
 | `/api/parse-practicals` | `POST` | AI-parse raw pasted text into practical definitions |
+| `/api/cron/supabase-health` | `GET` | `CRON_SECRET`-protected, read-only Supabase database health request |
 | `/api/dev/metrics` | `GET` | Developer metrics feed (token-gated by `DEV_DASHBOARD_TOKEN`) |
 
 ### v1 Saved Practicals API (`/api/v1/practicals`)

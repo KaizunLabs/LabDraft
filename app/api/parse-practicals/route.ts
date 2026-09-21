@@ -64,7 +64,8 @@ export async function POST(req: Request) {
       { temperature: 0.2, maxTokens: 8192 },
       parsePracticalsPayload,
       deadline,
-      timer.mark
+      timer.mark,
+      "validation"
     );
 
     if (!aiResult.ok) {

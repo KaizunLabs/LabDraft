@@ -1,4 +1,4 @@
-import { HEALTH_CONFIG, PROVIDER_IDS, type ProviderId } from "@/lib/ai/config";
+import { HEALTH_CONFIG, PROVIDER_IDS, PRODUCTION_PROVIDER_IDS, type ProviderId } from "@/lib/ai/config";
 import type { ProviderFailureKind } from "@/lib/ai/types";
 
 /**
@@ -130,7 +130,7 @@ function looksLikeQuotaExhaustion(failure: { retryAfterMs?: number | null; messa
   if ((failure.retryAfterMs ?? 0) > 5 * 60_000) return true;
   const text = failure.message.toLowerCase();
   return (
-    /per\s*day|TPD|daily|quota exceeded|exceeded your current quota|resource_exhausted/i.test(
+    /per\s*day|\bTPD\b|\bRPD\b|daily|free[- ]tier quota|quota exceeded|exceeded your current quota|resource_exhausted/i.test(
       failure.message
     ) || text.includes("tokens per day")
   );
@@ -175,6 +175,14 @@ export function recordFailure(
     return;
   }
 
+  // Bad credentials and unavailable/retired models will not recover within a
+  // single request or bulk job. Park immediately so parse retries and sibling
+  // chunks do not keep sending data to an endpoint already known to be unusable.
+  if (kind === "auth" || kind === "unavailable") {
+    park(health, HEALTH_CONFIG.cooldownMs);
+    return;
+  }
+
   // A malformed request says nothing about provider health — it would fail
   // identically everywhere — so it must never open the breaker.
   if (kind === "permanent") return;
@@ -212,7 +220,7 @@ export function recordMalformedOutput(id: ProviderId): void {
 export function soonestRecoveryMs(): number | null {
   const now = Date.now();
   let soonest: number | null = null;
-  for (const id of PROVIDER_IDS) {
+  for (const id of PRODUCTION_PROVIDER_IDS) {
     const health = refresh(entry(id), now);
     if (health.cooldownUntil === null) continue;
     const remaining = health.cooldownUntil - now;

@@ -124,9 +124,9 @@ export default function ShellHeader({ onOpenDrawer }: Props) {
       {/* ── Zone 2: search, on the header's true centre line ──────────
           An `auto` track between two equal `1fr` tracks is centred by
           construction, whatever the zones either side happen to contain. The
-          trigger degrades to icon-only below 640px on its own (see
+          trigger degrades to icon-only below 768px on its own (see
           .nav-search-trigger), so nothing truncates or wraps. */}
-      <div className="flex justify-center sm:w-[248px]">
+      <div className="flex justify-center md:w-[248px]">
         <GlobalSearch className="w-full" />
       </div>
 
@@ -137,7 +137,7 @@ export default function ShellHeader({ onOpenDrawer }: Props) {
       <div className="flex min-w-0 items-center justify-end gap-2">
         {/* Reserves its width while the session resolves so nothing to its
             right shifts once it lands. */}
-        <div className="hidden h-8 shrink-0 items-center justify-end sm:flex">
+        <div className="hidden h-8 shrink-0 items-center justify-end lg:flex">
           <HeaderAuthLink />
         </div>
 
@@ -147,9 +147,9 @@ export default function ShellHeader({ onOpenDrawer }: Props) {
           <ThemeToggle />
         </div>
 
-        <ZoneRule className="mx-1 hidden sm:block" />
+        <ZoneRule className="mx-1 hidden lg:block" />
 
-        <ButtonLink variant="primary" href="/practical" className="hidden shrink-0 sm:inline-flex">
+        <ButtonLink variant="primary" href="/practical" className="hidden shrink-0 lg:inline-flex">
           Start drafting
         </ButtonLink>
       </div>

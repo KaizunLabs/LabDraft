@@ -17,7 +17,11 @@ async function generate(request: ProviderRequest): Promise<ProviderResult> {
     extraHeaders: {
       "HTTP-Referer": SITE_URL,
       "X-Title": SITE_NAME
-    }
+    },
+    // Keep OpenRouter pinned to the explicitly selected :free route. A free
+    // endpoint being unavailable must fail back to LabDraft, not make the
+    // aggregator choose a billable provider route behind the application.
+    extraBody: { provider: { allow_fallbacks: false } }
   });
 }
 

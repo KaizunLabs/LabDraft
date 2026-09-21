@@ -501,7 +501,8 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       { temperature: 0.2, maxTokens: 4096, bulk },
       makeParser(fields, language, useSteps, sections, codeTechnologies),
       deadline,
-      timer.mark
+      timer.mark,
+      "programming-lab"
     );
 
     if (!aiResult.ok) {

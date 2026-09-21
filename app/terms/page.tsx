@@ -27,7 +27,7 @@ export default function TermsPage() {
             <p>
               LabDraft is an AI-powered tool that helps students generate lab manual content,
               practical write-ups, and code output. The Service utilizes third-party AI provider
-              platforms (including Groq, Google Gemini, NVIDIA, and OpenRouter) to process requests
+              platforms (Groq, Google Gemini, and OpenRouter) to process requests
               and generate content, intelligently routing requests between available providers.
             </p>
           </section>

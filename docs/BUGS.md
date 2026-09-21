@@ -1,6 +1,6 @@
 # LabDraft — Bug Log
 
-Last Updated: 2026-08-08
+Last Updated: 2026-09-21
 
 Append new bugs; never delete resolved entries — update their Status instead.
 
@@ -346,3 +346,54 @@ Match `shell` and `command prompt` unanchored, and add shell names to the word-b
 
 **Resolution**
 Fixed in commit `f3b9206`. `shell` and `command prompt` match unanchored; `zsh|fish|cmd|terminal` joined the anchored list.
+
+---
+
+## BUG-013
+
+Title: Floating feedback control covered mobile cards and form fields
+
+Severity: Medium
+
+Status: Fixed
+
+**Description**
+The fixed feedback control occupied the same screen area as homepage product cards and the feedback message field on narrow viewports.
+
+**Cause**
+The desktop floating-action treatment remained enabled on mobile and was also rendered on its own destination page.
+
+**Resolution**
+Fixed in v2.0.2. The floating control is removed from phone/tablet layouts and from `/feedback` itself; desktop behavior is preserved.
+
+---
+
+## BUG-014
+
+Title: Shared header controls collided at the tablet breakpoint
+
+Severity: Medium
+
+Status: Fixed
+
+**Description**
+Search labels, session actions, theme controls, and the primary action became visible before the header had enough horizontal room.
+
+**Resolution**
+Fixed in v2.0.2. Search expands at the tablet breakpoint and the full desktop action cluster appears only at desktop width.
+
+---
+
+## BUG-015
+
+Title: Feedback categories formed uneven wrapped rows on phones
+
+Severity: Low
+
+Status: Fixed
+
+**Description**
+Content-sized pill buttons wrapped into irregular rows that appeared stacked and reduced usable form space.
+
+**Resolution**
+Fixed in v2.0.2 with a responsive one-, two-, and four-column category grid, 44px touch targets, and accessible pressed states.

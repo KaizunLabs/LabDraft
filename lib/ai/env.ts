@@ -1,4 +1,10 @@
-import { PROVIDERS, PROVIDER_PRIORITY, type ProviderId } from "@/lib/ai/config";
+import {
+  PROVIDERS,
+  PROVIDER_IDS,
+  isApprovedFreeProductionModel,
+  rejectedModelOverrideEnvVar,
+  type ProviderId
+} from "@/lib/ai/config";
 import { readApiKey } from "@/lib/ai/providers/base";
 
 /**
@@ -19,6 +25,9 @@ export type ProviderEnvStatus = {
   displayName: string;
   apiKeyEnvVar: string;
   configured: boolean;
+  productionEnabled: boolean;
+  freeProductionApproved: boolean;
+  rejectedModelOverrideEnvVar: string | null;
 };
 
 export type AiEnvReport = {
@@ -31,14 +40,17 @@ export type AiEnvReport = {
 };
 
 export function inspectAiEnvironment(): AiEnvReport {
-  const providers = PROVIDER_PRIORITY.map((id) => ({
+  const providers = PROVIDER_IDS.map((id) => ({
     id,
     displayName: PROVIDERS[id].displayName,
     apiKeyEnvVar: PROVIDERS[id].apiKeyEnvVar,
-    configured: readApiKey(id) !== null
+    configured: readApiKey(id) !== null,
+    productionEnabled: PROVIDERS[id].productionEnabled,
+    freeProductionApproved: isApprovedFreeProductionModel(id, PROVIDERS[id].model()),
+    rejectedModelOverrideEnvVar: rejectedModelOverrideEnvVar(id)
   }));
 
-  const configured = providers.filter((p) => p.configured);
+  const configured = providers.filter((p) => p.configured && p.productionEnabled);
   return {
     providers,
     configuredCount: configured.length,
@@ -59,8 +71,12 @@ export function validateAiEnvironment(): AiEnvReport {
   if (reported) return report;
   reported = true;
 
-  const enabled = report.providers.filter((p) => p.configured).map((p) => p.id);
-  const disabled = report.providers.filter((p) => !p.configured).map((p) => p.id);
+  const enabled = report.providers.filter((p) => p.configured && p.productionEnabled).map((p) => p.id);
+  const disabled = report.providers.filter((p) => !p.configured && p.productionEnabled).map((p) => p.id);
+  const diagnosticOnly = report.providers.filter((p) => p.configured && !p.productionEnabled).map((p) => p.id);
+  const rejectedOverrides = report.providers
+    .map((p) => p.rejectedModelOverrideEnvVar)
+    .filter((name): name is string => name !== null);
 
   if (!report.usable) {
     // Loud, but not fatal: static pages and every non-AI feature still work,
@@ -73,9 +89,15 @@ export function validateAiEnvironment(): AiEnvReport {
   }
 
   console.log(
-    `[LabDraft AI] Providers enabled: ${enabled.join(", ")} (failover order)` +
-      (disabled.length > 0 ? ` | disabled (no key): ${disabled.join(", ")}` : "")
+    `[LabDraft AI] Production providers enabled: ${enabled.join(", ")} (failover order)` +
+      (disabled.length > 0 ? ` | disabled (no key): ${disabled.join(", ")}` : "") +
+      (diagnosticOnly.length > 0 ? ` | diagnostic-only: ${diagnosticOnly.join(", ")}` : "")
   );
+  if (rejectedOverrides.length > 0) {
+    console.warn(
+      `[LabDraft AI] Ignored non-approved model override(s) while paid routing is disabled: ${rejectedOverrides.join(", ")}`
+    );
+  }
   return report;
 }
 

@@ -25,6 +25,8 @@ import type { ProviderRequest, ProviderResult } from "@/lib/ai/types";
 export type OpenAiCompatibleOptions = {
   /** Extra headers a specific provider requires (e.g. OpenRouter attribution). */
   extraHeaders?: Record<string, string>;
+  /** Provider-specific request fields controlled by the adapter, never users. */
+  extraBody?: Record<string, unknown>;
 };
 
 export async function openAiCompatibleGenerate(
@@ -65,7 +67,8 @@ export async function openAiCompatibleGenerate(
         temperature: request.temperature,
         top_p: 0.9,
         max_tokens: request.maxTokens,
-        stream: false
+        stream: false,
+        ...options.extraBody
       }),
       signal: controller.signal
     });
@@ -77,7 +80,7 @@ export async function openAiCompatibleGenerate(
       return {
         ok: false,
         failure: {
-          kind: classifyHttpStatus(response.status),
+          kind: classifyHttpStatus(response.status, detail),
           status: response.status,
           retryAfterMs: parseRetryAfterMs(response.headers),
           message: `${response.status} ${detail}`.trim()

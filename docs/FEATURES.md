@@ -1,6 +1,6 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-08-08
+Last Updated: 2026-09-21
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
 
@@ -14,6 +14,7 @@ The application operates inside a unified responsive app shell that provides con
 - **Retractable Sidebar**: Overlay sidebar supporting quick navigation to Engineering Lab, General Lab, Code Studio, User Dashboard, Saved Library, and `/about`.
 - **Grain Texture & Themes**: High-contrast light and dark themes using a token-driven CSS system (`app/globals.css`). Includes subtle canvas grain texture overlay (`PageBackground.tsx`).
 - **Icon Registry**: Single source of truth icon registry (`lib/icons.ts`) powered by Lucide React icons.
+- **Responsive Layout**: Homepage cards, the shared header, and feedback controls use phone-, tablet-, and desktop-specific layouts with verified support from 320px upward.
 
 Status: ✅ Working
 
@@ -175,9 +176,10 @@ Files involved:
 
 ## 11. AI Gateway & Multi-Provider Engine
 
-Resilient gateway routing model calls through four AI providers:
+Resilient free-only production gateway routing model calls through three approved providers:
 
-- **Failover Chain**: **Groq (Llama-3.3-70b)** → **Gemini (2.0-Flash)** → **OpenRouter (Llama-3.3-70b)** → **NVIDIA (Llama-3.1-70b)**.
+- **Failover Chain**: **Groq (`openai/gpt-oss-120b`)** → **Gemini (`gemini-3.8-flash`)** → **OpenRouter (`meta-llama/llama-3.3-70b-instruct:free`)** → controlled temporary-capacity error.
+- **Paid Routing Guard**: Paid models are disabled by default. NVIDIA remains registered for manual diagnostics but never receives production or Fast bulk traffic.
 - **Provider Health Tracking**: Automatic failure counting, health cooldowns, and seamless fallback without user disruption.
 - **Concurrency & Rate Controls**: IP rate limits, duplicate suppression, daily spend accounting, and max 3 concurrent execution slots.
 
@@ -215,3 +217,14 @@ Status: ✅ Working
 
 Files involved:
 - `app/dev/page.tsx`, `app/api/dev/metrics/route.ts`, `lib/dev-auth.ts`, `lib/ai/metrics.ts`
+
+---
+
+## 14. Read-Only Database Activity Check
+
+Vercel Cron invokes a protected server route once per day to perform one minimal Supabase read. The route uses the existing anonymous/RLS client, creates no authentication session, performs no write, and never requires the service-role key.
+
+Status: ✅ Working
+
+Files involved:
+- `app/api/cron/supabase-health/route.ts`, `vercel.json`

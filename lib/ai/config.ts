@@ -6,9 +6,9 @@
  * be adjusted without touching the gateway, the registry, or any provider.
  * No other file in lib/ai/ hardcodes a model name, a timeout, or a threshold.
  *
- * Every value is overridable by environment variable, but every value also
- * has a working default: the app must boot and serve traffic with only
- * GROQ_API_KEY present, exactly as it did before multi-provider support.
+ * Every value has a working default. Model overrides are accepted only when
+ * paid routing is explicitly enabled; the default production policy is a
+ * strict allowlist of free-tier/free-route models.
  */
 
 import { MAX_CONCURRENT_REQUESTS } from "@/lib/bulk-limits";
@@ -16,6 +16,19 @@ import { MAX_CONCURRENT_REQUESTS } from "@/lib/bulk-limits";
 /** Stable provider identifiers. Adding a provider starts here. */
 export const PROVIDER_IDS = ["groq", "gemini", "openrouter", "nvidia"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+/** Providers permitted to serve normal production generation. NVIDIA remains
+ * registered for manual diagnostics, but a configured key never makes it
+ * eligible for product traffic. */
+export const PRODUCTION_PROVIDER_IDS = ["groq", "gemini", "openrouter"] as const;
+export type ProductionProviderId = (typeof PRODUCTION_PROVIDER_IDS)[number];
+
+/** The only model IDs approved for the free-only production path. */
+export const PRODUCTION_FREE_MODELS: Record<ProductionProviderId, string> = {
+  groq: "openai/gpt-oss-120b",
+  gemini: "gemini-3.8-flash",
+  openrouter: "meta-llama/llama-3.3-70b-instruct:free"
+};
 
 /**
  * Logical task types the routing layer understands. Phase 6 infrastructure
@@ -52,6 +65,54 @@ function envBool(name: string, fallback: boolean): boolean {
   return !["0", "false", "off", "no"].includes(raw);
 }
 
+/** Paid model routing is opt-in. Unset, malformed and explicit false values
+ * all preserve the production-safe free-only policy. */
+export function allowPaidModels(): boolean {
+  const raw = process.env.AI_ALLOW_PAID_MODELS?.trim().toLowerCase();
+  return raw !== undefined && ["1", "true", "on", "yes"].includes(raw);
+}
+
+export function isProductionProvider(id: ProviderId): id is ProductionProviderId {
+  return (PRODUCTION_PROVIDER_IDS as readonly ProviderId[]).includes(id);
+}
+
+export function isApprovedFreeProductionModel(id: ProviderId, model: string): boolean {
+  return isProductionProvider(id) && PRODUCTION_FREE_MODELS[id] === model.trim();
+}
+
+type ModelOverride = {
+  envVar: string;
+  value: string;
+};
+
+function configuredModelOverride(id: ProductionProviderId): ModelOverride | null {
+  const names =
+    id === "groq" ? ["GROQ_MODEL", "AI_MODEL"] : id === "gemini" ? ["GEMINI_MODEL"] : ["OPENROUTER_MODEL"];
+  for (const envVar of names) {
+    const value = process.env[envVar]?.trim();
+    if (value) return { envVar, value };
+  }
+  return null;
+}
+
+/** Resolve a production model without allowing an environment variable to
+ * silently move a free-only deployment onto a billable model. */
+export function resolveProductionModel(id: ProductionProviderId): string {
+  const approved = PRODUCTION_FREE_MODELS[id];
+  const override = configuredModelOverride(id);
+  if (!override) return approved;
+  if (allowPaidModels() || override.value === approved) return override.value;
+  return approved;
+}
+
+/** Names only, never values, so diagnostics can explain a rejected override
+ * without risking disclosure of arbitrary environment contents. */
+export function rejectedModelOverrideEnvVar(id: ProviderId): string | null {
+  if (!isProductionProvider(id) || allowPaidModels()) return null;
+  const override = configuredModelOverride(id);
+  return override && override.value !== PRODUCTION_FREE_MODELS[id] ? override.envVar : null;
+}
+
 /** Static, non-secret description of a provider. The API key itself is never
  *  stored here — only the NAME of the variable to read it from, so this
  *  object is always safe to log or serialize. */
@@ -60,6 +121,8 @@ export type ProviderConfig = {
   displayName: string;
   /** Lower number = tried first. */
   priority: number;
+  /** Whether this provider is eligible for normal product inference. */
+  productionEnabled: boolean;
   /** Name of the environment variable holding this provider's API key.
    *  Never the key value itself. */
   apiKeyEnvVar: string;
@@ -84,13 +147,14 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     id: "groq",
     displayName: "Groq",
     priority: 1,
+    productionEnabled: true,
     apiKeyEnvVar: "GROQ_API_KEY",
-    // AI_MODEL is the historical override and is still honoured first-class,
-    // so existing deployments that set it keep working untouched.
+    // AI_MODEL remains a historical alias, but both override names are subject
+    // to the same free-only policy gate.
     // NOTE (2026-08-14): llama-3.3-70b-versatile decommissioned by Groq on
     // 2026-08-16. Replaced with openai/gpt-oss-120b (131K ctx, 65K output,
     // ~500 tok/s on Groq LPU, strong JSON-schema adherence).
-    model: () => process.env.GROQ_MODEL || process.env.AI_MODEL || "openai/gpt-oss-120b",
+    model: () => resolveProductionModel("groq"),
     baseUrl: "https://api.groq.com/openai/v1",
     maxTokens: 32768,
     attemptTimeoutMs: envInt("GROQ_ATTEMPT_TIMEOUT_MS", 13_000),
@@ -102,9 +166,10 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   gemini: {
     id: "gemini",
     displayName: "Google Gemini",
-    priority: 3,
+    priority: 2,
+    productionEnabled: true,
     apiKeyEnvVar: "GEMINI_API_KEY",
-    model: () => process.env.GEMINI_MODEL || "gemini-2.0-flash",
+    model: () => resolveProductionModel("gemini"),
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     maxTokens: 8192,
     attemptTimeoutMs: envInt("GEMINI_ATTEMPT_TIMEOUT_MS", 13_000),
@@ -116,12 +181,13 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   openrouter: {
     id: "openrouter",
     displayName: "OpenRouter",
-    priority: 4,
+    priority: 3,
+    productionEnabled: true,
     apiKeyEnvVar: "OPENROUTER_API_KEY",
-    model: () => process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct",
+    model: () => resolveProductionModel("openrouter"),
     baseUrl: "https://openrouter.ai/api/v1",
     maxTokens: 32768,
-    // Slowest and least reliable of the four (20-50s, frequently malformed
+    // Slowest and least reliable production provider (20-50s, frequently malformed
     // JSON), so it sits last and gets a tighter leash than its latency would
     // suggest — a slow success here is worth less than failing over.
     attemptTimeoutMs: envInt("OPENROUTER_ATTEMPT_TIMEOUT_MS", 15_000),
@@ -133,12 +199,13 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   nvidia: {
     id: "nvidia",
     displayName: "NVIDIA NIM",
-    priority: 2,
+    priority: 4,
+    productionEnabled: false,
     apiKeyEnvVar: "NVIDIA_API_KEY",
     // llama-3.1-70b rather than 3.3: the 3.3 endpoint is listed by /v1/models
     // but hangs indefinitely on this account tier (verified — plain curl gets
-    // no response in 60s, while 3.1-70b answers in <1s). Same 70B class, so
-    // the fallback keeps comparable output quality.
+    // no response in 60s, while 3.1-70b answers in <1s). Retained only for
+    // explicit manual diagnostics.
     model: () => process.env.NVIDIA_MODEL || "meta/llama-3.1-70b-instruct",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     maxTokens: 32768,
@@ -148,31 +215,30 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     supportsJSON: true,
     supportsStreaming: false,
     supportsImages: false,
-    recommendedTasks: ["programming-lab", "general-practical"]
+    recommendedTasks: []
   }
 };
 
 /**
- * Global failover order: fastest and most reliable first, slowest and least
- * reliable last. Groq leads (fast, good JSON adherence), NVIDIA second (fast
- * once warm, separate quota), Gemini third, OpenRouter last — it is both the
- * slowest and the most likely to return unparseable JSON, so reaching it at
- * all should mean the other three are genuinely unavailable.
+ * Global production failover order. Only approved production providers can
+ * appear here; NVIDIA remains registered for manual diagnostics only.
  *
  * Overridable end-to-end with AI_PROVIDER_ORDER (comma-separated ids), so the
- * order can be retuned in a deployment without a code change. Unknown or
- * duplicated ids are ignored, and any provider omitted from the override is
- * appended in priority order so it can never be silently dropped.
+ * order can be retuned in a deployment without a code change. Unknown,
+ * duplicated, and production-disabled ids are ignored, and omitted approved
+ * providers are appended in priority order.
  */
 function resolveProviderOrder(): ProviderId[] {
-  const byPriority = [...PROVIDER_IDS].sort((a, b) => PROVIDERS[a].priority - PROVIDERS[b].priority);
+  const byPriority = [...PRODUCTION_PROVIDER_IDS].sort(
+    (a, b) => PROVIDERS[a].priority - PROVIDERS[b].priority
+  );
   const raw = process.env.AI_PROVIDER_ORDER?.trim();
   if (!raw) return byPriority;
 
   const seen = new Set<ProviderId>();
   const ordered: ProviderId[] = [];
   for (const token of raw.split(",").map((t) => t.trim().toLowerCase())) {
-    const id = PROVIDER_IDS.find((candidate) => candidate === token);
+    const id = PRODUCTION_PROVIDER_IDS.find((candidate) => candidate === token);
     if (id && !seen.has(id)) {
       seen.add(id);
       ordered.push(id);
@@ -245,9 +311,10 @@ export const TIMEOUT_CONFIG = {
 /**
  * Bulk (multi-practical) job behaviour.
  *
- * The tension this encodes: fanning a job out across providers draws on four
- * separate daily quotas and runs in parallel, but different models write with
- * different voice, so a distributed manual can read slightly inconsistently.
+ * The tension this encodes: fanning a job out across approved production
+ * providers draws on their separate free-tier quotas and runs in parallel,
+ * but different models write with different voice, so a distributed manual
+ * can read slightly inconsistently.
  * The default therefore keeps a job on ONE model while the primary is healthy
  * (voice consistency) and only fans out when the job is big enough that quota
  * and speed matter more, or when the primary is already rate-limiting.

@@ -8,8 +8,8 @@ import type { BulkJobContext, BulkMode } from "@/lib/bulk-limits";
  *
  * The problem: sending every practical of a 12-item manual to the same
  * provider drains that one provider's daily quota and serialises the whole
- * job behind its rate limit. Spreading the items across providers draws on
- * four separate quotas instead of one.
+ * job behind its rate limit. Spreading the items across approved production
+ * providers draws on their separate free-tier quotas instead of one.
  *
  * The counter-pressure: different models write with different voice, so a
  * fanned-out manual can read inconsistently between practicals. That is a
@@ -20,7 +20,7 @@ import type { BulkJobContext, BulkMode } from "@/lib/bulk-limits";
  * voice), and fans out the moment the primary starts cooling — which is
  * exactly when quota and throughput stop being hypothetical. So a 12-item
  * job typically runs entirely on Groq until Groq rate-limits, then spreads
- * the remainder across NVIDIA/Gemini/OpenRouter automatically.
+ * the remainder across Gemini/OpenRouter automatically.
  *
  * Setting PREFER_SINGLE_MODEL_WHEN_HEALTHY=false opts into fanning out
  * immediately for any job at or above the threshold, trading voice

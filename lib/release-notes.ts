@@ -41,6 +41,18 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.2",
+    title: "Reliability & Responsive Polish",
+    date: "2026-09-21",
+    highlights: [
+      "Free-only AI routing now fails closed through the approved provider chain instead of silently selecting paid capacity",
+      "Provider health, task-aware routing, bulk distribution, and quota handling were tightened with a sanitized manual verification command",
+      "A protected daily read-only database health request keeps the free Supabase project active without fake users, sessions, or writes",
+      "Homepage product cards, the feedback form, and the shared header now remain collision-free from compact 320px phones through tablet layouts",
+      "Feedback categories now use stable responsive rows, accessible pressed states, and mobile-sized touch targets"
+    ]
+  },
+  {
     version: "2.0.1",
     title: "P1 Generator Experience & Visual Polish",
     date: "2026-08-14",

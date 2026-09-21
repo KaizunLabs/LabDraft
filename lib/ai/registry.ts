@@ -1,4 +1,11 @@
-import { PROVIDERS, TASK_ROUTING, type ProviderId, type TaskType } from "@/lib/ai/config";
+import {
+  PROVIDERS,
+  TASK_ROUTING,
+  isApprovedFreeProductionModel,
+  rejectedModelOverrideEnvVar,
+  type ProviderId,
+  type TaskType
+} from "@/lib/ai/config";
 import { getHealth, isHealthy } from "@/lib/ai/health";
 // Bootstrap: importing the provider barrel runs each module's
 // self-registration side effect. Doing it here — rather than leaving it to
@@ -34,18 +41,17 @@ export function registeredProviderIds(): ProviderId[] {
 /** Providers that have an API key. Unconfigured backends are invisible to
  *  routing — never called, never failed over to. */
 export function getConfiguredProviders(): AiProvider[] {
-  return allRegisteredProviders().filter((p) => p.isConfigured());
+  return allRegisteredProviders().filter((p) => PROVIDERS[p.id].productionEnabled && p.isConfigured());
 }
 
 /**
  * The ordered failover chain for a task.
  *
  * Filters to providers that are BOTH configured and not in a health
- * cooldown. When every candidate is cooling down the chain would be empty and
- * the request would fail without even trying — so in that case cooldowns are
- * ignored and the configured chain is returned. A degraded attempt beats a
- * guaranteed failure, and it doubles as the probe that lets a recovered
- * provider close its breaker.
+ * cooldown. If every candidate is cooling, the chain is intentionally empty:
+ * free-tier exhaustion is a normal capacity condition and must not trigger
+ * repeated calls or an unapproved emergency fallback. Expired cooldowns are
+ * cleared by isHealthy(), so recovery remains automatic.
  */
 export function resolveChain(task: TaskType = "default"): AiProvider[] {
   const order = TASK_ROUTING[task] ?? TASK_ROUTING.default;
@@ -54,8 +60,7 @@ export function resolveChain(task: TaskType = "default"): AiProvider[] {
     .map((id) => lookupProvider(id))
     .filter((p): p is AiProvider => p !== undefined && p.isConfigured());
 
-  const healthy = configured.filter((p) => isHealthy(p.id));
-  return healthy.length > 0 ? healthy : configured;
+  return configured.filter((p) => isHealthy(p.id));
 }
 
 /** Registry-facing snapshot: static config joined with live health. Contains
@@ -68,6 +73,9 @@ export function getProviderMetadata(): ProviderMetadata[] {
       displayName: provider.displayName,
       priority: provider.priority,
       enabled: provider.isConfigured(),
+      productionEnabled: config.productionEnabled,
+      freeProductionApproved: isApprovedFreeProductionModel(provider.id, provider.model),
+      rejectedModelOverrideEnvVar: rejectedModelOverrideEnvVar(provider.id),
       healthy: getHealth(provider.id).healthy,
       supportsJSON: provider.supportsJSON(),
       supportsStreaming: provider.supportsStreaming(),

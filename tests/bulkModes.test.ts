@@ -42,9 +42,10 @@ describe("fast mode: fan out on SIZE, independent of primary health", () => {
     const assigned = Array.from({ length: 12 }, (_, index) =>
       pickDistributedProvider({ index, total: 12, mode: "fast" })
     );
-    // All four configured providers share the job, including the healthy primary.
-    expect(new Set(assigned).size).toBe(4);
+    // Only the three production-approved free providers share the job.
+    expect(new Set(assigned)).toEqual(new Set(["groq", "gemini", "openrouter"]));
     expect(assigned).toContain("groq");
+    expect(assigned).not.toContain("nvidia");
   });
 });
 

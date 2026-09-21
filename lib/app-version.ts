@@ -3,7 +3,7 @@
  * every UI surface that shows a version reads from here, so a release only
  * ever touches this file.
  */
-export const APP_VERSION = "2.0.1";
+export const APP_VERSION = "2.0.2";
 
 /** Display form used in the UI (What's New card, roadmap modal, etc.). */
 export const APP_VERSION_LABEL = `LabDraft v${APP_VERSION}`;

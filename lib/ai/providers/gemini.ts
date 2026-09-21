@@ -25,7 +25,13 @@ import type { ProviderRequest, ProviderResult, TokenUsage } from "@/lib/ai/types
  * sanitizer exists to prevent.
  */
 
-type GeminiPart = { text?: string };
+type GeminiPart = {
+  text?: string;
+  /** Thought summaries/reasoning are never user-facing or fed into JSON parsers. */
+  thought?: boolean;
+  /** Opaque metadata only. This app makes single-turn calls and does not reuse it. */
+  thoughtSignature?: string;
+};
 type GeminiCandidate = { content?: { parts?: GeminiPart[] }; finishReason?: string };
 type GeminiResponse = {
   candidates?: GeminiCandidate[];
@@ -43,7 +49,7 @@ type GeminiResponse = {
 function readContent(body: GeminiResponse): string {
   const parts = body.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return "";
-  return parts.map((part) => part.text ?? "").join("");
+  return parts.filter((part) => part.thought !== true).map((part) => part.text ?? "").join("");
 }
 
 function readUsage(body: GeminiResponse): TokenUsage | undefined {
@@ -71,8 +77,9 @@ async function generate(request: ProviderRequest): Promise<ProviderResult> {
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
 
   try {
+    const model = config.model();
     const response = await fetch(
-      `${config.baseUrl}/models/${encodeURIComponent(config.model())}:generateContent`,
+      `${config.baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
         headers: {
@@ -81,11 +88,16 @@ async function generate(request: ProviderRequest): Promise<ProviderResult> {
         },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: request.prompt }] }],
-          generationConfig: {
-            temperature: request.temperature,
-            topP: 0.9,
-            maxOutputTokens: request.maxTokens
-          }
+          // Gemini 3.8 deprecates the legacy sampling fields. Preserve them for
+          // an explicitly paid-enabled older override, but keep the production
+          // model request on the documented shape.
+          generationConfig: model.startsWith("gemini-3.")
+            ? { maxOutputTokens: request.maxTokens }
+            : {
+                temperature: request.temperature,
+                topP: 0.9,
+                maxOutputTokens: request.maxTokens
+              }
         }),
         signal: controller.signal
       }
@@ -96,7 +108,7 @@ async function generate(request: ProviderRequest): Promise<ProviderResult> {
       return {
         ok: false,
         failure: {
-          kind: classifyHttpStatus(response.status),
+          kind: classifyHttpStatus(response.status, detail),
           status: response.status,
           retryAfterMs: parseRetryAfterMs(response.headers),
           message: `${response.status} ${detail}`.trim()

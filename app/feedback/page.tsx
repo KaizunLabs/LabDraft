@@ -30,7 +30,7 @@ export default function FeedbackPage() {
   return (
     <main className="page-fade-in relative min-h-screen bg-ld-bg text-ld-text">
       
-      <div className="mx-auto max-w-2xl px-6 py-16">
+      <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-16">
         <p className="section-kicker">— FEEDBACK</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Send us your feedback</h1>
         <p className="mt-3 text-sm leading-relaxed text-ld-text2">
@@ -38,12 +38,18 @@ export default function FeedbackPage() {
           Gmail in a new tab with the message ready to send. We read every one.
         </p>
 
-        <div className="card-ld card-ld-static mt-8">
+        <div className="card-ld card-ld-static mt-8 p-4 sm:p-6">
           <div className="block">
             <span className="tag-label mb-2 block">What&apos;s this about?</span>
-            <div className="pill-tab-switcher flex-wrap">
+            <div className="pill-tab-switcher feedback-category-grid" role="group" aria-label="Feedback category">
               {CATEGORIES.map((c) => (
-                <button key={c} type="button" onClick={() => setCategory(c)} className={pillTab(category === c)}>
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={category === c}
+                  onClick={() => setCategory(c)}
+                  className={pillTab(category === c)}
+                >
                   {c}
                 </button>
               ))}

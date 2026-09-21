@@ -32,9 +32,11 @@ function deadlineIn(ms: number): number {
 }
 
 describe("generateCompletion retry policy", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     create.mockReset();
     vi.useRealTimers();
+    const { resetHealth } = await import("@/lib/ai/health");
+    resetHealth();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -69,34 +71,25 @@ describe("generateCompletion retry policy", () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
-  it("retries a 429 and waits longer than the generic transient pause", async () => {
+  it("does not retry a rate-limited free tier in the same request", async () => {
     const { generateCompletion } = await import("@/lib/ai/client");
     create
       .mockRejectedValueOnce(new actual.default.RateLimitError(429, {}, "rate limited", new Headers()))
       .mockResolvedValueOnce({ choices: [{ message: { content: "recovered" } }] });
-    const start = Date.now();
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
-    const elapsed = Date.now() - start;
-    expect(result).toMatchObject({ ok: true, content: "recovered" });
-    expect(create).toHaveBeenCalledTimes(2);
-    // Meaningfully longer than the 400ms generic pause, well under the cap.
-    expect(elapsed).toBeGreaterThanOrEqual(2_500);
-    expect(elapsed).toBeLessThan(16_000);
+    expect(result).toMatchObject({ ok: false, timedOut: false, exhausted: true });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("honors a Retry-After header on a 429 instead of the fixed default", async () => {
+  it("parks a Retry-After 429 instead of calling the same provider again", async () => {
     const { generateCompletion } = await import("@/lib/ai/client");
     const headers = new Headers({ "retry-after": "1" });
     create
       .mockRejectedValueOnce(new actual.default.RateLimitError(429, {}, "rate limited", headers))
       .mockResolvedValueOnce({ choices: [{ message: { content: "recovered" } }] });
-    const start = Date.now();
     const result = await generateCompletion("prompt", {}, deadlineIn(30_000));
-    const elapsed = Date.now() - start;
-    expect(result).toMatchObject({ ok: true, content: "recovered" });
-    // ~1s from the header, not the ~3s default.
-    expect(elapsed).toBeGreaterThanOrEqual(900);
-    expect(elapsed).toBeLessThan(2_500);
+    expect(result).toMatchObject({ ok: false, timedOut: false, exhausted: true });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry a timeout", async () => {
@@ -107,13 +100,13 @@ describe("generateCompletion retry policy", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("skips the retry entirely when too little budget remains for it", async () => {
+  it("fails promptly on a rate limit even when little budget remains", async () => {
     const { generateCompletion } = await import("@/lib/ai/client");
     create.mockRejectedValueOnce(new actual.default.RateLimitError(429, {}, "rate limited", new Headers()));
     // Enough for exactly one attempt, not enough left afterward for the
     // rate-limit backoff plus a second real attempt.
     const result = await generateCompletion("prompt", {}, deadlineIn(12_000));
-    expect(result).toMatchObject({ ok: false, timedOut: true });
+    expect(result).toMatchObject({ ok: false, timedOut: false, exhausted: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
 });

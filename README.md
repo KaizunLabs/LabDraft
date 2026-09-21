@@ -3,7 +3,9 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-LabDraft generates publication-ready laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports complete with formal institution headers, front-matter certificates, and terminal output skins. AI generation runs through a resilient multi-provider gateway (Groq primary, Gemini, OpenRouter, NVIDIA fallbacks) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
+**Current release:** v2.0.2 — Reliability & Responsive Polish
+
+LabDraft generates publication-ready laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports complete with formal institution headers, front-matter certificates, and terminal output skins. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
 <p align="center">
   <img src="docs/screenshots/hero-demo.gif" alt="LabDraft product preview" width="100%">
@@ -14,13 +16,15 @@ LabDraft generates publication-ready laboratory manuals and practical write-ups 
 ## Features
 
 - **Engineering & Science Generators**: Single and bulk generation for 268+ global subjects across 18 engineering and natural science branches.
-- **Multi-Provider AI Gateway**: Failover chain across Groq, Gemini, OpenRouter, and NVIDIA with health cooldowns and spend management.
+- **Multi-Provider AI Gateway**: Free-only production failover across Groq, Gemini, and OpenRouter `:free`, with health cooldowns and graceful capacity exhaustion. NVIDIA remains diagnostic-only.
 - **Accurate vs. Fast Bulk Modes**: Sequential single-voice generation for uniform manuals, or parallel fan-out (up to 3 concurrent items) for rapid drafting.
 - **Client-Side Document Export**: In-browser PDF and DOCX generation with `Courier-Bold` monospaced code, custom institution branding, certificates, and table-of-contents front matter.
 - **Terminal Output Skins**: macOS and Windows Terminal skins for command-line practical figures, plus AI-rendered SVG diagrams and observation tables.
 - **Cloud Library & Versioning**: Supabase Auth and Postgres database for cloud-saved practicals, favourite tagging, and revision history.
 - **Code Studio Workstation**: Multi-tech single-file code generation and simulated/Piston sandbox execution.
 - **Command Palette & Typeahead**: `Ctrl/Cmd + K` global search with form pre-selection and subject typeahead matching abbreviations (`DAA`, `OOP`, `SEPM`).
+- **Responsive Product Experience**: Collision-free homepage, navigation, and feedback layouts from compact 320px phones through desktop workstations.
+- **Read-Only Database Health Check**: A protected daily Vercel Cron request performs one minimal Supabase read without fake accounts, sessions, or database writes.
 
 ---
 
@@ -43,7 +47,7 @@ LabDraft generates publication-ready laboratory manuals and practical write-ups 
 | **Framework** | Next.js 14 (App Router), React 18, TypeScript 5 |
 | **Styling & UI** | Token-driven CSS system (`globals.css`), Lucide icons (`lib/icons.ts`) |
 | **Backend & Auth** | Supabase Postgres, `@supabase/ssr` middleware, Row Level Security (RLS) |
-| **AI Gateway** | Groq SDK, Gemini API, OpenRouter API, NVIDIA API |
+| **AI Gateway** | Groq SDK, Gemini API, OpenRouter API; NVIDIA adapter for manual diagnostics only |
 | **Document Exports** | `jspdf`, `docx`, `html2canvas` |
 | **Testing** | Vitest (700+ unit, integration, and database tests) |
 
@@ -61,11 +65,11 @@ User Form / API Request
    lib/ai/client.ts ──► Deadline Budget & Retry Controller
         │
         ▼
-   lib/ai/gateway.ts ──► Multi-Provider Routing & Failover Chain
-        ├─► Groq (Llama 3.3 70B) — Primary
-        ├─► Gemini (2.0 Flash) — Fallback 1
-        ├─► OpenRouter (Llama 3.3 70B) — Fallback 2
-        └─► NVIDIA (Llama 3.1 70B) — Fallback 3
+   lib/ai/gateway.ts ──► Free-Only Routing & Failover Chain
+        ├─► Groq (openai/gpt-oss-120b) — Primary
+        ├─► Gemini (gemini-3.8-flash) — Secondary
+        ├─► OpenRouter (meta-llama/llama-3.3-70b-instruct:free) — Fallback
+        └─► Temporary-capacity error when all free tiers are unavailable
         │
         ▼
    Response Normalizer ──► Comment Stripper & Schema Validator
@@ -105,12 +109,14 @@ Create a `.env.local` file in the root directory. Configure the following enviro
 
 | Variable Name | Purpose |
 |---|---|
-| `GROQ_API_KEY` | Primary AI provider API key for Groq (Llama 3.3 70B). |
+| `GROQ_API_KEY` | Primary AI provider key for `openai/gpt-oss-120b`. |
 | `GEMINI_API_KEY` | Fallback AI provider API key for Google Gemini. |
-| `OPENROUTER_API_KEY` | Fallback AI provider API key for OpenRouter. |
-| `NVIDIA_API_KEY` | Fallback AI provider API key for NVIDIA NIM. |
+| `OPENROUTER_API_KEY` | Fallback key for the explicit OpenRouter `:free` route. |
+| `NVIDIA_API_KEY` | Optional key for manual NVIDIA diagnostics only. |
+| `AI_ALLOW_PAID_MODELS` | Paid-model override gate; defaults to `false`. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL for Auth and REST client. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous API key for client-side requests. |
+| `CRON_SECRET` | Server-only secret authorizing Vercel's daily read-only Supabase health check. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role secret for admin tasks. |
 | `DEV_DASHBOARD_TOKEN` | Secret token required to access the `/dev` telemetry dashboard. |
 | `PISTON_URL` | Optional endpoint URL for a self-hosted Piston code execution sandbox. |

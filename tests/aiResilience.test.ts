@@ -85,8 +85,8 @@ describe("circuit breaker: a cooling provider is skipped entirely", () => {
     // The whole point: no time is wasted re-hitting a provider already known
     // to be down this cycle.
     expect(groqCreate).not.toHaveBeenCalled();
-    expect(result.providerId).toBe("nvidia");
-    expect(hits[0]).toBe("nvidia");
+    expect(result.providerId).toBe("gemini");
+    expect(hits[0]).toBe("gemini");
   });
 
   it("parks a daily-quota 429 far longer than a burst 429", async () => {
@@ -107,6 +107,16 @@ describe("circuit breaker: a cooling provider is skipped entirely", () => {
     // paying its latency again on every following request.
     expect(quota).toBeGreaterThan(burst * 5);
     expect(quota).toBeGreaterThanOrEqual(HEALTH_CONFIG.quotaCooldownMs - 1_000);
+  });
+
+  it("recognizes a standalone TPD marker as daily quota exhaustion", async () => {
+    const { recordFailure, getHealth, resetHealth } = await import("@/lib/ai/health");
+    const { HEALTH_CONFIG } = await import("@/lib/ai/config");
+    resetHealth();
+    recordFailure("groq", "rate_limit", 10, { message: "TPD limit reached", retryAfterMs: null });
+    expect(getHealth("groq").cooldownUntil! - Date.now()).toBeGreaterThanOrEqual(
+      HEALTH_CONFIG.quotaCooldownMs - 1_000
+    );
   });
 
   it("recovers automatically once the cooldown lapses", async () => {
@@ -184,7 +194,9 @@ describe("malformed output cools the provider and fails over", () => {
     // again — previously it did, burning a second attempt on output that
     // could never be parsed.
     groqCreate.mockResolvedValue({ choices: [{ message: { content: "not json at all" } }] });
-    const { hits } = trackingFetch(() => jsonResponse(openAiBody('{"ok":true}')));
+    const { hits } = trackingFetch((host) =>
+      host === "gemini" ? jsonResponse({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }) : jsonResponse(openAiBody('{"ok":true}'))
+    );
 
     const { generateParsed } = await import("@/lib/ai/client");
     const result = await generateParsed(
@@ -231,9 +243,9 @@ describe("bulk distribution", () => {
     const assigned = Array.from({ length: 12 }, (_, index) =>
       pickDistributedProvider({ index, total: 12 })
     );
-    // Groq is cooling, so it receives nothing; the rest share the work.
+    // Groq is cooling, so only the two remaining approved free providers share the work.
     expect(assigned).not.toContain("groq");
-    expect(new Set(assigned).size).toBe(3);
+    expect(new Set(assigned)).toEqual(new Set(["gemini", "openrouter"]));
   });
 
   it("spreads round-robin so every healthy provider gets a fair share", async () => {
@@ -246,8 +258,8 @@ describe("bulk distribution", () => {
       const id = pickDistributedProvider({ index, total: 12 })!;
       counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    // 12 items over 3 healthy providers => 4 each.
-    for (const [, n] of counts) expect(n).toBe(4);
+    // 12 items over 2 healthy production providers => 6 each.
+    for (const [, n] of counts) expect(n).toBe(6);
   });
 
   it("never distributes to an unconfigured provider", async () => {
@@ -259,9 +271,10 @@ describe("bulk distribution", () => {
     const assigned = new Set(
       Array.from({ length: 8 }, (_, index) => pickDistributedProvider({ index, total: 12 }))
     );
-    // Gemini has no key, so it can never be assigned work.
+    // Gemini has no key and NVIDIA is diagnostic-only, so there is no pool to distribute across.
     expect(assigned.has("gemini")).toBe(false);
-    expect(assigned).toEqual(new Set(["nvidia", "openrouter"]));
+    expect(assigned).toEqual(new Set([undefined]));
+    expect(assigned.has("nvidia")).toBe(false);
   });
 
   it("is a no-op when only one healthy provider remains", async () => {
@@ -301,7 +314,7 @@ describe("bulk distribution", () => {
 describe("graceful all-providers-down state", () => {
   it("reports exhaustion instead of a raw provider error", async () => {
     const { recordFailure } = await import("@/lib/ai/health");
-    for (const id of ["groq", "nvidia", "gemini", "openrouter"] as const) {
+    for (const id of ["groq", "gemini", "openrouter"] as const) {
       recordFailure(id, "rate_limit", 10, { message: "tokens per day", retryAfterMs: null });
     }
     const { providerPoolExhausted } = await import("@/lib/ai/client");
@@ -312,7 +325,7 @@ describe("graceful all-providers-down state", () => {
 
   it("renders a friendly 503 with a retry hint, never provider internals", async () => {
     const { recordFailure } = await import("@/lib/ai/health");
-    for (const id of ["groq", "nvidia", "gemini", "openrouter"] as const) {
+    for (const id of ["groq", "gemini", "openrouter"] as const) {
       recordFailure(id, "rate_limit", 10, { message: "tokens per day", retryAfterMs: null });
     }
     const { aiFailureResponse } = await import("@/lib/api-security");

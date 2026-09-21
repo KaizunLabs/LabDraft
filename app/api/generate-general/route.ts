@@ -170,7 +170,8 @@ Requirements:
       { temperature: 0.2, maxTokens: 4096 },
       parseGeneralResult,
       deadline,
-      timer.mark
+      timer.mark,
+      "general-practical"
     );
 
     if (!aiResult.ok) {

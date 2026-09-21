@@ -3,6 +3,32 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.2 — 2026-09-21 — Reliability & Responsive Polish
+
+### AI reliability and cost controls
+
+- Enforced the production failover order Groq → Gemini → OpenRouter free route → controlled temporary-capacity error.
+- Added a free-model allowlist and disabled paid-model routing by default; NVIDIA remains available for manual diagnostics only and never receives production or Fast bulk work.
+- Propagated task types through generation and parsing routes, tightened provider health/quota categorization, and fixed standalone `TPD` quota detection.
+- Added `npm run ai:check`, an explicit manual provider diagnostic with sanitized status output and no participation in normal builds or unit tests.
+
+### Database operations
+
+- Added a `CRON_SECRET`-protected daily Vercel Cron request that performs one minimal read-only Supabase query.
+- The health request creates no users or sessions, writes no rows, and does not use the service-role key.
+
+### Mobile and tablet polish
+
+- Removed feedback-button collisions with homepage cards and feedback fields on mobile/tablet layouts.
+- Reworked feedback categories into stable responsive rows with 44px touch targets and accessible pressed states.
+- Improved homepage card density and page padding from compact 320px phones through tablets.
+- Delayed desktop-only header controls until sufficient width is available, preventing navigation and action overlap.
+
+### Verification
+
+- 50 test files and 762 tests passing.
+- TypeScript, ESLint, production build, and responsive production-browser checks passing.
+
 ## v2.0.1 — 2026-08-14 — P1 Generator Experience & Visual Polish
 
 ### Critical Fix

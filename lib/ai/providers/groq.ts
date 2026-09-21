@@ -1,6 +1,12 @@
 import Groq from "groq-sdk";
 import { PROVIDERS } from "@/lib/ai/config";
-import { defineProvider, parseRetryAfterMs, readApiKey, sanitizeMessage } from "@/lib/ai/providers/base";
+import {
+  classifyHttpStatus,
+  defineProvider,
+  parseRetryAfterMs,
+  readApiKey,
+  sanitizeMessage
+} from "@/lib/ai/providers/base";
 import { registerProvider } from "@/lib/ai/registry-store";
 import type { ProviderFailure, ProviderRequest, ProviderResult } from "@/lib/ai/types";
 
@@ -38,10 +44,9 @@ function classifyGroqError(err: unknown): ProviderFailure {
   }
 
   const status = err instanceof Groq.APIError ? err.status : undefined;
-  if (status === 401 || status === 403) return { kind: "auth", status, message };
-  if (status === 400 || status === 422) return { kind: "permanent", status, message };
-  if (status === 404 || status === 502 || status === 503 || status === 504) {
-    return { kind: "unavailable", status, message };
+  if (status !== undefined) {
+    const kind = classifyHttpStatus(status, message);
+    if (status < 500 || kind === "unavailable") return { kind, status, message };
   }
 
   // A connection error (no status) or any 5xx: worth another attempt, and

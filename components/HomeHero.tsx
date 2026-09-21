@@ -29,7 +29,7 @@ import DraftingDocument from "@/components/ui/DraftingDocument";
  */
 export default function HomeHero() {
   return (
-    <section className="relative px-6 pb-16 pt-10 sm:px-10 md:pb-20 md:pt-14">
+    <section className="relative px-4 pb-16 pt-10 sm:px-8 md:pb-20 md:pt-14 lg:px-10">
       <div className="relative z-[1] mx-auto w-full max-w-6xl">
         {/* ── Fold: copy left, drafting preview right ─────────────── */}
         <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)] lg:gap-16">
@@ -82,7 +82,7 @@ export default function HomeHero() {
         </div>
 
         {/* ── The three products ──────────────────────────────────── */}
-        <div className="mt-16 grid grid-cols-1 gap-5 sm:grid-cols-3 md:mt-20">
+        <div className="mt-16 grid grid-cols-1 gap-5 sm:grid-cols-2 md:mt-20 lg:grid-cols-3">
           <HeroProductCard
             href="/practical?type=programming"
             icon={<IconCodeBrackets className="h-5 w-5" />}

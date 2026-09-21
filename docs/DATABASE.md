@@ -1,11 +1,13 @@
 # LabDraft — Database Schema
 
-Last Updated: 2026-08-08
+Last Updated: 2026-09-21
 
 Supabase Postgres. Eight primary tables in `public`, three Storage buckets, 14 migrations, and Row Level Security (RLS) forced throughout.
 
 The guiding rule: **the database is the access boundary, not the application.**
 Every table denies by default, and each policy re-opens exactly one operation for exactly one subject. A bug in a route handler cannot read another user's rows, because Postgres refuses.
+
+Production activity is maintained by a daily, protected Vercel Cron request that performs one minimal read through the existing anonymous/RLS client. It creates no users or sessions, writes no rows, and does not require the service-role key.
 
 ---
 
