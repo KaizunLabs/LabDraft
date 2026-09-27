@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderTerminalSkin } from "@/lib/screenshots/skins/terminal";
 import { buildSkinHtml } from "@/lib/screenshots/skins";
+import { buildSinglePracticalPdf } from "@/lib/labManualPdf";
 import {
   deriveTerminalSpec,
   resolveStepScreenshotSpec,
@@ -111,6 +112,21 @@ describe("the choice flows from the form to the rendered HTML", () => {
     expect(withTerminalOs(nmap, "windows")).toBe(nmap);
   });
 
+  it("applies the explicit desktop choice to VS Code figures", () => {
+    const vscode: ScreenshotSpec = {
+      tool: "vscode",
+      filename: "Main.java",
+      language: "Java",
+      code: "public class Main {}",
+      terminalOutput: "",
+      os: "mac"
+    };
+    expect(withTerminalOs(vscode, "windows")).toMatchObject({
+      tool: "vscode",
+      os: "windows"
+    });
+  });
+
   it("reaches buildSkinHtml, so the captured PNG differs per choice", () => {
     const win = buildSkinHtml(deriveTerminalSpec(step(), "linux", "windows"));
     const mac = buildSkinHtml(deriveTerminalSpec(step(), "linux", "mac"));
@@ -121,5 +137,32 @@ describe("the choice flows from the form to the rendered HTML", () => {
 
   it("defaults to mac", () => {
     expect(DEFAULT_TERMINAL_OS).toBe("mac");
+  });
+
+  it("also reaches the PDF terminal chrome and prompt", () => {
+    const result = {
+      aim: "Run a Java program.",
+      code: "public class Main { public static void main(String[] args) {} }",
+      expectedOutput: "done"
+    };
+    const windows = buildSinglePracticalPdf(
+      "Java",
+      1,
+      result,
+      "Java",
+      undefined,
+      undefined,
+      "ide",
+      undefined,
+      "windows"
+    ).output();
+    const mac = buildSinglePracticalPdf("Java", 1, result, "Java").output();
+
+    expect(windows).toContain("Windows PowerShell");
+    expect(windows).toContain("PS C:\\\\Users\\\\Student\\\\Desktop>");
+    expect(windows).not.toContain("user@host");
+    expect(mac).toContain("Terminal");
+    expect(mac).toContain("user@host:~$");
+    expect(mac).not.toContain("Windows PowerShell");
   });
 });

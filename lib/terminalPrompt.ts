@@ -18,6 +18,13 @@
  * lib/labManualPdf.ts is the only caller that passes `asciiSafe: true`.
  */
 
+import type {
+  ExecutionDescriptor,
+  ResolvedPracticalEnvironment,
+  TerminalOs
+} from "@/lib/ai-types";
+import { buildExecutionDescriptor } from "@/lib/execution-contract";
+
 /** Where a Windows/IDE practical runs when the user hasn't set a path. */
 export const DEFAULT_WINDOWS_CWD = "C:\\Users\\Student\\Desktop";
 /** Where a Linux/Kali practical runs when the user hasn't set a path. */
@@ -38,19 +45,44 @@ export function windowsPrompt(cwd?: string | null): string {
   return `PS ${normalizeCwd(cwd) ?? DEFAULT_WINDOWS_CWD}>`;
 }
 
+export function commandPrompt(cwd?: string | null): string {
+  return `${normalizeCwd(cwd) ?? DEFAULT_WINDOWS_CWD}>`;
+}
+
 export function stepPromptLines(
   command: string,
-  environment: "linux" | "kali",
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
   asciiSafe = false,
-  cwd?: string | null
+  cwd?: string | null,
+  terminalOs: TerminalOs = "mac"
 ): string[] {
+  if (environment === "powershell") return [`${windowsPrompt(cwd)} ${command}`];
+  if (environment === "cmd") return [`${commandPrompt(cwd)} ${command}`];
+  if (environment === "terminal" && terminalOs === "windows") {
+    return [`${windowsPrompt(cwd)} ${command}`];
+  }
+
   const dir = normalizeCwd(cwd) ?? DEFAULT_POSIX_CWD;
   if (environment === "kali") {
     return asciiSafe
       ? [`--(kali@kali)-[${dir}]`, `$ ${command}`]
       : [`┌──(kali㉿kali)-[${dir}]`, `└─$ ${command}`];
   }
+  if (environment === "bash") {
+    return [`$ ${dir === "~" ? command : `cd ${dir} && ${command}`}`];
+  }
   return [`user@host:${dir}$ ${command}`];
+}
+
+export function executionPromptLines(
+  execution: ExecutionDescriptor,
+  environment: ResolvedPracticalEnvironment,
+  terminalOs: TerminalOs,
+  asciiSafe = false,
+  cwd?: string | null
+): string[] {
+  const promptEnvironment = environment === "ide" ? "terminal" : environment;
+  return stepPromptLines(execution.command, promptEnvironment, asciiSafe, cwd, terminalOs);
 }
 
 /** True for any prompt/command line produced by stepPromptLines or
@@ -64,6 +96,7 @@ export function isPromptLine(line: string): boolean {
     /^\s*--\(kali@kali\)/.test(line) ||
     /^\s*\$\s/.test(line) ||
     /^\s*PS\s.*>/.test(line) ||
+    /^[A-Za-z]:[\\/].*>/.test(line) ||
     /^[^\s]+@[^\s]+:.*\$\s/.test(line)
   );
 }
@@ -72,21 +105,5 @@ export function isPromptLine(line: string): boolean {
  *  Lives here beside the prompt formatting so the on-screen preview, the PDF
  *  and the DOCX all show the same command for the same practical. */
 export function runCommandForPractical(n: number, language: string): string {
-  const base = `practical${n}`;
-  switch (language) {
-    case "Python":
-      return `python ${base}.py`;
-    case "C":
-      return `gcc ${base}.c -o ${base}.exe; .\\${base}.exe`;
-    case "C++":
-      return `g++ ${base}.cpp -o ${base}.exe; .\\${base}.exe`;
-    case "Java":
-      return `javac ${base}.java; java ${base}`;
-    case "HTML/CSS":
-      return `start ${base}.html`;
-    case "SQL":
-      return `sqlite3 lab.db < ${base}.sql`;
-    default:
-      return `python ${base}.py`;
-  }
+  return buildExecutionDescriptor({ practicalNumber: n, language }).command;
 }

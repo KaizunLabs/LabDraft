@@ -11,6 +11,11 @@ import { buildReferenceProfilePromptHint } from "@/lib/reference-profile";
 import { parseProgramInputLines, wrapUserInput } from "@/lib/utils";
 import { normalizeCodeBlock } from "@/lib/codeFormat";
 import { parseFigures, parseScreenshotSpec } from "@/lib/screenshots/spec";
+import {
+  buildExecutionDescriptor,
+  reconcileExecutionFigures
+} from "@/lib/execution-contract";
+import { validateProgrammingLab } from "@/lib/ai/validation/programming-lab";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
 import { recordSignedInUsage } from "@/lib/auth/usage";
@@ -36,7 +41,10 @@ export const maxDuration = 60;
  *  name. Excludes `steps` — it's never a direct section->field target (see
  *  SECTION_TO_FIELD), only synthesized in place of `expectedOutput` below. */
 const FIELD_SCHEMA_HINT: Record<
-  Exclude<keyof PracticalResult, "steps" | "figures" | "codeBlocks">,
+  Exclude<
+    keyof PracticalResult,
+    "steps" | "figures" | "codeBlocks" | "problemStatement" | "execution"
+  >,
   string
 > = {
   aim: 'string',
@@ -95,7 +103,10 @@ function buildResponseSchema(
     if (f === "code" && codeTechnologies) {
       return `  "codeBlocks": ${codeBlocksSchemaHint(codeTechnologies)}`;
     }
-    return `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<keyof PracticalResult, "steps" | "figures" | "codeBlocks">]}`;
+    return `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<
+      keyof PracticalResult,
+      "steps" | "figures" | "codeBlocks" | "problemStatement" | "execution"
+    >]}`;
   });
   if (useFigures) lines.push(`  "figures": ${FIGURES_SCHEMA_HINT}`);
   return `{\n${lines.join(",\n")}\n}`;
@@ -203,7 +214,14 @@ function makeParser(
   useSteps: boolean,
   requestedSections: PracticalSection[],
   /** Non-null only for a multi-technology practical that requested Code. */
-  codeTechnologies: string[] | null
+  codeTechnologies: string[] | null,
+  options: {
+    practicalNumber: number;
+    problemStatement: string;
+    programInputs: string[];
+    environment: ReturnType<typeof resolveEffectiveEnvironment>;
+    terminalOs?: import("@/lib/ai-types").TerminalOs;
+  }
 ) {
   return function parsePracticalResult(content: string): PracticalResult | null {
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
@@ -233,6 +251,28 @@ function makeParser(
     // at won't be rendered, so the figure would have nowhere to live.
     const figures = parseFigures(parsed.figures).filter((f) => requestedSections.includes(f.section));
     if (figures.length > 0) result.figures = figures;
+
+    result.problemStatement = options.problemStatement.trim();
+    const code = result.code ?? result.codeBlocks?.map((block) => block.code).join("\n\n");
+    const execution = buildExecutionDescriptor({
+      practicalNumber: options.practicalNumber,
+      language,
+      code,
+      programInputs: options.programInputs,
+      environment: options.environment,
+      terminalOs: options.terminalOs
+    });
+    result.execution = execution;
+    const reconciledFigures = reconcileExecutionFigures(result, language, execution);
+    if (reconciledFigures?.length) result.figures = reconciledFigures;
+    else delete result.figures;
+
+    const validation = validateProgrammingLab(result, {
+      language,
+      sections: requestedSections,
+      programInputs: options.programInputs
+    });
+    if (!validation.passed) return null;
     return result;
   };
 }
@@ -286,6 +326,7 @@ export async function POST(req: Request) {
       programInputs,
       additionalInstructions,
       environment,
+      terminalOs,
       bulk
     } = validated.data;
     const languageHint = getLanguagePromptHint(language);
@@ -336,7 +377,7 @@ export async function POST(req: Request) {
     // Only ask for what was selected — saves tokens and stops the model from
     // sneaking unselected sections (e.g. code) into another field.
     const requirements: string[] = [
-      'The "aim" field should align closely with the provided Aim.'
+      'The "aim" field must be a concise one-sentence objective derived from the provided problem. Do not repeat the full problem statement or examples verbatim.'
     ];
     const refPromptHint = buildReferenceProfilePromptHint(validated.data.referenceProfile);
     if (refPromptHint) {
@@ -367,16 +408,23 @@ export async function POST(req: Request) {
     if (wantsCode) {
       requirements.push("The code must compile/run as appropriate for the chosen language.");
       requirements.push(
+        "Do not rely on unstated input-domain assumptions. Either enforce important constraints in code or state them clearly in a requested prose section; handle ordinary edge cases such as empty input and equal endpoints when they are valid for the problem."
+      );
+      requirements.push(
         codeTechnologies
           ? 'Every "code" value inside "codeBlocks" must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception. Any explanation belongs in the theory/algorithm sections, never inside the code.'
           : 'The "code" field must contain NO comments of any kind — no "//", no "/* */", no "#", no "<!-- -->", no docstrings used as documentation. Only keep a line starting with "#" if it is syntactically required by the language itself (a shebang or a C-family preprocessor directive like #include/#define) — that is the sole exception. Any explanation belongs in the theory/algorithm sections, never inside the code.'
       );
     }
     if (wantsOutput && useSteps) {
-      const promptStyleHint =
-        resolvedEnvironment === "kali"
-          ? 'a real Kali Linux terminal session (the tools mentioned run on Kali by default: nmap, jadx, msfconsole/Metasploit, aircrack-ng, wireshark CLI (tshark), burpsuite, hydra, john, etc.)'
-          : 'a real Linux terminal session (generic Debian/Ubuntu-style tools and paths)';
+      const promptStyleHint = {
+        kali: 'a real Kali Linux terminal session (the tools mentioned run on Kali by default: nmap, jadx, msfconsole/Metasploit, aircrack-ng, wireshark CLI (tshark), burpsuite, hydra, john, etc.)',
+        linux: "a real Linux terminal session (generic Debian/Ubuntu-style tools and paths)",
+        bash: "a real Bash shell session using portable Unix commands",
+        powershell: "a real Windows PowerShell session using PowerShell syntax and paths",
+        cmd: "a real Windows Command Prompt session using CMD syntax and paths",
+        terminal: "a real command-line session consistent with the selected terminal style"
+      }[resolvedEnvironment as Exclude<typeof resolvedEnvironment, "ide">];
       requirements.push(
         `Generate the "steps" array as ${promptStyleHint}. Each step is one command a student would actually type, immediately followed by the realistic output that exact command/tool would print — mirror the real output format of that specific tool (column layout, log-style prefixes like "[+]"/"[INFO]"/"[*]", realistic-looking IPs/hostnames/ports/hashes/timestamps) rather than a vague description.`
       );
@@ -399,6 +447,10 @@ export async function POST(req: Request) {
         requirements.push(
           'Use the provided Program Inputs, in order, as the runtime input values the code/task reads (e.g. via input() or a scanner). The "expectedOutput" must reflect what would actually happen with those exact values — include any prompts and echoed input if the language/task would normally show them.'
         );
+      } else if (wantsCode) {
+        requirements.push(
+          "No Program Inputs were supplied. Generate a deterministic, self-contained sample that does not block waiting for stdin; embed representative sample values in the program and make expectedOutput match them exactly."
+        );
       }
     }
     if (useFigures) {
@@ -409,11 +461,6 @@ export async function POST(req: Request) {
       if (wantsCode) {
         figureOptions.push(
           '"vscode" anchored to the "code" section — the practical\'s own code shown in the editor, copied verbatim from the "code" field (do not invent different code)'
-        );
-      }
-      if (wantsOutput && !useSteps) {
-        figureOptions.push(
-          '"console" anchored to the "output" section — the program\'s run output exactly as it appears in the "expectedOutput" field'
         );
       }
       figureOptions.push(
@@ -437,7 +484,7 @@ export async function POST(req: Request) {
       // console shot and a diagram onto a five-line practical. These rules
       // tie the figure to what the program actually IS.
       requirements.push(
-        'CHOOSE THE FIGURE THAT MATCHES THE PROGRAM TYPE, and include only that one for the Output section — never a pile of screenshots. A plain console program that just prints text (calculator, addition, hello world, sorting, string manipulation, file I/O): ONE "console" figure, or no figure at all if the Output text alone is already clear. A Tkinter/GUI program: ONE "gui" figure with app "tkinter". A PyGame program: ONE "gui" figure with app "pygame". A matplotlib/seaborn/data-science plotting program: ONE "gui" figure with app "matplotlib" showing the actual plot (axes, ticks, labelled series). A networking/scanning/shell program: a terminal-style figure. Never combine "vscode" and "console" for the same simple program — for a basic console practical the code is already printed in the Code section, so an editor screenshot of it adds nothing.'
+        'CHOOSE THE FIGURE THAT MATCHES THE PROGRAM TYPE, and include only that one for the Output section — never a pile of screenshots. A plain console program that prints text needs NO output figure because the native Output block already shows it. A Tkinter/GUI program may use ONE "gui" figure with app "tkinter". A PyGame program may use ONE "gui" figure with app "pygame". A matplotlib/seaborn/data-science plotting program may use ONE "gui" figure with app "matplotlib" showing the actual plot (axes, ticks, labelled series). A networking/scanning/shell program uses its terminal steps. Never combine "vscode" and a duplicate console capture for a simple program.'
       );
       requirements.push(
         'Prefer no figure over a filler one: only add a figure that shows something the prose cannot. Never add two figures of the same kind to the same section, and never anchor a figure to a section you were not asked to generate. A short, simple practical should end up with zero or one figure — reserve two or more for practicals that genuinely have a diagram AND a distinct visual result.'
@@ -461,7 +508,7 @@ export async function POST(req: Request) {
     }
     if (wantsCode || wantsOutput) {
       requirements.push(
-        `Frame the ${wantsCode ? "code comments and " : ""}sample values around a "${scenario}" scenario/theme to make example details and messages distinct and dynamic.`
+        `Frame the sample values around a "${scenario}" scenario/theme to make example details and messages distinct and dynamic.`
       );
     }
 
@@ -484,6 +531,8 @@ Inputs:
         ? `\n- Additional Instructions: ${wrapUserInput("additionalInstructions", additionalInstructions)}`
         : ""
     }
+- Execution Environment: ${wrapUserInput("environment", resolvedEnvironment)}
+- Terminal Style: ${wrapUserInput("terminalStyle", terminalOs ?? "mac")}
 
 Requirements:
 - Output MUST be valid JSON only (no markdown, no backticks), matching this schema exactly and including NO other keys:
@@ -499,7 +548,13 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       // It cannot widen any limit — rate limiting, concurrency, duplicate
       // detection and the daily budget have all already run above.
       { temperature: 0.2, maxTokens: 4096, bulk },
-      makeParser(fields, language, useSteps, sections, codeTechnologies),
+      makeParser(fields, language, useSteps, sections, codeTechnologies, {
+        practicalNumber,
+        problemStatement: aim,
+        programInputs: inputLines,
+        environment: resolvedEnvironment,
+        terminalOs
+      }),
       deadline,
       timer.mark,
       "programming-lab"

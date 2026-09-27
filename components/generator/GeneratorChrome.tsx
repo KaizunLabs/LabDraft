@@ -53,7 +53,11 @@ export default function GeneratorChrome({
   return (
     <div className="mb-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-        <div role="tablist" aria-label="Lab type" className="flex items-center gap-6">
+        <div
+          role="tablist"
+          aria-label="Lab type"
+          className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2"
+        >
           <button
             type="button"
             role="tab"

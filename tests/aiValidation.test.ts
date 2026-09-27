@@ -187,6 +187,20 @@ describe("Programming Lab — required detections", () => {
     const r = validateProgrammingLab(result, { language: "Python" });
     expect(r.warnings.some((w) => w.code === "missing-import")).toBe(true);
   });
+
+  it("rejects blocking stdin when the transcript has no represented inputs", () => {
+    const result = goodProgramming();
+    const r = validateProgrammingLab(result, {
+      language: "Python",
+      programInputs: []
+    });
+
+    expect(r.passed).toBe(false);
+    expect(r.issues.some((issue) => issue.code === "unrepresented-program-input")).toBe(true);
+    expect(
+      validateProgrammingLab(result, { language: "Python", programInputs: ["3", "4"] }).passed
+    ).toBe(true);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
 import GenerationProgress from "@/components/GenerationProgress";
 import { useExportProgress } from "@/hooks/useExportProgress";
-import type { PracticalEnvironment, PracticalResult } from "@/lib/ai-types";
+import type { PracticalEnvironment, PracticalResult, TerminalOs } from "@/lib/ai-types";
 import { resolveEffectiveEnvironment } from "@/lib/ai-types";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
@@ -23,7 +23,9 @@ type Props = {
    *  value), so callers can pass either the raw form field or the resolved
    *  value interchangeably. */
   environment?: PracticalEnvironment;
+  terminalOs?: TerminalOs;
   screenshots?: ScreenshotMap;
+  disabled?: boolean;
   className?: string;
 };
 
@@ -47,7 +49,9 @@ export default function DownloadPdfButton({
   language = "Python",
   executionPath,
   environment = "auto",
+  terminalOs = "mac",
   screenshots,
+  disabled = false,
   className = ""
 }: Props) {
   const [busy, setBusy] = useState(false);
@@ -65,7 +69,7 @@ export default function DownloadPdfButton({
   const exportProgress = useExportProgress("pdf");
 
   async function handleClick() {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || disabled) return;
     inFlightRef.current = true;
     setBusy(true);
     setError(null);
@@ -89,7 +93,8 @@ export default function DownloadPdfButton({
         branding,
         executionPath,
         resolvedEnvironment,
-        screenshots
+        screenshots,
+        terminalOs
       );
       doc.save(filename);
       exportProgress.mark("download");
@@ -108,10 +113,10 @@ export default function DownloadPdfButton({
       <button
         type="button"
         onClick={handleClick}
-        disabled={busy}
+        disabled={busy || disabled}
         className={`btn-ld-primary w-full sm:w-auto ${className}`.trim()}
       >
-        {busy ? "Generating PDF..." : "Download as PDF"}
+        {busy ? "Generating PDF..." : disabled ? "Preparing figures..." : "Download as PDF"}
       </button>
       {exportProgress.active ? (
         <GenerationProgress stages={exportProgress.stages} phase="loading" className="mt-3" />

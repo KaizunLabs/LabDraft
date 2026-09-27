@@ -141,7 +141,7 @@ export default function RootLayout({
         {/* Apply the saved theme before first paint to avoid a flash */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("labdraft_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}var m=location.search.match(/[?&]theme=(dark|light)/);if(m){t=m[1];}document.documentElement.dataset.theme=t;}catch(e){}})();`
+            __html: `(function(){try{var m=location.search.match(/[?&]theme=(dark|light|system)(?:&|$)/);var p=m&&m[1];if(p==="dark"||p==="light"){localStorage.setItem("labdraft_theme",p);}else if(p==="system"){localStorage.removeItem("labdraft_theme");}var t=localStorage.getItem("labdraft_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;}catch(e){}})();`
           }}
         />
       </head>

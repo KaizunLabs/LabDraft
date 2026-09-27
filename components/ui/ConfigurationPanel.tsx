@@ -47,7 +47,7 @@ export default function ConfigurationPanel({
         />
       </button>
       {open ? (
-        <div className="border-t border-ld-border p-5">
+        <div className="min-w-0 border-t border-ld-border p-5">
           {hasTabs ? (
             <div className="mb-6 border-b border-ld-border pb-6">
               <FluidTabs
@@ -55,6 +55,7 @@ export default function ConfigurationPanel({
                 onChange={setActiveTab}
                 options={tabOptions}
                 ariaLabel="Configuration tabs"
+                className="config-tabs"
               />
             </div>
           ) : null}

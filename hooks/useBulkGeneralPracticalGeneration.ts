@@ -3,22 +3,22 @@
 import { useAutoFigures, type PendingFigure } from "@/hooks/useAutoFigures";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { figureSlotKey } from "@/lib/screenshots";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import {
   GENERAL_CATEGORIES,
-  resolveGeneralCategoryId,
   type GeneralPracticalResult
 } from "@/lib/general-practical";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateBulkGeneralForm, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import type { ReferenceProfile } from "@/lib/reference-profile";
+import { generationResultFingerprint } from "@/lib/generation-result-context";
 
 /**
  * General Practical Lab counterpart of hooks/useBulkPracticalGeneration.ts —
  * same input methods (one-by-one / paste / upload), same sequential
- * generate-with-backoff/retry/draft-persistence run loop, same re-entrancy
+ * generate-with-backoff/retry/session-results run loop, same re-entrancy
  * guards. Row/preview state deliberately keeps the field name `aim` (rather
  * than `title`) so PracticalBulkOneByOneEditor/PracticalBulkPasteEditor/
  * PracticalBulkUploadEditor — built for the Programming bulk flow — can be
@@ -36,16 +36,8 @@ export type BulkGeneralProgressState = {
   phase: "generating" | "pausing" | "retrying";
 } | null;
 
-const DRAFT_KEY = "labdraft_bulk_general_results_draft";
 const BASE_PAUSE_MS = 4000;
 const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
-
-type Draft = {
-  category: string;
-  subject: string;
-  results: BulkGeneralResultItem[];
-  savedAt: number;
-};
 
 function newId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -63,35 +55,6 @@ function sleep(ms: number, signal?: AbortSignal) {
     }
     signal?.addEventListener("abort", done);
   });
-}
-
-function loadDraft(): Draft | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (!raw) return null;
-    const draft = JSON.parse(raw) as Draft;
-    if (!Array.isArray(draft.results) || draft.results.length === 0) return null;
-    return draft;
-  } catch {
-    return null;
-  }
-}
-
-function saveDraft(draft: Draft) {
-  try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // Storage full/unavailable — persistence is best-effort.
-  }
-}
-
-function clearDraft() {
-  try {
-    localStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // ignore
-  }
 }
 
 export type BulkGeneralInitial = {
@@ -128,7 +91,7 @@ export function useBulkGeneralPracticalGeneration(
         subject: bulkSubject,
         instructions: additionalInstructions
       }),
-    [bulkCategory, bulkSubject, additionalInstructions]
+    [bulkCategory, bulkSubject, additionalInstructions, referenceProfile]
   );
 
   const [bulkRows, setBulkRows] = useState<BulkGeneralRow[]>([{ id: newId(), practicalNumber: 1, aim: "" }]);
@@ -142,7 +105,7 @@ export function useBulkGeneralPracticalGeneration(
   const [bulkGenerating, setBulkGenerating] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<BulkGeneralProgressState>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkResults, setBulkResults] = useState<BulkGeneralResultItem[] | null>(null);
+  const [bulkResultsState, setBulkResults] = useState<BulkGeneralResultItem[] | null>(null);
 
   // Section figures for the whole batch. This form never renders results on
   // screen, so the auto-render pass below is the only thing that fills them.
@@ -154,28 +117,11 @@ export function useBulkGeneralPracticalGeneration(
     resetScreenshots
   } = useScreenshotMap();
   const [failedItems, setFailedItems] = useState<FailedBulkGeneralItem[]>([]);
-  const [restoredDraft, setRestoredDraft] = useState(false);
+  const [resultContext, setResultContext] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
   const inFlightRef = useRef(false);
-
-  useEffect(() => {
-    const draft = loadDraft();
-    if (!draft) return;
-    // A draft can outlive the catalogue it was saved against. Restoring a
-    // category id that no longer exists would leave the select showing a value
-    // absent from its own options, and client validation would then reject the
-    // batch as an invalid category — the user's saved work would be visible
-    // but ungenerable. Resolving against the draft's own subject first means a
-    // subject that merely changed discipline keeps its practical intact.
-    const restoredCategory =
-      resolveGeneralCategoryId(draft.category, draft.subject) ?? GENERAL_CATEGORIES[0].id;
-    setBulkCategoryState((prev) => prev || restoredCategory);
-    setBulkSubject((prev) => prev || draft.subject);
-    setBulkResults(draft.results);
-    setRestoredDraft(true);
-  }, []);
 
   const bulkPracticalsList = useMemo(() => {
     if (bulkMethod === "onebyone") {
@@ -189,6 +135,33 @@ export function useBulkGeneralPracticalGeneration(
     }
     return [];
   }, [bulkMethod, bulkRows, filePreview]);
+
+  const currentResultContext = useMemo(
+    () =>
+      generationResultFingerprint({
+        method: bulkMethod,
+        category: bulkCategory,
+        subject: bulkSubject,
+        instructions: additionalInstructions.trim(),
+        referenceProfile: referenceProfile ?? null,
+        rows: bulkRows.map((row) => ({ number: row.practicalNumber, title: row.aim.trim() })),
+        pasteText: pasteText.trim(),
+        filePreview: filePreview?.map((row) => ({ number: row.number, title: row.aim.trim() })) ?? null
+      }),
+    [
+      additionalInstructions,
+      bulkCategory,
+      bulkMethod,
+      bulkRows,
+      bulkSubject,
+      filePreview,
+      pasteText,
+      referenceProfile
+    ]
+  );
+  const outputMatchesCurrentInputs = resultContext === currentResultContext;
+  const bulkResults = outputMatchesCurrentInputs ? bulkResultsState : null;
+  const visibleFailedItems = outputMatchesCurrentInputs ? failedItems : [];
 
   const fetchOnePractical = useCallback(
     async (p: BulkGeneralItem, signal: AbortSignal): Promise<BulkGeneralResultItem> => {
@@ -220,25 +193,23 @@ export function useBulkGeneralPracticalGeneration(
   );
 
   const commitResults = useCallback(
-    (results: BulkGeneralResultItem[]) => {
+    (results: BulkGeneralResultItem[], context: string) => {
       const sorted = [...results].sort((a, b) => a.practicalNumber - b.practicalNumber);
       setBulkResults(sorted.length > 0 ? sorted : null);
-      if (sorted.length > 0) {
-        saveDraft({ category: bulkCategory, subject: bulkSubject, results: sorted, savedAt: Date.now() });
-      }
+      setResultContext(context);
     },
-    [bulkCategory, bulkSubject]
+    []
   );
 
   const runGeneration = useCallback(
-    async (list: BulkGeneralItem[], existing: BulkGeneralResultItem[]) => {
+    async (list: BulkGeneralItem[], existing: BulkGeneralResultItem[], context: string) => {
       const runId = ++runIdRef.current;
       const isStale = () => runIdRef.current !== runId;
       const controller = new AbortController();
       abortRef.current = controller;
       setBulkGenerating(true);
       setBulkError(null);
-      setRestoredDraft(false);
+      setResultContext(context);
 
       const results: BulkGeneralResultItem[] = [...existing];
       const failed: FailedBulkGeneralItem[] = [];
@@ -256,7 +227,7 @@ export function useBulkGeneralPracticalGeneration(
           const item = await fetchOnePractical(list[i], controller.signal);
           if (isStale()) return;
           results.push(item);
-          commitResults(results);
+          commitResults(results, context);
           incrementPracticals(1);
         } catch (e) {
           if (isStale()) return;
@@ -374,23 +345,29 @@ export function useBulkGeneralPracticalGeneration(
 
       list.sort((a, b) => a.number - b.number);
 
+      const context = currentResultContext;
       setBulkResults(null);
+      setResultContext(context);
       setFailedItems([]);
-      clearDraft();
 
-      await runGeneration(list, []);
+      await runGeneration(list, [], context);
     } finally {
       inFlightRef.current = false;
     }
   }
 
   async function retryFailed() {
-    if (inFlightRef.current || failedItems.length === 0 || bulkGenerating) return;
+    if (
+      inFlightRef.current ||
+      failedItems.length === 0 ||
+      bulkGenerating ||
+      resultContext !== currentResultContext
+    ) return;
     inFlightRef.current = true;
     try {
       const list = [...failedItems].sort((a, b) => a.number - b.number);
       setFailedItems([]);
-      await runGeneration(list, bulkResults ?? []);
+      await runGeneration(list, bulkResults ?? [], currentResultContext);
     } finally {
       inFlightRef.current = false;
     }
@@ -486,13 +463,21 @@ export function useBulkGeneralPracticalGeneration(
   function resetMethodSwitch() {
     discardActiveRun();
     setBulkResults(null);
+    setResultContext(null);
     setBulkError(null);
     setFilePreview(null);
     setFileName(null);
     setPasteText("");
     setFailedItems([]);
-    setRestoredDraft(false);
-    clearDraft();
+  }
+
+  function resetOutput() {
+    discardActiveRun();
+    setBulkResults(null);
+    setResultContext(null);
+    setBulkError(null);
+    setFailedItems([]);
+    resetScreenshots();
   }
 
   // Figures the model attached to any generated practical, flattened into
@@ -504,7 +489,12 @@ export function useBulkGeneralPracticalGeneration(
       section.figure ? [{ slotKey: figureSlotKey(item.practicalNumber, index), spec: section.figure.spec }] : []
     )
   );
-  useAutoFigures(pendingFigures, autoScreenshots, screenshots, autoAttachScreenshot);
+  const figureRenderState = useAutoFigures(
+    pendingFigures,
+    autoScreenshots,
+    screenshots,
+    autoAttachScreenshot
+  );
 
   function resetAll() {
     discardActiveRun();
@@ -518,12 +508,11 @@ export function useBulkGeneralPracticalGeneration(
     setFilePreview(null);
     setFileName(null);
     setBulkResults(null);
+    setResultContext(null);
     setBulkError(null);
     setBulkGenerating(false);
     setBulkProgress(null);
     setFailedItems([]);
-    setRestoredDraft(false);
-    clearDraft();
   }
 
   function editParsedAimsInOneByOne() {
@@ -554,14 +543,14 @@ export function useBulkGeneralPracticalGeneration(
     bulkProgress,
     bulkError,
     bulkResults,
-    failedItems,
-    restoredDraft,
+    failedItems: visibleFailedItems,
     referenceProfile,
     setReferenceProfile,
     handleGenerateAll,
     screenshots,
     autoScreenshots,
     setAutoScreenshots,
+    figureRenderState,
     retryFailed,
     cancelBulk,
     addBulkRow,
@@ -569,6 +558,7 @@ export function useBulkGeneralPracticalGeneration(
     updateBulkRow,
     onFileChange,
     resetMethodSwitch,
+    resetOutput,
     resetAll,
     editParsedAimsInOneByOne
   };

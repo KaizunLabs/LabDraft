@@ -55,9 +55,8 @@ describe("Show Execution Path — enabled", () => {
     const doc = buildCombinedLabManualPdf("Data Structures", "Java", items, undefined, EXEC_PATH);
     const all = Array.from({ length: doc.getNumberOfPages() }, (_, i) => pageText(doc, i + 1)).join("\n");
     const occurrences = all.split(EXEC_PATH).length - 1;
-    // Two prompts per practical now carry the path — the one running the
-    // command and the trailing idle prompt — so two practicals give four.
-    expect(occurrences).toBe(4);
+    // One canonical command prompt per practical carries the path.
+    expect(occurrences).toBe(2);
   });
 
   it("is never drawn when there is no Output section", () => {
@@ -90,43 +89,59 @@ describe("Show Execution Path — enabled", () => {
   });
 });
 
-describe("Custom execution path is embedded in the prompt, not a separate block", () => {
-  it("replaces the default desktop path in the PS prompt", () => {
+describe("Custom execution path is embedded in the active terminal prompt", () => {
+  it("replaces the default working directory in the prompt", () => {
     const doc = buildSinglePracticalPdf("Data Structures", 1, result, "Java", undefined, EXEC_PATH);
     const text = pageText(doc, 1);
-    expect(text).toContain(`PS ${EXEC_PATH}>`);
-    // The hardcoded default must be gone entirely once a custom path is set.
-    expect(text).not.toContain("Student");
+    expect(text).toContain(`user@host:${EXEC_PATH}$`);
+    expect(text).not.toContain("user@host:~$");
   });
 
-  it("keeps the default path when no custom path is given", () => {
+  it("keeps the default POSIX path when no custom path is given", () => {
     const doc = buildSinglePracticalPdf("Data Structures", 1, result, "Java");
-    expect(pageText(doc, 1)).toContain("Student");
+    expect(pageText(doc, 1)).toContain("user@host:~$");
   });
 
   it("puts the run command on the same line as the prompt", () => {
     const doc = buildSinglePracticalPdf("Data Structures", 1, result, "Java", undefined, EXEC_PATH);
     const text = pageText(doc, 1);
-    // `javac practical1.java; java practical1` is the Java run command.
-    expect(text).toContain(`PS ${EXEC_PATH}> javac`);
+    expect(text).toContain(`user@host:${EXEC_PATH}$ javac Main.java && java Main`);
   });
 
   it("applies to every supported language", () => {
     for (const [language, expected] of [
       ["Python", "python practical1.py"],
-      ["Java", "javac practical1.java"],
+      ["Java", "javac Main.java && java Main"],
       ["SQL", "sqlite3 lab.db"],
-      ["HTML/CSS", "start practical1.html"]
+      ["HTML/CSS", "open practical1.html"]
     ] as const) {
       const doc = buildSinglePracticalPdf("Subject", 1, result, language, undefined, EXEC_PATH);
       const text = pageText(doc, 1);
-      expect(text, language).toContain(`PS ${EXEC_PATH}>`);
+      expect(text, language).toContain(`user@host:${EXEC_PATH}$`);
       expect(text, language).toContain(expected);
     }
   });
 
   it("normalizes a trailing separator so the prompt has exactly one", () => {
     const doc = buildSinglePracticalPdf("Subject", 1, result, "Python", undefined, `${EXEC_PATH}/`);
-    expect(pageText(doc, 1)).toContain(`PS ${EXEC_PATH}>`);
+    expect(pageText(doc, 1)).toContain(`user@host:${EXEC_PATH}$`);
+  });
+
+  it("uses a PowerShell prompt when Windows terminal style is selected", () => {
+    const doc = buildSinglePracticalPdf(
+      "Data Structures",
+      1,
+      result,
+      "Java",
+      undefined,
+      EXEC_PATH,
+      "ide",
+      undefined,
+      "windows"
+    );
+    const text = pageText(doc, 1);
+    expect(text).toContain(`PS ${EXEC_PATH}> javac Main.java; java Main`);
+    expect(text).toContain("Windows PowerShell");
+    expect(text).not.toContain("user@host");
   });
 });

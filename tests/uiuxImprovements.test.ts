@@ -5,6 +5,9 @@ import { stripFigures } from "@/lib/screenshots";
 import { normalizeCwd, stepPromptLines, windowsPrompt } from "@/lib/terminalPrompt";
 import type { PracticalResult } from "@/lib/ai-types";
 
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
 function pageText(doc: jsPDF, pageNumber: number): string {
   const raw = (doc.internal.pages as unknown as string[][])[pageNumber].join("\n");
   const re = /\(((?:[^()\\]|\\.)*)\)\s*Tj/g;
@@ -69,9 +72,24 @@ const result: PracticalResult = {
 };
 
 describe("Include Code & Output Screenshots toggle", () => {
-  it("ON (default): the figure's slot is drawn", () => {
-    const doc = buildSinglePracticalPdf("Programming", 1, result, "Python");
+  it("ON with a rendered asset: the figure and caption are drawn", () => {
+    const doc = buildSinglePracticalPdf(
+      "Programming",
+      1,
+      result,
+      "Python",
+      undefined,
+      undefined,
+      "ide",
+      { "1:f0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" } }
+    );
     expect(pageText(doc, 1)).toContain("FIGURE_CAPTION_SENTINEL");
+  });
+
+  it("ON before rendering completes: no placeholder or empty slot is exported", () => {
+    const text = pageText(buildSinglePracticalPdf("Programming", 1, result, "Python"), 1);
+    expect(text).not.toContain("FIGURE_CAPTION_SENTINEL");
+    expect(text).not.toContain("Insert screenshot");
   });
 
   it("OFF: no figure and no placeholder, while Code and Output survive untouched", () => {

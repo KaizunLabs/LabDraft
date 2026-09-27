@@ -41,6 +41,18 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.3",
+    title: "Generator & Export Correctness",
+    date: "2026-09-27",
+    highlights: [
+      "Searchable subject, language, environment, and technology selectors now commit cleanly without reopening after focus restoration",
+      "Generated results are session-only and automatically hidden when generation-defining inputs no longer match",
+      "Java, shell, C, and C++ execution metadata now stays consistent across prompts, previews, terminal figures, PDF, and DOCX exports",
+      "Missing or corrupt figures are omitted cleanly while PDF and DOCX text, numbering, pagination, and problem/aim structure remain coherent",
+      "Engineering and General generators remain overflow-free across compact 320px phones, tablets, and desktop workstations"
+    ]
+  },
+  {
     version: "2.0.2",
     title: "Reliability & Responsive Polish",
     date: "2026-09-21",

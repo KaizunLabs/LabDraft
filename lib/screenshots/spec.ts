@@ -16,6 +16,7 @@ import {
   type NmapPort,
   type PracticalFigure,
   type PracticalSection,
+  type ResolvedPracticalEnvironment,
   type ScreenshotSpec,
   type TerminalStep,
   type WiresharkPacket
@@ -276,12 +277,12 @@ export function parseFigures(raw: unknown): PracticalFigure[] {
  *  The Kali/Linux variant is inferred from the resolved environment. */
 export function deriveTerminalSpec(
   step: TerminalStep,
-  environment: "linux" | "kali",
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
   os?: TerminalOs
 ): ScreenshotSpec {
   return {
     tool: "terminal",
-    variant: environment === "linux" ? "linux" : "kali",
+    variant: environment === "kali" ? "kali" : "linux",
     command: step.command,
     stdout: step.observation,
     os
@@ -291,16 +292,17 @@ export function deriveTerminalSpec(
 /**
  * Applies the user's chosen desktop to a terminal spec.
  *
- * Only the generic terminal skin has a Windows treatment, so every other tool
- * spec passes through untouched — a Windows-framed nmap or jadx window would
- * be asserting something about the capture that the user never chose.
+ * Terminal and VS Code skins both have explicit Windows/macOS treatments.
+ * Tool-native captures pass through untouched because adding an arbitrary
+ * desktop frame to nmap, jadx, or Wireshark would assert something the user
+ * never chose.
  *
  * The user's choice deliberately overrides any `os` the model emitted: the
  * dropdown is an explicit statement about the machine the student is running
  * on, and the model has no way to know that.
  */
 export function withTerminalOs(spec: ScreenshotSpec, os: TerminalOs | undefined): ScreenshotSpec {
-  if (!os || spec.tool !== "terminal") return spec;
+  if (!os || (spec.tool !== "terminal" && spec.tool !== "vscode")) return spec;
   return { ...spec, os };
 }
 
@@ -309,7 +311,7 @@ export function withTerminalOs(spec: ScreenshotSpec, os: TerminalOs | undefined)
  *  no screenshotHint (no slot at all). */
 export function resolveStepScreenshotSpec(
   step: TerminalStep,
-  environment: "linux" | "kali",
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
   os?: TerminalOs
 ): ScreenshotSpec | null {
   if (!step.screenshotHint) return null;

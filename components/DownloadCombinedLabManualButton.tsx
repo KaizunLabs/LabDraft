@@ -2,7 +2,12 @@
 
 import { useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import { resolveEffectiveEnvironment, type PracticalEnvironment, type PracticalResult } from "@/lib/ai-types";
+import {
+  resolveEffectiveEnvironment,
+  type PracticalEnvironment,
+  type PracticalResult,
+  type TerminalOs
+} from "@/lib/ai-types";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
@@ -15,7 +20,9 @@ type Props = {
    *  block. Absent (toggle-off) means nothing is drawn — see labManualPdf.ts. */
   executionPath?: string;
   environment?: PracticalEnvironment;
+  terminalOs?: TerminalOs;
   screenshots?: ScreenshotMap;
+  disabled?: boolean;
 };
 
 /** Lets one event-loop tick pass before the synchronous jsPDF build blocks
@@ -35,7 +42,9 @@ export default function DownloadCombinedLabManualButton({
   items,
   executionPath,
   environment = "auto",
-  screenshots
+  terminalOs = "mac",
+  screenshots,
+  disabled = false
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +56,7 @@ export default function DownloadCombinedLabManualButton({
   const inFlightRef = useRef(false);
 
   async function handleClick() {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || disabled) return;
     inFlightRef.current = true;
     setBusy(true);
     setError(null);
@@ -64,7 +73,8 @@ export default function DownloadCombinedLabManualButton({
         branding,
         executionPath,
         resolvedEnvironment,
-        screenshots
+        screenshots,
+        terminalOs
       );
       doc.save(filename);
     } catch (e) {
@@ -80,10 +90,14 @@ export default function DownloadCombinedLabManualButton({
       <button
         type="button"
         onClick={handleClick}
-        disabled={busy}
+        disabled={busy || disabled}
         className="btn-ld-primary w-full sm:w-auto"
       >
-        {busy ? "Generating PDF..." : "Download Complete Lab Manual PDF"}
+        {busy
+          ? "Generating PDF..."
+          : disabled
+            ? "Preparing figures..."
+            : "Download Complete Lab Manual PDF"}
       </button>
       {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}
     </div>

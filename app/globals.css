@@ -1525,6 +1525,34 @@
     padding-inline: 10px;
     text-align: center;
   }
+
+  /* Configuration labels are intentionally descriptive, so three of them do
+     not fit side by side inside a phone-width card. Stack them on narrow
+     screens instead of allowing the segmented control to widen the form. */
+  @media (max-width: 639px) {
+    .config-tabs {
+      display: grid;
+      width: 100%;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      border-radius: 18px;
+    }
+    .config-tabs .pill-tab {
+      min-width: 0;
+      width: 100%;
+      padding-inline: 10px;
+      text-align: center;
+    }
+    .config-tabs .pill-tab-indicator {
+      display: none;
+    }
+    .config-tabs .pill-tab-on-indicator.pill-tab-active {
+      background: rgb(var(--ld-surface));
+      box-shadow:
+        0 1px 2px rgb(var(--ld-shadow) / 0.08),
+        0 2px 8px rgb(var(--ld-shadow) / 0.06);
+    }
+  }
   @media (min-width: 360px) {
     .feedback-category-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));

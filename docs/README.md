@@ -1,6 +1,6 @@
 # LabDraft Documentation Index
 
-Last Updated: 2026-09-21
+Last Updated: 2026-09-27
 
 Welcome to the LabDraft engineering and product documentation. Use the guide below to find the specific documentation file for your task:
 

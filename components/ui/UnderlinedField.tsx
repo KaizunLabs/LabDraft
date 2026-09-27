@@ -27,6 +27,8 @@ type Shared = {
   error?: string | null;
   /** Right-aligned adornment on the label row — e.g. a character counter. */
   labelAside?: ReactNode;
+  /** Uses the normal secondary-text tier instead of the intentionally dim label tier. */
+  highContrast?: boolean;
   className?: string;
 };
 
@@ -36,6 +38,7 @@ function FieldShell({
   hint,
   error,
   labelAside,
+  highContrast = false,
   className = "",
   children
 }: Shared & { children: ReactNode }) {
@@ -44,7 +47,9 @@ function FieldShell({
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <label
           htmlFor={id}
-          className="font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel"
+          className={`font-mono text-ld10 uppercase tracking-ldEyebrow ${
+            highContrast ? "text-ld-text2" : "text-ld-rdLabel"
+          }`}
         >
           {label}
         </label>
@@ -70,7 +75,10 @@ function FieldShell({
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="mt-1.5 text-ld12 text-ld-rdFaint">
+        <p
+          id={`${id}-hint`}
+          className={`mt-1.5 text-ld12 ${highContrast ? "text-ld-text2" : "text-ld-rdFaint"}`}
+        >
           {hint}
         </p>
       ) : null}
@@ -85,7 +93,10 @@ const CONTROL =
 export const UnderlinedInput = forwardRef<
   HTMLInputElement,
   Shared & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "className">
->(function UnderlinedInput({ id, label, hint, error, labelAside, className, ...rest }, ref) {
+>(function UnderlinedInput(
+  { id, label, hint, error, labelAside, highContrast, className, ...rest },
+  ref
+) {
   return (
     <FieldShell
       id={id}
@@ -93,6 +104,7 @@ export const UnderlinedInput = forwardRef<
       hint={hint}
       error={error}
       labelAside={labelAside}
+      highContrast={highContrast}
       className={className}
     >
       <input
@@ -110,7 +122,10 @@ export const UnderlinedInput = forwardRef<
 export const UnderlinedTextarea = forwardRef<
   HTMLTextAreaElement,
   Shared & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id" | "className">
->(function UnderlinedTextarea({ id, label, hint, error, labelAside, className, ...rest }, ref) {
+>(function UnderlinedTextarea(
+  { id, label, hint, error, labelAside, highContrast, className, ...rest },
+  ref
+) {
   return (
     <FieldShell
       id={id}
@@ -118,6 +133,7 @@ export const UnderlinedTextarea = forwardRef<
       hint={hint}
       error={error}
       labelAside={labelAside}
+      highContrast={highContrast}
       className={className}
     >
       <textarea
@@ -135,7 +151,10 @@ export const UnderlinedTextarea = forwardRef<
 export const UnderlinedSelect = forwardRef<
   HTMLSelectElement,
   Shared & Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "className">
->(function UnderlinedSelect({ id, label, hint, error, labelAside, className, children, ...rest }, ref) {
+>(function UnderlinedSelect(
+  { id, label, hint, error, labelAside, highContrast, className, children, ...rest },
+  ref
+) {
   return (
     <FieldShell
       id={id}
@@ -143,6 +162,7 @@ export const UnderlinedSelect = forwardRef<
       hint={hint}
       error={error}
       labelAside={labelAside}
+      highContrast={highContrast}
       className={className}
     >
       <select

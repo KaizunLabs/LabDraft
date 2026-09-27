@@ -3,7 +3,7 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.2 — Reliability & Responsive Polish
+**Current release:** v2.0.3 — Generator & Export Correctness
 
 LabDraft generates publication-ready laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports complete with formal institution headers, front-matter certificates, and terminal output skins. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 

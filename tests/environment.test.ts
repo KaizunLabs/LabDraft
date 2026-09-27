@@ -13,8 +13,8 @@ describe("resolveEffectiveEnvironment", () => {
     expect(resolveEffectiveEnvironment("auto", "Other", "Kali Linux Networking")).toBe("kali");
   });
 
-  it("infers linux from generic shell keywords when auto", () => {
-    expect(resolveEffectiveEnvironment("auto", "Bash", "")).toBe("linux");
+  it("infers the specific shell from generic shell keywords when auto", () => {
+    expect(resolveEffectiveEnvironment("auto", "Bash", "")).toBe("bash");
     expect(resolveEffectiveEnvironment("auto", "Other", "Linux Operating Systems")).toBe("linux");
   });
 
@@ -22,15 +22,15 @@ describe("resolveEffectiveEnvironment", () => {
     // The regression this guards: `\bshell\b` cannot match inside
     // "powershell", so every PowerShell practical resolved to "ide" and the
     // Terminal style control never appeared for it.
-    expect(resolveEffectiveEnvironment("auto", "PowerShell", "")).toBe("linux");
-    expect(resolveEffectiveEnvironment("auto", "Other", "Shell Scripting")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "PowerShell", "")).toBe("powershell");
+    expect(resolveEffectiveEnvironment("auto", "Other", "Shell Scripting")).toBe("bash");
   });
 
   it("infers linux for the other shells the technology list offers", () => {
-    expect(resolveEffectiveEnvironment("auto", "Terminal/Bash", "")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "Terminal/Bash", "")).toBe("bash");
     expect(resolveEffectiveEnvironment("auto", "Linux Commands", "")).toBe("linux");
-    expect(resolveEffectiveEnvironment("auto", "Other", "Command Prompt")).toBe("linux");
-    expect(resolveEffectiveEnvironment("auto", "Other", "zsh basics")).toBe("linux");
+    expect(resolveEffectiveEnvironment("auto", "Other", "Command Prompt")).toBe("cmd");
+    expect(resolveEffectiveEnvironment("auto", "Other", "zsh basics")).toBe("bash");
   });
 
   it("still prefers kali when both kali and a generic shell word appear", () => {
@@ -49,11 +49,11 @@ describe("resolveEffectiveEnvironment", () => {
     expect(resolveEffectiveEnvironment("auto", "Java", "Console Based Banking System")).toBe("ide");
   });
 
-  it("resolves specific shell selections (powershell, cmd, bash, terminal) to linux terminal output", () => {
-    expect(resolveEffectiveEnvironment("powershell", "Python", "")).toBe("linux");
-    expect(resolveEffectiveEnvironment("cmd", "Python", "")).toBe("linux");
-    expect(resolveEffectiveEnvironment("bash", "Python", "")).toBe("linux");
-    expect(resolveEffectiveEnvironment("terminal", "Python", "")).toBe("linux");
+  it("preserves specific shell selections", () => {
+    expect(resolveEffectiveEnvironment("powershell", "Python", "")).toBe("powershell");
+    expect(resolveEffectiveEnvironment("cmd", "Python", "")).toBe("cmd");
+    expect(resolveEffectiveEnvironment("bash", "Python", "")).toBe("bash");
+    expect(resolveEffectiveEnvironment("terminal", "Python", "")).toBe("terminal");
   });
 });
 

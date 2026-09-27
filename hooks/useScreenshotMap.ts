@@ -53,8 +53,9 @@ export function useScreenshotMap() {
   const setAutoScreenshots = useCallback((enabled: boolean) => {
     setAutoState(enabled);
     if (!enabled) {
-      // Strip auto-rendered slots so the export/preview fall back to the
-      // placeholder; user uploads are kept.
+      // Strip auto-rendered slots while keeping user uploads. Exporters omit
+      // an unfilled slot entirely; the interactive preview can still offer
+      // that slot as the place where the student attaches a replacement.
       setScreenshots((prev) => {
         const next: Record<string, ScreenshotAsset> = {};
         for (const [key, asset] of Object.entries(prev)) {

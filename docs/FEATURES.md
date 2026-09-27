@@ -1,6 +1,6 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-09-21
+Last Updated: 2026-09-27
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
 
@@ -50,7 +50,8 @@ Generates comprehensive practical manuals for engineering, computer science, and
 - **Cosmetic Rename Note**: UI copy presents this feature as **Engineering Lab Manual**. Internal identifiers (Postgres lab_type enum `'programming'`, `?type=programming` URL param, and internal code variables) remain unchanged.
 - **Section Configuration**: Selectable aim, theory, algorithm, code, output, and conclusion sections.
 - **Comment-Free Code**: Generated code blocks are strictly stripped of comments at the API boundary via `lib/codeFormat.ts`.
-- **Terminal Output Skins**: Output figures support user choice between **macOS** and **Windows Terminal** visual skins (default Windows).
+- **Execution Contract**: Accepted code, filename, Java public class, compile/run command, represented stdin, preview, and exports share one canonical descriptor.
+- **Terminal Output Skins**: Output figures support explicit **macOS** and **Windows Terminal** visual styles. The current default remains macOS; an explicit user choice wins over reference/default inference.
 
 Status: ✅ Working
 
@@ -67,6 +68,7 @@ A fast typeahead selector for Engineering Lab Manual generation:
 - **Catalog Index**: Searches 268 global subjects across 18 branches (`lib/subjects/catalog.ts`).
 - **Smart Matching**: Matches on exact subject names, standard abbreviations (e.g. `DAA`, `OOP`, `SEPM`, `DSA`), and hidden search aliases.
 - **Custom User Subjects**: Users can create custom subjects saved locally in `localStorage` or synced to their account via Supabase.
+- **Commit Semantics**: Pointer/touch selection commits and closes immediately without a focus-triggered reopen; Arrow keys, Enter, Escape, and later focus remain usable.
 
 Status: ✅ Working
 
@@ -83,7 +85,8 @@ Generates complete multi-practical lab manuals in a single workflow using syllab
 
 - **Accurate Mode (Sequential)**: Processes practical items sequentially using a single AI provider voice to ensure tone and formatting consistency.
 - **Fast Mode (Parallel Fan-out)**: Fans out generation across providers with up to 3 practicals in flight simultaneously. Ideal for fast manual compilation.
-- **Input Methods**: File upload (`.pdf`, `.docx`, `.xlsx`, `.txt`, `.zip`), raw syllabus paste, or step-by-step entry.
+- **Input Methods**: File upload (`.pdf`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.csv`, `.xlsx`, `.txt`, `.rtf`, `.md`, `.markdown`, `.odt`), raw syllabus paste, or step-by-step entry.
+- **Output Lifecycle**: Completed results are session-only and tied to a stable fingerprint of all generation-defining inputs. Input drafts remain independent; Start Over and workflow/context changes remove stale output and download actions.
 
 Status: ✅ Working
 
@@ -150,6 +153,9 @@ Generates submission-ready PDF and Word documents directly inside the client bro
 - **DOCX Export**: Built with `docx`. Generates matching Word documents.
 - **Monospaced Code Rendering**: Code blocks render in `Courier-Bold` across PDF and DOCX exports for legibility.
 - **Terminal Skins**: Renders figure screenshot slots in macOS or Windows Terminal style.
+- **Submission-Ready Figure Policy**: PDF/DOCX embed only valid rendered or user-uploaded assets. Missing/corrupt figures are omitted without placeholder boxes or reserved pages; bulk downloads wait for automatic figure rendering to settle.
+- **PDF Text Safety**: Unsupported Base-14 punctuation is normalized to stable ASCII, long prose/code is wrapped inside the content frame, and algorithm numbering is normalized once while retaining nested substeps.
+- **Problem vs. Aim**: Engineering results preserve the original problem statement as the practical heading and render the generated concise objective as Aim only when it is meaningfully distinct.
 
 Status: ✅ Working
 

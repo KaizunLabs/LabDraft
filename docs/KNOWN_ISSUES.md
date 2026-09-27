@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-09-21
+Last Updated: 2026-09-27
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -47,6 +47,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
 - Certificate and Index front matter are implemented for PDF only, not DOCX.
 - PDF generation is fully client-side (`jspdf`), so very large bulk manuals (many practicals plus screenshots) are memory-heavy and slow on low-end devices.
 - Temporary screenshot uploads are session-only and are lost on page reload unless the practical is saved to the user's Supabase library.
+- Automatic figure rendering can fail on browsers that block or exhaust canvas resources. The UI reports the failed count; PDF/DOCX omit those figures instead of inserting unfinished placeholders.
 
 ---
 
@@ -54,6 +55,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
 
 - Authenticated users can save practicals to the cloud via Supabase. Guest users rely on browser `localStorage` for branding and section preferences.
 - Custom user subjects created without an account are stored in `localStorage` only; account sync for custom subjects remains planned for a future release.
+- Completed bulk-generation output is deliberately session-only and is not restored after a page reload. This prevents an unrelated previous run from appearing as current output; form input restoration is handled separately.
 - Usage counters on the homepage are per-browser local statistics, not platform-wide metrics.
 
 ---

@@ -9,6 +9,7 @@ import {
   useState
 } from "react";
 import FluidTabs from "@/components/FluidTabs";
+import { useComboboxCommitFocus } from "@/hooks/useComboboxCommitFocus";
 import { Search, ChevronDown } from "@/lib/icons";
 import {
   ENVIRONMENT_OPTIONS,
@@ -51,6 +52,7 @@ export default function EnvironmentField({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const { refocusAfterCommit, shouldOpenOnFocus } = useComboboxCommitFocus(inputRef);
 
   const reactId = useId();
   const listboxId = `${idPrefix}-listbox-${reactId}`;
@@ -112,19 +114,9 @@ export default function EnvironmentField({
       onChange(opt.value);
       setOpen(false);
       setQuery("");
-
-      // Smartly suggest matching OS style if available
-      if (onOsChange) {
-        if (opt.value === "powershell" || opt.value === "cmd") {
-          onOsChange("windows");
-        } else if (opt.value === "bash" || opt.value === "kali") {
-          onOsChange("mac");
-        }
-      }
-
-      inputRef.current?.focus();
+      refocusAfterCommit();
     },
-    [onChange, onOsChange]
+    [onChange, refocusAfterCommit]
   );
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -208,7 +200,9 @@ export default function EnvironmentField({
               setQuery(e.target.value);
               setOpen(true);
             }}
-            onFocus={() => setOpen(true)}
+            onFocus={() => {
+              if (shouldOpenOnFocus()) setOpen(true);
+            }}
             onKeyDown={onKeyDown}
             role="combobox"
             aria-expanded={open}

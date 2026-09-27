@@ -147,7 +147,7 @@ export default function PracticalSingleForm({
           Fill in your details and click <span className="font-semibold text-ld-text">Generate</span>.
         </p>
 
-        <div className="mt-6 grid gap-6">
+        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div className="block">
             <div className="mb-1 flex items-center justify-between">
               <label htmlFor="single-subject" className="text-sm font-medium text-ld-text2">
@@ -173,7 +173,7 @@ export default function PracticalSingleForm({
           </div>
 
           <div className="block">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={generationMode === "single" ? "single-language" : "single-stack"}
                 className="text-sm font-medium text-ld-text2"
@@ -422,6 +422,7 @@ export default function PracticalSingleForm({
                 language={effectiveLanguage}
                 executionPath={activeExecutionPath}
                 environment={effectiveEnvironment}
+                terminalOs={terminalOs}
                 screenshots={screenshots}
                 className="!w-full"
               />
@@ -432,6 +433,7 @@ export default function PracticalSingleForm({
                 result={exportResult}
                 language={effectiveLanguage}
                 environment={effectiveEnvironment}
+                terminalOs={terminalOs}
                 screenshots={screenshots}
                 className="!w-full"
               />

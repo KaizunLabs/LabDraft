@@ -24,6 +24,7 @@ import { useSinglePracticalForm } from "@/hooks/useSinglePracticalForm";
 import { useFlipShift } from "@/hooks/useFlipShift";
 import { readPracticalDeepLink } from "@/lib/deep-link";
 import type { PracticalLabType } from "@/lib/lab-types";
+import { clearLegacyGeneratedResultDrafts } from "@/lib/generation-result-context";
 
 type EntryChoice = null | "single" | "multiple";
 
@@ -71,7 +72,19 @@ function PracticalGeneratorInner() {
   const bulk = useBulkPracticalGeneration(bulkMethod, { language: linkedLanguage });
   const generalBulk = useBulkGeneralPracticalGeneration(bulkMethod, linkedGeneral);
 
+  useEffect(() => {
+    clearLegacyGeneratedResultDrafts();
+  }, []);
+
+  function clearAllGeneratedOutput() {
+    singleForm.resetOutput();
+    generalForm.resetOutput();
+    bulk.resetOutput();
+    generalBulk.resetOutput();
+  }
+
   function chooseLabType(next: PracticalLabType) {
+    if (labTypeChosen && next !== labType) clearAllGeneratedOutput();
     setLabType(next);
     setLabTypeChosen(true);
   }
@@ -96,6 +109,7 @@ function PracticalGeneratorInner() {
   // whatever the user had — deep links without a type never reset the flow.
   useEffect(() => {
     if (linkedLabType && linkedLabType !== labType) {
+      clearAllGeneratedOutput();
       setLabType(linkedLabType);
       setLabTypeChosen(true);
     }
@@ -118,17 +132,11 @@ function PracticalGeneratorInner() {
   // permanently empty panel and a left-aligned form with a dead right gutter,
   // which is exactly what the single flow was fixed for.
   //
-  // `restoredDraft` is excluded deliberately. A draft restored from a previous
-  // session repopulates `bulkResults` without repopulating the ROWS, so the
-  // queue would render as an empty "0 / 20 — practicals appear here" panel
-  // before the user has done anything: precisely the dead panel this rule
-  // exists to remove. The hook already clears the flag the moment a run
-  // starts, so a genuine run still shows the queue immediately.
   const activeBulk = labType === "programming" ? bulk : generalBulk;
   const bulkQueueVisible =
     activeBulk.bulkGenerating ||
     activeBulk.failedItems.length > 0 ||
-    ((activeBulk.bulkResults?.length ?? 0) > 0 && !activeBulk.restoredDraft);
+    (activeBulk.bulkResults?.length ?? 0) > 0;
 
   const bulkFormRef = useRef<HTMLDivElement>(null);
   useFlipShift(bulkFormRef, bulkQueueVisible);
@@ -225,9 +233,10 @@ function PracticalGeneratorInner() {
             <GeneratorChrome
               step={appStep}
               labType={labType}
-              onLabTypeChange={setLabType}
+              onLabTypeChange={chooseLabType}
               mode={showBulkApp ? "multiple" : "single"}
               onModeChange={(next) => {
+                clearAllGeneratedOutput();
                 if (next === "single") {
                   setEntryChoice("single");
                   setBulkMethod(null);
@@ -242,8 +251,8 @@ function PracticalGeneratorInner() {
           {/* Bulk: input editors left, queue right. Same split as the single
               flow, and the same rule — the queue is a sibling that only READS
               hook state, so the paste/upload/one-by-one editors, the 20-item
-              server cap, the inter-request pause, 429 backoff, retry, cancel
-              and the draft restore are all untouched.
+              server cap, inter-request pause, 429 backoff, retry, cancel, and
+              session-scoped result ownership all remain in the hooks.
 
               The queue moves ABOVE the editors below lg rather than being
               hidden: unlike the single flow's preview it is real progress

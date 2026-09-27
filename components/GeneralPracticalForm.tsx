@@ -95,7 +95,7 @@ export default function GeneralPracticalForm({
           generate a complete write-up.
         </p>
 
-        <div className="mt-6 grid gap-6">
+        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div className="block">
             <div className="mb-1 text-sm font-medium text-ld-text2">General practical category</div>
             <GlassSelect

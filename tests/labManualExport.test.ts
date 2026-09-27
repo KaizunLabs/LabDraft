@@ -56,6 +56,36 @@ describe("export pipeline with branding + partial sections", () => {
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
   });
 
+  it("keeps the problem heading and concise Aim distinct without duplicating legacy aims", () => {
+    const doc = buildSinglePracticalPdf(
+      "Algorithms",
+      2,
+      {
+        problemStatement: "Given a string, find the longest substring without repeated characters.",
+        aim: "To implement a sliding-window solution for unique substrings."
+      },
+      "Java"
+    );
+    const raw = doc.output();
+    expect(raw).toContain("Given a string, find the longest substring without repeated characters.");
+    expect(raw).toContain("Aim");
+    expect(raw).toContain("To implement a sliding-window solution for unique substrings.");
+
+    const legacy = buildSinglePracticalPdf("Algorithms", 2, { aim: "Legacy heading only." }, "Java").output();
+    expect(legacy.match(/\(Aim\) Tj/g) ?? []).toHaveLength(0);
+  });
+
+  it("normalizes unsupported PDF prose punctuation to stable ASCII", () => {
+    const raw = buildSinglePracticalPdf(
+      "Algorithms",
+      1,
+      { aim: "Glyph check", theory: "Input → Output — verified…" },
+      "Python"
+    ).output();
+    expect(raw).toContain("Input -> Output - verified...");
+    expect(raw).not.toContain("→");
+  });
+
   it("DOCX embeds the logo in a header, roll no in a footer, and says 'Practical - 1'", async () => {
     const doc = buildSinglePracticalDocx("Data Structures", 1, partial, "Python", branding);
     const buf = await Packer.toBuffer(doc);
@@ -69,8 +99,10 @@ describe("export pipeline with branding + partial sections", () => {
     const body = zip.readAsText("word/document.xml");
     expect(body).toContain("Practical - 1");
     expect(body).not.toContain("SET:");
-    // unselected sections must not render headers
-    expect(body).toContain("Aim");
+    // The legacy aim is already the heading, so it is not duplicated as an
+    // identical Aim section.
+    expect(body).toContain("To implement a stack using arrays.");
+    expect(body).not.toContain(">Aim<");
     expect(body).not.toContain("Conclusion");
 
     const footer = zip.readAsText(names.find((n) => /word\/footer\d*\.xml/.test(n))!);
@@ -188,12 +220,11 @@ describe("export pipeline with branding + partial sections", () => {
     steps: kaliSteps
   };
 
-  it("renders a kali/linux practical's steps as terminal blocks with a screenshot placeholder", () => {
+  it("renders a kali/linux practical's steps without an unfinished screenshot placeholder", () => {
     const doc = buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali");
     const raw = doc.output();
     expect(raw).toContain("nmap -sV 192.168.1.5");
-    expect(raw).toContain("Insert screenshot: nmap scan summary");
-    // The step without a hint gets no placeholder text of its own.
+    expect(raw).not.toContain("Insert screenshot: nmap scan summary");
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
   });
 
@@ -219,7 +250,7 @@ describe("export pipeline with branding + partial sections", () => {
     expect(raw).not.toContain("Insert screenshot: nmap scan summary");
   });
 
-  it("PDF draws a 'Figure:' caption under an embedded screenshot and the placeholder when absent", () => {
+  it("PDF draws a caption only when the screenshot is actually embedded", () => {
     const withImage = buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali", {
       "1:0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" }
     });
@@ -228,10 +259,26 @@ describe("export pipeline with branding + partial sections", () => {
 
     const withoutImage = buildSinglePracticalPdf("Cyber Security", 1, kaliResult, "Other", undefined, undefined, "kali");
     const rawWithout = withoutImage.output();
-    expect(rawWithout).toContain("Insert screenshot: nmap scan summary");
+    expect(rawWithout).not.toContain("Insert screenshot: nmap scan summary");
+    expect(rawWithout).not.toContain("Figure: nmap scan summary");
   });
 
-  it("DOCX embeds the image + 'Figure:' caption when present, placeholder text when absent", async () => {
+  it("omits a corrupt screenshot and its caption without adding an empty page", () => {
+    const doc = buildSinglePracticalPdf(
+      "Cyber Security",
+      1,
+      kaliResult,
+      "Other",
+      undefined,
+      undefined,
+      "kali",
+      { "1:0": { dataUrl: "data:image/png;base64,not-valid", width: 800, height: 600, format: "PNG" } }
+    );
+    expect(doc.getNumberOfPages()).toBe(1);
+    expect(doc.output()).not.toContain("Figure: nmap scan summary");
+  });
+
+  it("DOCX embeds the image + caption when present and omits the slot when absent", async () => {
     const withImage = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali", {
       "1:0": { dataUrl: PNG, width: 1, height: 1, format: "PNG" }
     });
@@ -244,7 +291,8 @@ describe("export pipeline with branding + partial sections", () => {
 
     const withoutImage = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali");
     const body2 = new AdmZip(Buffer.from(await Packer.toBuffer(withoutImage))).readAsText("word/document.xml");
-    expect(body2).toContain("Insert screenshot: nmap scan summary");
+    expect(body2).not.toContain("Insert screenshot: nmap scan summary");
+    expect(body2).not.toContain("Figure: nmap scan summary");
   });
 
   it("combined manual PDF threads environment + screenshots through to every practical", () => {
@@ -273,13 +321,13 @@ describe("export pipeline with branding + partial sections", () => {
     expect(raw).toContain("Pushed: 10");
   });
 
-  it("DOCX renders a kali practical's steps as dark terminal paragraphs with a screenshot placeholder", async () => {
+  it("DOCX renders a kali practical's steps as dark terminal paragraphs without placeholders", async () => {
     const doc = buildSinglePracticalDocx("Cyber Security", 1, kaliResult, "Other", undefined, "kali");
     const buf = await Packer.toBuffer(doc);
     const zip = new AdmZip(Buffer.from(buf));
     const body = zip.readAsText("word/document.xml");
     expect(body).toContain("nmap -sV 192.168.1.5");
-    expect(body).toContain("Insert screenshot: nmap scan summary");
+    expect(body).not.toContain("Insert screenshot: nmap scan summary");
     expect(body).toContain("1A1A1A"); // dark terminal shading
   });
 
@@ -296,7 +344,7 @@ describe("export pipeline with branding + partial sections", () => {
     expect(names.filter((n) => n.startsWith("word/media/")).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("DOCX ide-environment practical with no steps keeps the legacy expectedOutput rendering (non-regression)", async () => {
+  it("DOCX IDE output includes the canonical command in a terminal transcript", async () => {
     const doc = buildSinglePracticalDocx("Data Structures", 1, {
       aim: "To implement a stack using arrays.",
       expectedOutput: "Pushed: 10\nPushed: 20\nPopped: 20"
@@ -305,7 +353,8 @@ describe("export pipeline with branding + partial sections", () => {
     const zip = new AdmZip(Buffer.from(buf));
     const body = zip.readAsText("word/document.xml");
     expect(body).toContain("Pushed: 10");
-    expect(body).not.toContain("1A1A1A");
+    expect(body).toContain("python practical1.py");
+    expect(body).toContain("1A1A1A");
   });
 
   it("DOCX with a blank roll no prints no roll text", async () => {

@@ -1,6 +1,6 @@
 # LabDraft — Bug Log
 
-Last Updated: 2026-09-21
+Last Updated: 2026-09-27
 
 Append new bugs; never delete resolved entries — update their Status instead.
 
@@ -397,3 +397,249 @@ Content-sized pill buttons wrapped into irregular rows that appeared stacked and
 
 **Resolution**
 Fixed in v2.0.2 with a responsive one-, two-, and four-column category grid, 44px touch targets, and accessible pressed states.
+
+---
+
+## BUG-016
+
+Title: Searchable selectors reopened after pointer selection
+
+Severity: Medium
+
+Status: Fixed
+
+**Description**
+Subject, language, and environment values committed correctly after a mouse or
+touch selection, but the input's focus handler immediately reopened the popup.
+
+**Cause**
+Selection returned focus to the combobox after closing it. The synchronous
+`focus` event then ran the normal "open on focus" path with no way to identify
+that focus as part of the same commit.
+
+**Files involved**
+- `hooks/useComboboxCommitFocus.ts`
+- `components/subjects/SubjectPicker.tsx`
+- `components/LanguagePicker.tsx`
+- `components/EnvironmentField.tsx`
+
+**Resolution**
+Fixed with a shared one-shot focus gate. Pointer selection closes immediately,
+clears the active query state, and preserves focus without reopening; ordinary
+later focus and keyboard navigation still open the popup normally. The subject
+and language scroll containers now own their actual `listbox` ids and roles.
+
+---
+
+## BUG-017
+
+Title: Completed bulk output was restored into an unrelated fresh workflow
+
+Severity: High
+
+Status: Fixed
+
+**Description**
+A new Engineering or General bulk workflow could display the previous session's
+"manual ready" state and download actions before anything had been generated in
+the current context.
+
+**Cause**
+Completed output was persisted as if it were form draft input, without a strict
+identity for all generation-defining fields.
+
+**Files involved**
+- `lib/generation-result-context.ts`
+- `hooks/useBulkPracticalGeneration.ts`
+- `hooks/useBulkGeneralPracticalGeneration.ts`
+- `app/practical/page.tsx`
+
+**Resolution**
+Generated output is session-only. Legacy output keys are removed once, input
+draft behavior remains independent, and in-session results are visible only
+while their stable context fingerprint matches the current subject, practicals,
+mode, language/category, environment, terminal style, sections, instructions,
+and reference profile. Start Over and lab/method changes clear output.
+
+---
+
+## BUG-018
+
+Title: Explicit shell environments collapsed to generic Linux output
+
+Severity: Medium
+
+Status: Fixed
+
+**Description**
+PowerShell, CMD, Bash, and Terminal selections lost their identity after
+resolution, so prompts and commands could use the wrong shell syntax.
+
+**Cause**
+`resolveEffectiveEnvironment` mapped several distinct explicit values to the
+single `linux` rendering environment.
+
+**Files involved**
+- `lib/ai-types.ts`
+- `lib/terminalPrompt.ts`
+- `lib/execution-contract.ts`
+- `lib/screenshots/spec.ts`
+
+**Resolution**
+Explicit selections now survive end to end. Auto-detect returns the specific
+shell where evidence is available, and preview/PDF/DOCX prompts use matching
+PowerShell, CMD, Bash, Kali, Linux, or generic terminal syntax.
+
+---
+
+## BUG-019
+
+Title: Terminal desktop selection and execution command could contradict each other
+
+Severity: High
+
+Status: Fixed
+
+**Description**
+A Windows selection could be lost before export, producing macOS traffic-light
+chrome around a PowerShell prompt. Changing the terminal style after generation
+could also reuse a command built for the previous shell.
+
+**Cause**
+`terminalOs` was not propagated through every bulk figure/export path, and
+stored execution metadata was treated as immutable presentation data.
+
+**Files involved**
+- `components/EnvironmentField.tsx`, `components/ResultSections.tsx`
+- `hooks/useAutoFigures.ts`, `hooks/useBulkPracticalGeneration.ts`
+- `lib/screenshots/spec.ts`
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
+
+**Resolution**
+The explicit desktop choice now wins for terminal and VS Code figures, bulk
+exports wait for figure rendering to settle, and both exporters draw matching
+Windows or macOS chrome. Commands are re-derived from accepted code plus the
+current environment while preserving represented stdin.
+
+---
+
+## BUG-020
+
+Title: Exported manuals contained empty screenshot placeholders and duplicate output figures
+
+Severity: Medium
+
+Status: Fixed
+
+**Description**
+Missing or failed screenshots produced large `[Insert screenshot: ...]` boxes,
+sometimes beside an output transcript that already represented the same result.
+
+**Cause**
+PDF/DOCX treated an absent image as an exportable figure, and model-proposed
+console figures were not reconciled against the native Output section.
+
+**Files involved**
+- `lib/execution-contract.ts`
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
+- `hooks/useAutoFigures.ts`
+
+**Resolution**
+Exports embed and caption only valid image assets; missing/corrupt assets consume
+no space. Duplicate console captures are dropped, VS Code figures are reconciled
+with accepted code/output, and download actions wait until automatic figure
+rendering has settled. A failed figure is reported in the UI and omitted.
+
+---
+
+## BUG-021
+
+Title: PDF prose could contain corrupt glyphs, duplicate algorithm numbers, and repeated aims
+
+Severity: High
+
+Status: Fixed
+
+**Description**
+Unsupported arrows/dashes could corrupt in jsPDF's Base-14 fonts, already
+numbered algorithms could become `1. 1. ...`, and a long problem statement was
+repeated verbatim as the Aim section.
+
+**Cause**
+PDF prose had no encoding boundary; numbering ownership was split between the
+model and exporter; `aim` served as both source problem and generated objective.
+
+**Files involved**
+- `lib/export-text.ts`
+- `lib/ai-types.ts`, `app/api/generate/route.ts`
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
+
+**Resolution**
+The API now preserves the source `problemStatement` separately and requests a
+concise generated aim. PDF prose normalizes unsafe punctuation to stable ASCII.
+The renderer owns top-level algorithm numbering while preserving nested lettered
+steps, and legacy results avoid an identical heading/Aim duplicate.
+
+---
+
+## BUG-022
+
+Title: Java source, filename, compile command, stdin, and displayed output could disagree
+
+Severity: High
+
+Status: Fixed
+
+**Description**
+Generated Java could declare `public class Main` while the transcript compiled
+and ran a practical-number class. Programs reading stdin could display output
+without showing any supplied input.
+
+**Cause**
+Code, screenshot, preview, PDF, and DOCX each inferred execution details
+independently.
+
+**Files involved**
+- `lib/execution-contract.ts`, `lib/terminalPrompt.ts`
+- `app/api/generate/route.ts`
+- `components/ResultSections.tsx`
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
+
+**Resolution**
+One execution descriptor now derives Java's public class, `.java` filename,
+compile/run command, shell chaining, and represented input lines. The API rejects
+new code that reads stdin when no Program Inputs were supplied, while its prompt
+requests a deterministic embedded sample in that case. Preview, PDF, DOCX, and
+reconciled VS Code figures consume the same contract.
+
+---
+
+## BUG-023
+
+Title: Generator selectors and configuration controls overflowed phone-width viewports
+
+Severity: Medium
+
+Status: Fixed
+
+**Description**
+At 320 px, 375 px, and 390 px, the Engineering bulk form widened beyond the
+viewport. Searchable selectors, row editors, and configuration tabs were
+partially off-screen even though tablet and desktop layouts remained correct.
+
+**Cause**
+The form used an implicit CSS Grid track whose automatic minimum inherited the
+intrinsic width of text inputs. The lab-type row and three-label configuration
+switcher also had no narrow-screen wrapping strategy.
+
+**Files involved**
+- `components/PracticalBulkForm.tsx`, `components/GeneralBulkForm.tsx`
+- `components/PracticalSingleForm.tsx`, `components/GeneralPracticalForm.tsx`
+- `components/generator/GeneratorChrome.tsx`
+- `components/ui/ConfigurationPanel.tsx`, `app/globals.css`
+
+**Resolution**
+Generator form grids now use an explicit `minmax(0, 1fr)` track, language-mode
+headers and lab-type tabs wrap, and configuration tabs stack below 640 px. Live
+browser measurements at 320, 375, 390, 768, 1024, and 1440 px found no element
+crossing the viewport after the fix.

@@ -58,6 +58,7 @@ export const PRACTICAL_ENVIRONMENTS = [
   "terminal"
 ] as const;
 export type PracticalEnvironment = (typeof PRACTICAL_ENVIRONMENTS)[number];
+export type ResolvedPracticalEnvironment = Exclude<PracticalEnvironment, "auto">;
 
 export type EnvironmentOption = {
   value: PracticalEnvironment;
@@ -130,33 +131,19 @@ export function resolveEffectiveEnvironment(
   environment: PracticalEnvironment,
   language: string,
   subject?: string
-): "ide" | "linux" | "kali" {
-  if (environment === "ide") return "ide";
-  if (environment === "kali") return "kali";
-  if (
-    environment === "linux" ||
-    environment === "bash" ||
-    environment === "powershell" ||
-    environment === "cmd" ||
-    environment === "terminal"
-  ) {
-    return "linux";
-  }
+): ResolvedPracticalEnvironment {
+  if (environment !== "auto") return environment;
 
   const haystack = `${language} ${subject ?? ""}`.toLowerCase();
   if (/\bkali\b/.test(haystack)) return "kali";
-  // "shell" needs its own alternation without a leading \b: the word boundary
-  // that correctly anchors "linux" and "bash" is exactly what stopped
-  // "powershell" matching, because there is no boundary between "power" and
-  // "shell". lib/technologies.ts offers PowerShell, so a stack using it was
-  // silently rendering as an IDE practical and hiding the Terminal style
-  // control. cmd/command prompt/zsh/fish are here for the same reason.
+  if (/powershell|\bpwsh\b/.test(haystack)) return "powershell";
+  if (/command prompt|\bcmd\b|\bbatch\b/.test(haystack)) return "cmd";
+  if (/\bbash\b|\bzsh\b|\bfish\b|\bunix\b/.test(haystack)) return "bash";
+  if (/\blinux\b|\bubuntu\b|\bdebian\b/.test(haystack)) return "linux";
+  if (/\bterminal\b|command[- ]line|\bcli\b/.test(haystack)) return "terminal";
   // Deliberately NOT "console": "Console Application" is a standard C#/Java
   // IDE practical, and matching it would turn those into terminal transcripts.
-  if (/\b(linux|bash|unix|ubuntu|debian|zsh|fish|cmd|terminal)\b/.test(haystack)) {
-    return "linux";
-  }
-  if (/shell|command prompt/.test(haystack)) return "linux";
+  if (/shell/.test(haystack)) return "bash";
   return "ide";
 }
 
@@ -224,8 +211,8 @@ export type WiresharkPacket = {
  * Separate from `variant` (which shell/distro) because the two are orthogonal
  * questions that happen to be answered together: `variant` decides the prompt
  * for a Linux window, `os` decides the window chrome and, for "windows",
- * swaps the session to PowerShell. Defaults to WINDOWS — most students
- * submitting a lab manual are running one.
+ * swaps the session to PowerShell. The default is macOS unless a user,
+ * reference profile, or explicit environment supplies a stronger choice.
  */
 export const TERMINAL_OS_OPTIONS = ["mac", "windows"] as const;
 export type TerminalOs = (typeof TERMINAL_OS_OPTIONS)[number];
@@ -281,6 +268,15 @@ export type ScreenshotSpec =
   | { tool: "table"; title: string; columns: string[]; rows: string[][]; os?: TerminalOs }
   | { tool: "diagram"; title: string; svg: string; os?: TerminalOs }
   | { tool: "gui"; title: string; app: GuiApp; svg: string; os?: TerminalOs };
+
+/** Canonical execution evidence derived by the server from the accepted code. */
+export type ExecutionDescriptor = {
+  filename: string;
+  command: string;
+  inputLines: string[];
+  /** Java public class or another language-specific entry point, when known. */
+  entryPoint?: string;
+};
 
 /** Which toolkit's window chrome to draw around a `gui` figure. */
 export const GUI_APPS = ["tkinter", "pygame", "matplotlib", "generic"] as const;
@@ -414,6 +410,8 @@ export type CodeBlock = {
 
 /** Every field optional so unselected sections simply don't appear in the result. */
 export type PracticalResult = {
+  /** Original user problem/title; server-owned and never copied from model JSON. */
+  problemStatement?: string;
   aim?: string;
   theory?: string;
   algorithm?: string;
@@ -434,6 +432,8 @@ export type PracticalResult = {
   /** Section-anchored figures, available in every environment. Empty/absent
    *  when the model judged that no figure would help. */
   figures?: PracticalFigure[];
+  /** Server-derived filename, run command, and represented stdin. */
+  execution?: ExecutionDescriptor;
 };
 
 /** Accepts any resolved language string, not just the built-in union — a

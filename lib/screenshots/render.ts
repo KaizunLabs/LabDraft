@@ -6,9 +6,9 @@
  * per-image cost. The PNG drops straight into the existing client-side PDF/
  * DOCX export plumbing (the screenshots map).
  *
- * Degrades gracefully: any failure or timeout returns null, and the caller
- * falls back to the dashed "[Insert screenshot: ...]" placeholder — a render
- * problem never breaks the export.
+ * Degrades gracefully: any failure or timeout returns null. The interactive
+ * preview may still offer its upload slot, while PDF/DOCX omit the missing
+ * figure entirely so a render problem never breaks or bloats the export.
  */
 import html2canvas from "html2canvas";
 import type { ScreenshotSpec } from "@/lib/ai-types";

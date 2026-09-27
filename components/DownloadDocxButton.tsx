@@ -8,7 +8,12 @@ import {
   type ScreenshotMap
 } from "@/lib/labManualDocx";
 import { downloadDocx } from "@/lib/downloadDocx";
-import { resolveEffectiveEnvironment, type PracticalEnvironment, type PracticalResult } from "@/lib/ai-types";
+import {
+  resolveEffectiveEnvironment,
+  type PracticalEnvironment,
+  type PracticalResult,
+  type TerminalOs
+} from "@/lib/ai-types";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -19,10 +24,12 @@ type SingleProps = {
   /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
   language?: string;
   environment?: PracticalEnvironment;
+  terminalOs?: TerminalOs;
   screenshots?: ScreenshotMap;
   /** Custom execution path, embedded in each terminal prompt. */
   executionPath?: string;
   className?: string;
+  disabled?: boolean;
 };
 
 type CombinedProps = {
@@ -32,10 +39,12 @@ type CombinedProps = {
   language: string;
   items: { practicalNumber: number; result: PracticalResult }[];
   environment?: PracticalEnvironment;
+  terminalOs?: TerminalOs;
   screenshots?: ScreenshotMap;
   /** Custom execution path, embedded in each terminal prompt. */
   executionPath?: string;
   className?: string;
+  disabled?: boolean;
 };
 
 type Props = SingleProps | CombinedProps;
@@ -50,7 +59,7 @@ export default function DownloadDocxButton(props: Props) {
   const inFlightRef = useRef(false);
 
   async function handleClick() {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || props.disabled) return;
     inFlightRef.current = true;
     setBusy(true);
     setError(null);
@@ -66,7 +75,8 @@ export default function DownloadDocxButton(props: Props) {
           branding,
           resolvedEnvironment,
           props.screenshots,
-          props.executionPath
+          props.executionPath,
+          props.terminalOs ?? "mac"
         );
         await downloadDocx(
           doc,
@@ -85,7 +95,8 @@ export default function DownloadDocxButton(props: Props) {
           branding,
           resolvedEnvironment,
           props.screenshots,
-          props.executionPath
+          props.executionPath,
+          props.terminalOs ?? "mac"
         );
         await downloadDocx(
           doc,
@@ -105,11 +116,13 @@ export default function DownloadDocxButton(props: Props) {
       <button
         type="button"
         onClick={handleClick}
-        disabled={busy}
+        disabled={busy || props.disabled}
         className={`btn-ld-ghost w-full sm:w-auto ${props.className ?? ""}`.trim()}
       >
         {busy
           ? "Preparing DOCX..."
+          : props.disabled
+            ? "Preparing figures..."
           : props.variant === "single"
             ? "Download as Word (DOCX)"
             : "Download Complete Manual as Word (DOCX)"}

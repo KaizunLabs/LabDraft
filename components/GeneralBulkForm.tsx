@@ -55,7 +55,6 @@ export default function GeneralBulkForm({
     bulkError,
     bulkResults,
     failedItems,
-    restoredDraft,
     handleGenerateAll,
     retryFailed,
     cancelBulk,
@@ -66,7 +65,8 @@ export default function GeneralBulkForm({
     editParsedAimsInOneByOne,
     referenceProfile,
     setReferenceProfile,
-    screenshots
+    screenshots,
+    figureRenderState
   } = bulk;
 
   function handleEditParsedAims() {
@@ -114,7 +114,7 @@ export default function GeneralBulkForm({
 
       <section className="card-ld card-ld-static hover:!translate-y-0">
         <LabDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
-        <div className="relative grid gap-6">
+        <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div className="block">
             <div className="mb-1 text-sm font-medium text-ld-text2">General practical category</div>
             <GlassSelect
@@ -290,7 +290,6 @@ export default function GeneralBulkForm({
           </h2>
           <p className="mt-1 text-sm text-ld-text2">
             {bulkResults.length} practical{bulkResults.length !== 1 ? "s" : ""} generated in order.
-            {restoredDraft ? " (Restored from your last session.)" : ""}
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadGeneralPdfButton
@@ -299,6 +298,7 @@ export default function GeneralBulkForm({
               categoryLabel={categoryLabel}
               items={bulkResults}
               screenshots={screenshots}
+              disabled={!figureRenderState.ready}
             />
             <DownloadGeneralDocxButton
               variant="combined"
@@ -306,8 +306,20 @@ export default function GeneralBulkForm({
               categoryLabel={categoryLabel}
               items={bulkResults}
               screenshots={screenshots}
+              disabled={!figureRenderState.ready}
             />
           </div>
+          {figureRenderState.rendering ? (
+            <p className="mt-2 text-xs text-ld-text2">
+              Preparing generated figures before export…
+            </p>
+          ) : figureRenderState.failedSlotKeys.length > 0 ? (
+            <p className="mt-2 text-xs text-ld-text2">
+              {figureRenderState.failedSlotKeys.length} figure
+              {figureRenderState.failedSlotKeys.length === 1 ? "" : "s"} could not be rendered and
+              will be omitted from the export.
+            </p>
+          ) : null}
         </section>
       ) : null}
     </div>

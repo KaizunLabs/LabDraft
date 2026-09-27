@@ -24,6 +24,7 @@ import { resolveLanguage } from "@/lib/language";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
 import type { ReferenceProfile } from "@/lib/reference-profile";
+import { loadTerminalOsPreference } from "@/lib/terminal-os-preference";
 
 /** Pre-selection supplied by a deep link (global search / hero CTA). Applied
  *  as the initial state only — the user is free to change anything after
@@ -93,6 +94,12 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
     refreshAutoScreenshots,
     resetScreenshots
   } = useScreenshotMap();
+
+  // Account settings are synchronized into this browser preference on the
+  // settings page. Restore it after mount to avoid an SSR hydration mismatch.
+  useEffect(() => {
+    setTerminalOsState(loadTerminalOsPreference());
+  }, []);
 
   /** Changing the terminal style changes how the figures are DRAWN, so the
    *  already-rendered auto captures are dropped and refilled from the new

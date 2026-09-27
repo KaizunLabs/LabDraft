@@ -102,9 +102,9 @@ export function figureSlotKey(practicalNumber: number, figureIndex: number): str
  *
  * Stripping the anchors — rather than threading an `includeScreenshots` flag
  * through every PDF/DOCX drawing function — means the exporters need no
- * changes at all: with nothing to anchor to they emit neither an image nor
- * the dashed "[Insert screenshot: ...]" placeholder, leaving Code and Output
- * as plain text exactly as the rest of the document already renders them.
+ * changes at all: with nothing to anchor to they emit no image or caption,
+ * leaving Code and Output as plain text exactly as the rest of the document
+ * already renders them.
  * Pure: the caller's result object is never mutated.
  */
 export function stripFigures<T extends { steps?: { screenshotHint: string | null }[]; figures?: unknown[] }>(

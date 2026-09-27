@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { PracticalResult, PracticalSection, TerminalOs } from "@/lib/ai-types";
+import type {
+  PracticalResult,
+  PracticalSection,
+  ResolvedPracticalEnvironment,
+  TerminalOs
+} from "@/lib/ai-types";
 import GeneratedFigures, { type FigureItem } from "@/components/GeneratedFigures";
 import ScreenshotSlot from "@/components/ScreenshotSlot";
 import type { ScreenshotAsset } from "@/lib/screenshots";
 import { figureSlotKey, screenshotSlotKey } from "@/lib/screenshots";
 import { resolveStepScreenshotSpec } from "@/lib/screenshots/spec";
 import { renderSpecToPng } from "@/lib/screenshots/render";
-import { runCommandForPractical, stepPromptLines, windowsPrompt } from "@/lib/terminalPrompt";
+import { executionPromptLines, stepPromptLines } from "@/lib/terminalPrompt";
+import { buildExecutionDescriptor } from "@/lib/execution-contract";
 
 type Props = {
   result: PracticalResult;
@@ -22,7 +28,7 @@ type Props = {
   /** Used only to label the run command in the IDE-output preview, so it
    *  matches what the PDF/DOCX exports show. */
   language?: string;
-  environment?: "linux" | "kali";
+  environment?: ResolvedPracticalEnvironment;
   /** Which desktop the auto-rendered terminal figures imitate. Undefined keeps
    *  the historical macOS chrome, so callers that predate the option are
    *  unaffected. */
@@ -98,6 +104,16 @@ export default function ResultSections({
   screenshotsRef.current = screenshots;
 
   const steps = result.steps;
+  const effectiveTerminalOs = terminalOs ?? "mac";
+  const terminalEnvironment = environment === "ide" ? "terminal" : environment;
+  const execution = buildExecutionDescriptor({
+    practicalNumber,
+    language,
+    code: result.code,
+    programInputs: result.execution?.inputLines,
+    environment,
+    terminalOs: effectiveTerminalOs
+  });
   const hasScreenshotSlots =
     Boolean(steps?.some((s) => s.screenshotHint)) || (result.figures?.length ?? 0) > 0;
 
@@ -117,7 +133,7 @@ export default function ResultSections({
         if (!step.screenshotHint) continue;
         const slotKey = screenshotSlotKey(practicalNumber, i);
         if (screenshotsRef.current?.[slotKey]) continue;
-        const spec = resolveStepScreenshotSpec(step, environment, terminalOs);
+        const spec = resolveStepScreenshotSpec(step, terminalEnvironment, effectiveTerminalOs);
         if (!spec) continue;
         const asset = await renderSpecToPng(spec);
         if (!cancelled && asset) onAutoFillScreenshot(slotKey, asset);
@@ -127,7 +143,7 @@ export default function ResultSections({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [steps, autoScreenshots, environment, terminalOs, practicalNumber, onAutoFillScreenshot]);
+  }, [steps, autoScreenshots, terminalEnvironment, effectiveTerminalOs, practicalNumber, onAutoFillScreenshot]);
 
   // Section-anchored figures (available in every environment, unlike step
   // screenshots). Indexed by the figure's position in result.figures so the
@@ -273,7 +289,13 @@ export default function ResultSections({
           <div className="space-y-3">
             {result.steps.map((step, i) => {
               const slotKey = screenshotSlotKey(practicalNumber, i);
-              const promptLines = stepPromptLines(step.command, environment, false, executionPath);
+              const promptLines = stepPromptLines(
+                step.command,
+                terminalEnvironment,
+                false,
+                executionPath,
+                effectiveTerminalOs
+              );
               return (
                 <div key={i}>
                   <pre className="code-block-dark overflow-x-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed">
@@ -306,7 +328,18 @@ export default function ResultSections({
         <Section title="Expected Output">
           <pre className="code-block-dark overflow-x-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed">
             <code>
-              <span className="block text-white">{windowsPrompt(executionPath)} {runCommandForPractical(practicalNumber, language)}</span>
+              {executionPromptLines(
+                execution,
+                environment,
+                effectiveTerminalOs,
+                false,
+                executionPath
+              ).map((line, index) => (
+                <span key={index} className="block text-white">{line}</span>
+              ))}
+              {execution.inputLines.map((line, index) => (
+                <span key={`input-${index}`} className="block text-[#d2a8ff]">{line}</span>
+              ))}
               <span className="block whitespace-pre-wrap break-words text-[#3ddc60]">
                 {result.expectedOutput}
               </span>

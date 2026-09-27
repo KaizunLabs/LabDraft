@@ -8,6 +8,7 @@ import { safeRedirectPath } from "@/lib/supabase/safe-redirect";
 import { createAdminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getOptionalUser } from "@/lib/supabase/session";
+import { DEFAULT_TERMINAL_OS, isTerminalOs } from "@/lib/ai-types";
 
 /**
  * Write side of /dashboard/settings.
@@ -47,6 +48,8 @@ export async function saveSettingsAction(formData: FormData): Promise<void> {
     );
     const url = new URL(back, "http://localhost");
     url.searchParams.set("saved", "1");
+    const rawTheme = String(formData.get("theme") ?? "");
+    url.searchParams.set("theme", THEMES.has(rawTheme) ? rawTheme : "system");
     redirect(`${url.pathname}${url.search}`);
   }
 
@@ -143,17 +146,41 @@ async function doSaveSettings(formData: FormData): Promise<SettingsResult> {
   // "" means "follow the system", which is stored as NULL rather than as a
   // third string — the CHECK constraint only permits light/dark/null.
   const theme = THEMES.has(rawTheme) ? rawTheme : null;
-
-  const row = {
-    user_id: userId,
-    institution_name: readText(formData, "institutionName") || null,
-    roll_number: readText(formData, "rollNumber") || null,
-    theme,
-    updated_at: new Date().toISOString()
-  };
+  const rawTerminalOs = String(formData.get("terminalOs") ?? "");
+  const terminalOs = isTerminalOs(rawTerminalOs) ? rawTerminalOs : DEFAULT_TERMINAL_OS;
 
   try {
     const supabase = createClient();
+    const { data: current, error: readError } = await supabase
+      .from("user_settings")
+      .select("preferences")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (readError) {
+      console.error("[LabDraft Settings] preference load failed:", {
+        code: readError.code,
+        message: readError.message
+      });
+      return { ok: false, error: settingsErrorMessage(readError) };
+    }
+
+    const existingPreferences =
+      current?.preferences &&
+      typeof current.preferences === "object" &&
+      !Array.isArray(current.preferences)
+        ? (current.preferences as Record<string, unknown>)
+        : {};
+
+    const row = {
+      user_id: userId,
+      institution_name: readText(formData, "institutionName") || null,
+      roll_number: readText(formData, "rollNumber") || null,
+      theme,
+      preferences: { ...existingPreferences, terminalOs },
+      updated_at: new Date().toISOString()
+    };
+
     let { error } = await supabase.from("user_settings").upsert(row, { onConflict: "user_id" });
 
     // 23503 = the profiles row the FK points at is missing. Backfill it and

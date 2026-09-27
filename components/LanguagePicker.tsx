@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search } from "@/lib/icons";
+import { useComboboxCommitFocus } from "@/hooks/useComboboxCommitFocus";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import {
   CORE_PRACTICAL_LANGUAGES,
@@ -40,6 +41,7 @@ export default function LanguagePicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const { refocusAfterCommit, shouldOpenOnFocus } = useComboboxCommitFocus(inputRef);
 
   const reactId = useId();
   const listboxId = `language-listbox-${reactId}`;
@@ -101,9 +103,9 @@ export default function LanguagePicker({
       }
       setQuery(selectedName);
       setOpen(false);
-      inputRef.current?.focus();
+      refocusAfterCommit();
     },
-    [onChange, onCustomValueChange]
+    [onChange, onCustomValueChange, refocusAfterCommit]
   );
 
   const selectIndex = useCallback(
@@ -235,7 +237,9 @@ export default function LanguagePicker({
           id={fieldId}
           value={query}
           onChange={handleInputChange}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            if (shouldOpenOnFocus()) setOpen(true);
+          }}
           onKeyDown={onKeyDown}
           type="text"
           role="combobox"
@@ -255,12 +259,12 @@ export default function LanguagePicker({
 
       {open ? (
         <div className="subject-pop">
-          <div ref={listRef} className="subject-pop-scroll">
+          <div ref={listRef} id={listboxId} role="listbox" className="subject-pop-scroll">
             {groups.length > 0 ? (
               groups.map((group) => (
                 <div key={group.label} role="group" aria-label={group.label}>
                   <p className="cmd-section-label">{group.label}</p>
-                  <ul role="listbox" id={`${listboxId}-${group.label}-list`} className="cmd-list">
+                  <ul role="presentation" className="cmd-list">
                     {group.items.map((item, idx) => {
                       const index = group.startIndex + idx;
                       return (
@@ -297,7 +301,7 @@ export default function LanguagePicker({
             ) : null}
 
             {isCustomCandidate ? (
-              <ul role="listbox" id={`${listboxId}-custom-list`} className="cmd-list">
+              <ul role="presentation" className="cmd-list">
                 <li role="none">
                   <button
                     type="button"

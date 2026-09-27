@@ -1,6 +1,11 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  DEFAULT_TERMINAL_OS,
+  isTerminalOs,
+  type TerminalOs
+} from "@/lib/ai-types";
 
 /**
  * Read side of /dashboard/settings.
@@ -19,6 +24,8 @@ export type UserSettings = {
   rollNumber: string;
   /** null = follow the device/system preference, which is the default. */
   theme: "light" | "dark" | null;
+  /** Default chrome used for generated terminal figures and exported screenshots. */
+  terminalOs: TerminalOs;
   /** Storage object path. Read-only here — see the note in the page. */
   institutionLogoPath: string | null;
 };
@@ -27,8 +34,18 @@ export const EMPTY_SETTINGS: UserSettings = {
   institutionName: "",
   rollNumber: "",
   theme: null,
+  terminalOs: DEFAULT_TERMINAL_OS,
   institutionLogoPath: null
 };
+
+export function readTerminalOsSetting(preferences: unknown): TerminalOs {
+  if (!preferences || typeof preferences !== "object" || Array.isArray(preferences)) {
+    return DEFAULT_TERMINAL_OS;
+  }
+
+  const terminalOs = (preferences as Record<string, unknown>).terminalOs;
+  return isTerminalOs(terminalOs) ? terminalOs : DEFAULT_TERMINAL_OS;
+}
 
 export async function getUserSettings(
   supabase: SupabaseClient,
@@ -37,7 +54,7 @@ export async function getUserSettings(
   try {
     const { data, error } = await supabase
       .from("user_settings")
-      .select("institution_name, roll_number, theme, institution_logo_path")
+      .select("institution_name, roll_number, theme, preferences, institution_logo_path")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -48,6 +65,7 @@ export async function getUserSettings(
       institution_name: string | null;
       roll_number: string | null;
       theme: string | null;
+      preferences: unknown;
       institution_logo_path: string | null;
     };
 
@@ -60,6 +78,7 @@ export async function getUserSettings(
         // the constraint, or by a future migration, must not become an
         // impossible union member.
         theme: row.theme === "light" || row.theme === "dark" ? row.theme : null,
+        terminalOs: readTerminalOsSetting(row.preferences),
         institutionLogoPath: row.institution_logo_path
       },
       degraded: false

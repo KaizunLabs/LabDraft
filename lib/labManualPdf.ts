@@ -1,19 +1,27 @@
 import jsPDF from "jspdf";
-import type { PracticalFigure, PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
+import type {
+  PracticalFigure,
+  PracticalResult,
+  PracticalSection,
+  ResolvedPracticalEnvironment,
+  TerminalOs,
+  TerminalStep
+} from "@/lib/ai-types";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { Branding } from "@/lib/branding";
 import type { ScreenshotAsset } from "@/lib/screenshots";
+import { buildExecutionDescriptor } from "@/lib/execution-contract";
+import { normalizeAlgorithmLines, normalizePdfText } from "@/lib/export-text";
 import {
+  executionPromptLines,
   isPromptLine,
-  runCommandForPractical,
-  stepPromptLines,
-  windowsPrompt
+  stepPromptLines
 } from "@/lib/terminalPrompt";
 
 /** Resolved rendering environment — "auto" is always resolved away by the
  *  caller (see lib/ai-types.ts's resolveEffectiveEnvironment) before it
  *  reaches these builders, so this module only ever sees a concrete choice. */
-export type PdfEnvironment = "ide" | "linux" | "kali";
+export type PdfEnvironment = ResolvedPracticalEnvironment;
 
 /** Attached screenshot images, keyed by lib/screenshots.ts's screenshotSlotKey
  *  (`${practicalNumber}:${stepIndex}`) — the same map the on-screen editor
@@ -122,34 +130,27 @@ function drawPageBorder(doc: jsPDF, box: ContentBox) {
   drawDoubleBorder(doc, box.borderX, box.borderY, box.borderW, box.borderH);
 }
 
-function appendNumberedAlgorithmLines(raw: string): string[] {
-  const lines = raw
-    .trim()
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  if (lines.length === 0) return ["—"];
-  const looksNumbered = lines.every((l) => /^\d+[\).\]]\s?/.test(l));
-  if (looksNumbered) return lines;
-  return lines.map((l, i) => `${i + 1}. ${l}`);
-}
-
 function buildTerminalSession(
   practicalNumber: number,
   language: string,
   output: string,
+  result: PracticalResult,
+  environment: PdfEnvironment,
+  terminalOs: TerminalOs,
   cwd?: string
 ): string {
-  const cmd = runCommandForPractical(practicalNumber, language);
-  // The user's custom execution path becomes the prompt's working directory
-  // (windowsPrompt falls back to the default desktop path when unset), so the
-  // session reads `PS C:\Projects\Python> python practical1.py` — one coherent
-  // line, instead of a path chip contradicting a hardcoded prompt below it.
-  const ps = windowsPrompt(cwd);
+  const execution = buildExecutionDescriptor({
+    practicalNumber,
+    language,
+    code: result.code,
+    programInputs: result.execution?.inputLines,
+    environment,
+    terminalOs
+  });
+  const promptLines = executionPromptLines(execution, environment, terminalOs, true, cwd);
   const body = output.trim() || "(no console output)";
-  // "_" as the idle cursor: "█" is outside WinAnsi and prints as garbage in
-  // jsPDF's built-in Courier.
-  return `${ps} ${cmd}\n${body}\n${ps} _`;
+  const inputLines = execution.inputLines.map((line) => `> ${line}`);
+  return [...promptLines, ...inputLines, body].join("\n");
 }
 
 /** Exported for direct unit testing of the pagination decision logic below —
@@ -181,7 +182,7 @@ function drawWrappedSerif(
   ctx.doc.setFont(FONT_SERIF, weight);
   ctx.doc.setFontSize(fontSize);
   ctx.doc.setTextColor(0, 0, 0);
-  const lines = ctx.doc.splitTextToSize(text, maxW) as string[];
+  const lines = ctx.doc.splitTextToSize(normalizePdfText(text), maxW) as string[];
   for (const line of lines) {
     if (y + lineHeight > ctx.box.innerBottom) {
       y = addPageWithBorder(ctx);
@@ -200,7 +201,7 @@ function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
   ctx.doc.setFontSize(12);
   ctx.doc.setTextColor(0, 0, 0);
   if (y + 16 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
-  ctx.doc.text(label, ctx.box.innerLeft, y);
+  ctx.doc.text(normalizePdfText(label), ctx.box.innerLeft, y);
   return y + 14;
 }
 
@@ -330,12 +331,12 @@ function wrapCodeLines(doc: jsPDF, code: string, maxW: number, monoSize: number)
  *  the loop in drawPracticalBody) — used only to decide, before drawing
  *  anything, whether the whole section fits in the remaining page space. */
 export function measureAlgorithmHeight(doc: jsPDF, algorithm: string, maxW: number): number {
-  const algoLines = appendNumberedAlgorithmLines(algorithm);
+  const algoLines = normalizeAlgorithmLines(algorithm);
   doc.setFont(FONT_SERIF, "normal");
   doc.setFontSize(11);
   let lines = 0;
   for (const line of algoLines) {
-    lines += (doc.splitTextToSize(line, maxW) as string[]).length;
+    lines += (doc.splitTextToSize(normalizePdfText(line), maxW) as string[]).length;
   }
   return SECTION_HEADING_H + lines * 14 + 8; // 14 = body line height, 8 = trailing spacer — must match the draw loop below
 }
@@ -400,7 +401,7 @@ function wrapTerminalVisualLines(doc: jsPDF, session: string, maxW: number, mono
   const out: string[] = [];
   const maxChars = Math.max(1, Math.floor(maxW / monoCharWidth(doc, monoSize)));
 
-  for (const row of session.split(/\r?\n/)) {
+  for (const row of normalizePdfText(session).split(/\r?\n/)) {
     const text = row.length ? row : " ";
     if (text.length <= maxChars) {
       out.push(text);
@@ -417,16 +418,26 @@ function wrapTerminalVisualLines(doc: jsPDF, session: string, maxW: number, mono
  *  padX/padY/barH/monoSize/lineH here must stay in sync with drawTerminalBlock's
  *  own constants. */
 export function measureTerminalBlockHeight(doc: jsPDF, session: string, maxW: number): number {
+  return SECTION_HEADING_H + measureTerminalBoxHeight(doc, session, maxW);
+}
+
+/** Terminal box only, without the Output section heading. */
+function measureTerminalBoxHeight(doc: jsPDF, session: string, maxW: number): number {
   const padX = 10;
   const padY = 10;
   const barH = 18;
   const monoSize = 8.5;
   const lineH = 10.5;
   const lines = wrapTerminalVisualLines(doc, session, maxW - padX * 2, monoSize);
-  return SECTION_HEADING_H + barH + padY * 2 + Math.max(lineH, lines.length * lineH);
+  return barH + padY * 2 + Math.max(lineH, lines.length * lineH) + 12;
 }
 
-function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
+function drawTerminalBlock(
+  ctx: LayoutCtx,
+  session: string,
+  y: number,
+  terminalOs: TerminalOs = "mac"
+): number {
   const padX = 10;
   const padY = 10;
   const barH = 18;
@@ -460,22 +471,28 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
     ctx.doc.setFillColor(topBarColor[0], topBarColor[1], topBarColor[2]);
     ctx.doc.rect(ctx.box.innerLeft, y, ctx.box.innerWidth, barH, "F");
 
-    const dotY = y + barH / 2 + 1;
-    const dots: [number, number, number][] = [
-      [237, 106, 94],
-      [245, 191, 79],
-      [97, 197, 98]
-    ];
-    let dx = ctx.box.innerLeft + 12;
-    for (const [r, g, b] of dots) {
-      ctx.doc.setFillColor(r, g, b);
-      ctx.doc.circle(dx, dotY, 2.8, "F");
-      dx += 11;
-    }
     ctx.doc.setFont(FONT_SERIF, "normal");
     ctx.doc.setFontSize(8);
     ctx.doc.setTextColor(160, 160, 165);
-    ctx.doc.text("Terminal", ctx.box.innerLeft + 52, y + barH - 5);
+    if (terminalOs === "mac") {
+      const dotY = y + barH / 2 + 1;
+      const dots: [number, number, number][] = [
+        [237, 106, 94],
+        [245, 191, 79],
+        [97, 197, 98]
+      ];
+      let dx = ctx.box.innerLeft + 12;
+      for (const [r, g, b] of dots) {
+        ctx.doc.setFillColor(r, g, b);
+        ctx.doc.circle(dx, dotY, 2.8, "F");
+        dx += 11;
+      }
+      ctx.doc.text("Terminal", ctx.box.innerLeft + 52, y + barH - 5);
+    } else {
+      ctx.doc.text("Windows PowerShell", ctx.box.innerLeft + 10, y + barH - 5);
+      ctx.doc.setFont(FONT_MONO, "normal");
+      ctx.doc.text("-   []   x", ctx.box.innerRight - 54, y + barH - 5);
+    }
 
     ctx.doc.setFont(FONT_MONO, "normal");
     ctx.doc.setFontSize(monoSize);
@@ -508,13 +525,13 @@ function drawTerminalBlock(ctx: LayoutCtx, session: string, y: number): number {
  *  ASCII-safe prompt variant; DOCX and the on-screen preview use the real one. */
 function buildStepSessionText(
   step: TerminalStep,
-  environment: "linux" | "kali",
-  cwd?: string
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
+  cwd?: string,
+  terminalOs: TerminalOs = "mac"
 ): string {
-  return [...stepPromptLines(step.command, environment, true), step.observation].join("\n");
+  return [...stepPromptLines(step.command, environment, true, cwd, terminalOs), step.observation].join("\n");
 }
 
-const SCREENSHOT_PLACEHOLDER_H = 90;
 const SCREENSHOT_MAX_H = 260;
 const SCREENSHOT_GAP_AFTER = 12;
 
@@ -523,16 +540,15 @@ const SCREENSHOT_CAPTION_H = 14;
 
 /** Pure measurement mirror of drawScreenshotSlot's height (+ trailing gap). */
 function measureScreenshotSlotHeight(asset: ScreenshotAsset | undefined, innerWidth: number): number {
-  if (!asset) return SCREENSHOT_PLACEHOLDER_H + SCREENSHOT_GAP_AFTER;
+  if (!asset) return 0;
   const scale = Math.min(1, innerWidth / asset.width);
   return Math.min(SCREENSHOT_MAX_H, asset.height * scale) + SCREENSHOT_CAPTION_H + SCREENSHOT_GAP_AFTER;
 }
 
 /**
- * Draws either the attached screenshot image (scaled to fit the content
- * width, capped in height) or, when none is attached yet, a dashed
- * placeholder box labeled with the step's screenshotHint — the explicit
- * "drop your real capture here" affordance the AI can't fabricate honestly.
+ * Draws an attached screenshot image, scaled to fit the content width. A
+ * missing or corrupt asset is omitted so exported manuals never contain
+ * unfinished placeholder boxes.
  */
 function drawScreenshotSlot(
   ctx: LayoutCtx,
@@ -542,44 +558,33 @@ function drawScreenshotSlot(
 ): number {
   const innerWidth = ctx.box.innerWidth;
 
-  if (asset) {
-    const scale = Math.min(1, innerWidth / asset.width);
-    const w = asset.width * scale;
-    const h = Math.min(SCREENSHOT_MAX_H, asset.height * scale);
-    const captionH = 14;
-    if (y + h + captionH > ctx.box.innerBottom) y = addPageWithBorder(ctx);
-    try {
-      // Centered within the content width when narrower than the column.
-      const x = ctx.box.innerLeft + (innerWidth - w) / 2;
-      ctx.doc.addImage(asset.dataUrl, asset.format, x, y, w, h, undefined, "MEDIUM");
-    } catch {
-      // A corrupt/unsupported image shouldn't sink the whole export — the
-      // slot simply stays blank rather than throwing.
-    }
-    // "Figure: <label>" caption under the image.
-    ctx.doc.setFont(FONT_SERIF, "italic");
-    ctx.doc.setFontSize(9);
-    ctx.doc.setTextColor(110, 110, 110);
-    ctx.doc.text(`Figure: ${hint}`, ctx.box.innerLeft + innerWidth / 2, y + h + 10, { align: "center" });
-    ctx.doc.setTextColor(0, 0, 0);
-    return y + h + captionH + SCREENSHOT_GAP_AFTER;
-  }
+  if (!asset) return y;
 
-  const h = SCREENSHOT_PLACEHOLDER_H;
-  if (y + h > ctx.box.innerBottom) y = addPageWithBorder(ctx);
-  ctx.doc.setDrawColor(180, 180, 180);
-  ctx.doc.setLineWidth(0.8);
-  ctx.doc.setLineDashPattern([3, 2], 0);
-  ctx.doc.roundedRect(ctx.box.innerLeft, y, innerWidth, h, 4, 4, "S");
-  ctx.doc.setLineDashPattern([], 0);
+  const scale = Math.min(1, innerWidth / asset.width);
+  const w = asset.width * scale;
+  const h = Math.min(SCREENSHOT_MAX_H, asset.height * scale);
+  const originalY = y;
+  const originalPage = ctx.doc.getCurrentPageInfo().pageNumber;
+  const originalPageCount = ctx.doc.getNumberOfPages();
+  if (y + h + SCREENSHOT_CAPTION_H > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+  try {
+    const x = ctx.box.innerLeft + (innerWidth - w) / 2;
+    ctx.doc.addImage(asset.dataUrl, asset.format, x, y, w, h, undefined, "MEDIUM");
+  } catch {
+    if (ctx.doc.getNumberOfPages() > originalPageCount) {
+      ctx.doc.deletePage(ctx.doc.getNumberOfPages());
+      ctx.doc.setPage(originalPage);
+    }
+    return originalY;
+  }
   ctx.doc.setFont(FONT_SERIF, "italic");
-  ctx.doc.setFontSize(9.5);
-  ctx.doc.setTextColor(120, 120, 120);
-  ctx.doc.text(`[Insert screenshot: ${hint}]`, ctx.box.innerLeft + innerWidth / 2, y + h / 2, {
+  ctx.doc.setFontSize(9);
+  ctx.doc.setTextColor(110, 110, 110);
+  ctx.doc.text(normalizePdfText(`Figure: ${hint}`), ctx.box.innerLeft + innerWidth / 2, y + h + 10, {
     align: "center"
   });
   ctx.doc.setTextColor(0, 0, 0);
-  return y + h + SCREENSHOT_GAP_AFTER;
+  return y + h + SCREENSHOT_CAPTION_H + SCREENSHOT_GAP_AFTER;
 }
 
 /**
@@ -597,11 +602,12 @@ function drawScreenshotSlot(
 function drawStepsBlock(
   ctx: LayoutCtx,
   steps: TerminalStep[],
-  environment: "linux" | "kali",
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
   screenshots: ScreenshotMap | undefined,
   practicalNumber: number,
   y: number,
-  executionPath?: string
+  executionPath?: string,
+  terminalOs: TerminalOs = "mac"
 ): number {
   const execPath = executionPath?.trim();
 
@@ -609,16 +615,16 @@ function drawStepsBlock(
     const step = steps[i];
     // The path is the prompt's working directory now, so every step's prompt
     // already carries it — no separate chip to draw or measure per step.
-    const sessionText = buildStepSessionText(step, environment, execPath);
+    const sessionText = buildStepSessionText(step, environment, execPath, terminalOs);
     const asset = screenshots?.[`${practicalNumber}:${i}`];
 
     const stepHeight =
-      measureTerminalBlockHeight(ctx.doc, sessionText, ctx.box.innerWidth) +
-      (step.screenshotHint ? measureScreenshotSlotHeight(asset, ctx.box.innerWidth) : 0);
+      measureTerminalBoxHeight(ctx.doc, sessionText, ctx.box.innerWidth) +
+      (step.screenshotHint && asset ? measureScreenshotSlotHeight(asset, ctx.box.innerWidth) : 0);
     y = ensureSectionFits(ctx, y, stepHeight);
 
-    y = drawTerminalBlock(ctx, sessionText, y);
-    if (step.screenshotHint) {
+    y = drawTerminalBlock(ctx, sessionText, y, terminalOs);
+    if (step.screenshotHint && asset) {
       y = drawScreenshotSlot(ctx, step.screenshotHint, asset, y);
     }
   }
@@ -627,9 +633,8 @@ function drawStepsBlock(
 
 /**
  * Draws the section-anchored figures for one section (see PracticalFigure).
- * Reuses drawScreenshotSlot verbatim, so a figure and a step screenshot are
- * laid out, captioned, paginated and placeholder-ed identically — a figure is
- * just a screenshot with a different anchor.
+ * Reuses drawScreenshotSlot verbatim, so an attached figure and an attached
+ * step screenshot are laid out, captioned, and paginated identically.
  */
 function drawFiguresForSection(
   ctx: LayoutCtx,
@@ -643,6 +648,7 @@ function drawFiguresForSection(
   figures.forEach((figure, index) => {
     if (figure.section !== section) return;
     const asset = screenshots?.[`${practicalNumber}:f${index}`];
+    if (!asset) return;
     y = ensureSectionFits(ctx, y, measureScreenshotSlotHeight(asset, ctx.box.innerWidth));
     y = drawScreenshotSlot(ctx, figure.caption, asset, y);
   });
@@ -658,25 +664,27 @@ function drawPracticalBody(
   subject?: string,
   executionPath?: string,
   environment: PdfEnvironment = "ide",
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  terminalOs: TerminalOs = "mac"
 ): void {
   let y = ctx.box.innerTop + 8;
 
   ctx.doc.setFont(FONT_SERIF, "bold");
   ctx.doc.setFontSize(11);
   ctx.doc.setTextColor(0, 0, 0);
-  ctx.doc.text(practicalLabel, ctx.box.innerLeft, y);
+  ctx.doc.text(normalizePdfText(practicalLabel), ctx.box.innerLeft, y);
   if (subject?.trim()) {
-    ctx.doc.text(subject.trim(), ctx.box.innerRight, y, { align: "right" });
+    ctx.doc.text(normalizePdfText(subject.trim()), ctx.box.innerRight, y, { align: "right" });
   }
   y += 18;
 
+  const problemStatement = (result.problemStatement ?? result.aim ?? "").trim();
   const aimText = (result.aim ?? "").trim();
-  const heading = aimText ? `${practicalNumber}. ${aimText}` : `${practicalNumber}.`;
+  const heading = problemStatement ? `${practicalNumber}. ${problemStatement}` : `${practicalNumber}.`;
   y = drawWrappedSerif(ctx, heading, ctx.box.innerLeft, y, ctx.box.innerWidth, 13, 15, "bold");
   y += 10;
 
-  if (aimText) {
+  if (aimText && normalizePdfText(aimText).toLowerCase() !== normalizePdfText(problemStatement).toLowerCase()) {
     y = drawSectionLabel(ctx, "Aim", y);
     y = drawWrappedSerif(ctx, aimText, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     y += 10;
@@ -696,7 +704,7 @@ function drawPracticalBody(
     // immediately overflowing into a stranded one-line orphan.
     y = ensureSectionFits(ctx, y, measureAlgorithmHeight(ctx.doc, result.algorithm, ctx.box.innerWidth));
     y = drawSectionLabel(ctx, "Algorithm", y);
-    const algoLines = appendNumberedAlgorithmLines(result.algorithm);
+    const algoLines = normalizeAlgorithmLines(result.algorithm);
     for (const line of algoLines) {
       y = drawWrappedSerif(ctx, line, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     }
@@ -734,7 +742,12 @@ function drawPracticalBody(
       y,
       measureTerminalBlockHeight(
         ctx.doc,
-        buildStepSessionText(result.steps[0], environment === "kali" ? "kali" : "linux", execPath),
+        buildStepSessionText(
+          result.steps[0],
+          environment === "ide" ? "terminal" : environment,
+          execPath,
+          terminalOs
+        ),
         ctx.box.innerWidth
       )
     );
@@ -742,11 +755,12 @@ function drawPracticalBody(
     y = drawStepsBlock(
       ctx,
       result.steps,
-      environment === "kali" ? "kali" : "linux",
+      environment === "ide" ? "terminal" : environment,
       screenshots,
       practicalNumber,
       y,
-      execPath
+      execPath,
+      terminalOs
     );
     y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
   } else if (result.expectedOutput?.trim()) {
@@ -756,11 +770,19 @@ function drawPracticalBody(
       practicalNumber,
       language,
       result.expectedOutput,
+      result,
+      environment,
+      terminalOs,
       executionPath?.trim()
     );
-    y = ensureSectionFits(ctx, y, measureTerminalBlockHeight(ctx.doc, terminalText, ctx.box.innerWidth));
+    const outputAndConclusionHeight =
+      measureTerminalBlockHeight(ctx.doc, terminalText, ctx.box.innerWidth) +
+      (result.conclusion?.trim()
+        ? measureSerifSectionHeight(ctx.doc, result.conclusion.trim(), ctx.box.innerWidth)
+        : 0);
+    y = ensureSectionFits(ctx, y, outputAndConclusionHeight);
     y = drawSectionLabel(ctx, "Output:", y);
-    y = drawTerminalBlock(ctx, terminalText, y);
+    y = drawTerminalBlock(ctx, terminalText, y, terminalOs);
     y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
   }
 
@@ -843,7 +865,7 @@ function drawFooterAllPages(doc: jsPDF, branding?: Branding, madeOn?: string) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
   const h = doc.internal.pageSize.getHeight();
-  const rollNo = branding?.rollNo.trim() ?? "";
+  const rollNo = normalizePdfText(branding?.rollNo.trim() ?? "");
 
   for (let p = 1; p <= n; p++) {
     doc.setPage(p);
@@ -894,7 +916,10 @@ function drawCoverPage(
   y += 44;
 
   ctx.doc.setFontSize(18);
-  const subjectLines = ctx.doc.splitTextToSize(subject.trim() || "—", ctx.box.innerWidth - 40) as string[];
+  const subjectLines = ctx.doc.splitTextToSize(
+    normalizePdfText(subject.trim() || "-"),
+    ctx.box.innerWidth - 40
+  ) as string[];
   for (const line of subjectLines) {
     ctx.doc.text(line, centerX, y, { align: "center" });
     y += 24;
@@ -903,7 +928,7 @@ function drawCoverPage(
 
   ctx.doc.setFont(FONT_SERIF, "normal");
   ctx.doc.setFontSize(12);
-  ctx.doc.text(`${metaLine}   •   ${count} Practical${count !== 1 ? "s" : ""}`, centerX, y, {
+  ctx.doc.text(normalizePdfText(`${metaLine} - ${count} Practical${count !== 1 ? "s" : ""}`), centerX, y, {
     align: "center"
   });
   y += 18;
@@ -935,10 +960,10 @@ function drawTableOfContents(
 
   for (const entry of entries) {
     if (y + 16 > ctx.box.innerBottom) break; // >20 entries won't happen (bulk cap), but be safe
-    const aimOneLine = entry.aim.replace(/\s+/g, " ").trim();
+    const aimOneLine = normalizePdfText(entry.aim).replace(/\s+/g, " ").trim();
     let label = `${entry.practicalNumber}. ${aimOneLine}`;
     const lines = ctx.doc.splitTextToSize(label, aimMaxW) as string[];
-    if (lines.length > 1) label = lines[0].replace(/\s+\S*$/, "") + "…";
+    if (lines.length > 1) label = lines[0].replace(/\s+\S*$/, "") + "...";
     ctx.doc.text(label, ctx.box.innerLeft, y);
     ctx.doc.text(String(entry.page), pageColX, y, { align: "right" });
     y += 16;
@@ -980,7 +1005,7 @@ function drawCertificatePage(ctx: LayoutCtx, branding: Branding | undefined, sub
   }
 
   ctx.doc.setTextColor(0, 0, 0);
-  const institution = branding?.institution.trim() ?? "";
+  const institution = normalizePdfText(branding?.institution.trim() ?? "");
   if (institution) {
     ctx.doc.setFont(FONT_SERIF, "bold");
     ctx.doc.setFontSize(20);
@@ -1004,12 +1029,12 @@ function drawCertificatePage(ctx: LayoutCtx, branding: Branding | undefined, sub
   ctx.doc.line(centerX - 78, y, centerX + 78, y);
   y += 46;
 
-  const rollNo = branding?.rollNo.trim() ?? "";
+  const rollNo = normalizePdfText(branding?.rollNo.trim() ?? "");
   const statement =
     `This is to certify that Mr./Ms. ______________________________________ ` +
     `Enrollment No. ${rollNo || "____________________"} of ________________________ Department ` +
     `has satisfactorily completed the practical work in ` +
-    `${subject.trim() || "________________________________"} as prescribed by the institution ` +
+    `${normalizePdfText(subject.trim()) || "________________________________"} as prescribed by the institution ` +
     `during the academic year 20____ - 20____.`;
   ctx.doc.setFont(FONT_SERIF, "normal");
   ctx.doc.setFontSize(12);
@@ -1103,11 +1128,11 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
   ctx.doc.setFont(FONT_SERIF, "normal");
   ctx.doc.setFontSize(bodyFontSize);
   entries.forEach((entry, i) => {
-    const title = entry.aim.replace(/\s+/g, " ").trim() || "—";
+    const title = normalizePdfText(entry.aim).replace(/\s+/g, " ").trim() || "-";
     let lines = ctx.doc.splitTextToSize(title, titleW - 20) as string[];
     if (lines.length > maxTitleLines) {
       lines = lines.slice(0, maxTitleLines);
-      lines[maxTitleLines - 1] = lines[maxTitleLines - 1].replace(/\s+\S*$/, "") + " …";
+      lines[maxTitleLines - 1] = lines[maxTitleLines - 1].replace(/\s+\S*$/, "") + " ...";
     }
     const rowH = 10 + lines.length * lineH;
     if (y + rowH > ctx.box.innerBottom) return; // capped by bulk limit; stay on the page
@@ -1156,7 +1181,8 @@ export function buildSinglePracticalPdf(
   branding?: Branding,
   executionPath?: string,
   environment: PdfEnvironment = "ide",
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  terminalOs: TerminalOs = "mac"
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1188,12 +1214,13 @@ export function buildSinglePracticalPdf(
     subject,
     executionPath,
     environment,
-    screenshots
+    screenshots,
+    terminalOs
   );
 
   if (indexPage !== null) {
     doc.setPage(indexPage);
-    drawIndexPage(ctx, [{ practicalNumber, aim: result.aim ?? "", page: bodyStartPage }]);
+    drawIndexPage(ctx, [{ practicalNumber, aim: result.problemStatement ?? result.aim ?? "", page: bodyStartPage }]);
   }
 
   drawLogoAllPages(doc, branding, certPage);
@@ -1207,7 +1234,7 @@ export function buildSinglePracticalPdf(
 export function measureSerifSectionHeight(doc: jsPDF, text: string, maxW: number): number {
   doc.setFont(FONT_SERIF, "normal");
   doc.setFontSize(11);
-  const lines = (doc.splitTextToSize(text, maxW) as string[]).length;
+  const lines = (doc.splitTextToSize(normalizePdfText(text), maxW) as string[]).length;
   return SECTION_HEADING_H + lines * 14 + 10;
 }
 
@@ -1229,9 +1256,9 @@ function drawGeneralPracticalBody(
   ctx.doc.setFont(FONT_SERIF, "bold");
   ctx.doc.setFontSize(11);
   ctx.doc.setTextColor(0, 0, 0);
-  ctx.doc.text(`Practical - ${practicalNumber}`, ctx.box.innerLeft, y);
+  ctx.doc.text(normalizePdfText(`Practical - ${practicalNumber}`), ctx.box.innerLeft, y);
   if (subject?.trim()) {
-    ctx.doc.text(subject.trim(), ctx.box.innerRight, y, { align: "right" });
+    ctx.doc.text(normalizePdfText(subject.trim()), ctx.box.innerRight, y, { align: "right" });
   }
   y += 18;
 
@@ -1253,6 +1280,7 @@ function drawGeneralPracticalBody(
     // is the section index (see GeneralPracticalSection.figure).
     if (section.figure) {
       const asset = screenshots?.[`${practicalNumber}:f${index}`];
+      if (!asset) return;
       y = ensureSectionFits(ctx, y, measureScreenshotSlotHeight(asset, ctx.box.innerWidth));
       y = drawScreenshotSlot(ctx, section.figure.caption, asset, y);
     }
@@ -1308,7 +1336,8 @@ export function buildCombinedLabManualPdf(
   branding?: Branding,
   executionPath?: string,
   environment: PdfEnvironment = "ide",
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  terminalOs: TerminalOs = "mac"
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1349,11 +1378,12 @@ export function buildCombinedLabManualPdf(
       subject,
       executionPath,
       environment,
-      screenshots
+      screenshots,
+      terminalOs
     );
     tocEntries.push({
       practicalNumber: item.practicalNumber,
-      aim: item.result.aim ?? "",
+      aim: item.result.problemStatement ?? item.result.aim ?? "",
       page: startPage_
     });
   });

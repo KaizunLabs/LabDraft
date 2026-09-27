@@ -87,6 +87,7 @@ export default function PracticalBulkForm({
     setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
+    figureRenderState,
     attachScreenshot,
     autoAttachScreenshot,
     removeScreenshot,
@@ -114,7 +115,6 @@ export default function PracticalBulkForm({
     bulkError,
     bulkResults,
     failedItems,
-    restoredDraft,
     handleGenerateAll,
     retryFailed,
     cancelBulk,
@@ -184,7 +184,7 @@ export default function PracticalBulkForm({
 
       <section className="card-ld card-ld-static hover:!translate-y-0">
         <EngineeringDecoration className="pointer-events-none absolute -right-4 -top-2 hidden h-[190px] w-[230px] opacity-[0.16] sm:block" />
-        <div className="relative grid gap-6">
+        <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div className="block">
             <div className="mb-1 flex items-center justify-between">
               <label htmlFor="bulk-subject" className="text-sm font-medium text-ld-text2">
@@ -210,7 +210,7 @@ export default function PracticalBulkForm({
           </div>
 
           <div className="block">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={generationMode === "single" ? "bulk-language" : "bulk-stack"}
                 className="text-sm font-medium text-ld-text2"
@@ -486,17 +486,14 @@ export default function PracticalBulkForm({
           </h2>
           <p className="mt-1 text-sm text-ld-text2">
             {bulkResults.length} practical{bulkResults.length !== 1 ? "s" : ""} generated in order.
-            {restoredDraft ? " (Restored from your last session.)" : ""}
           </p>
 
           {bulkResults.some((item) => item.result.steps && item.result.steps.length > 0) ? (
             <div className="mt-4 space-y-2">
               {exportItems.map((item, index) =>
                 item.result.steps && item.result.steps.length > 0 ? (
-                  // Composite key: numbering uniqueness is enforced before a
-                  // run starts (validateBulkNumbering), but a restored draft
-                  // predating that check could still hold duplicates, and
-                  // duplicate React keys mis-associate open/closed state.
+                  // Composite key keeps details state stable even if imported
+                  // numbering is corrected between generation attempts.
                   <details key={`${item.practicalNumber}-${index}`} className="panel-ld">
                     <summary className="cursor-pointer text-sm font-medium text-ld-text">
                       Practical {item.practicalNumber} — review Output & attach screenshots
@@ -534,7 +531,9 @@ export default function PracticalBulkForm({
               items={exportItems}
               executionPath={activeExecutionPath}
               environment={effectiveBulkEnvironment}
+              terminalOs={bulkTerminalOs}
               screenshots={screenshots}
+              disabled={!figureRenderState.ready}
             />
             <DownloadDocxButton
               variant="combined"
@@ -542,10 +541,23 @@ export default function PracticalBulkForm({
               language={effectiveBulkLanguage}
               items={exportItems}
               environment={effectiveBulkEnvironment}
+              terminalOs={bulkTerminalOs}
               screenshots={screenshots}
               executionPath={activeExecutionPath}
+              disabled={!figureRenderState.ready}
             />
           </div>
+          {figureRenderState.rendering ? (
+            <p className="mt-2 text-xs text-ld-text2">
+              Preparing generated figures before export…
+            </p>
+          ) : figureRenderState.failedSlotKeys.length > 0 ? (
+            <p className="mt-2 text-xs text-ld-text2">
+              {figureRenderState.failedSlotKeys.length} figure
+              {figureRenderState.failedSlotKeys.length === 1 ? "" : "s"} could not be rendered and
+              will be omitted from the export.
+            </p>
+          ) : null}
         </section>
       ) : null}
     </div>

@@ -62,6 +62,18 @@ export function saveBranding(branding: Branding): boolean {
   }
 }
 
+/**
+ * Applies signed-in account branding without disturbing per-document choices
+ * such as the uploaded logo, certificate, or index toggles.
+ */
+export function mergeAccountBranding(
+  branding: Branding,
+  institution: string,
+  rollNo: string
+): Branding {
+  return { ...branding, institution, rollNo };
+}
+
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

@@ -114,7 +114,7 @@ export default async function SettingsPage({
         </p>
       )}
 
-      <SettingsForm settings={settings} email={email} />
+      <SettingsForm settings={settings} email={email} syncBrowserPreferences={!degraded} />
     </main>
   );
 }

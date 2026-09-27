@@ -1,6 +1,6 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-09-21
+Last Updated: 2026-09-27
 
 ## Tech Stack
 
@@ -9,11 +9,11 @@ Last Updated: 2026-09-21
 - **Styling & UI Shell:** Vanilla CSS with token-driven design system (`app/globals.css`), retractable overlay sidebar, three-zone header, background grain texture, unified Lucide icon registry (`lib/icons.ts`)
 - **AI Providers:** Groq (primary) → Gemini → OpenRouter `:free` → controlled temporary-capacity error. NVIDIA is diagnostic-only. The AI Gateway manages free-only routing, health cooldowns, concurrency slots, and structured telemetry (`lib/ai/`).
 - **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio / figure canvas capture)
-- **File Parsing:** `pdf-parse`, `mammoth` (DOCX), `adm-zip`, `exceljs`
+- **File Parsing:** dynamically imported `unpdf` (PDF, with a 4 MB cap), `mammoth` (DOCX), `adm-zip`, `exceljs`
 - **Code Execution:** Piston sandbox (optional, via `PISTON_URL` for Code Studio execution)
 - **Rate Limiting:** In-memory + optional Upstash Redis / Vercel KV REST
 - **Analytics:** `@vercel/analytics`
-- **Tests:** Vitest (`npm test`, 50 test files, 762 tests passing)
+- **Tests:** Vitest (`npm test`, 55 test files, 789 tests passing)
 
 ---
 
@@ -172,5 +172,8 @@ Supabase provides authentication and persistent server-side storage:
 
 - **Client Execution**: Rendered entirely in browser memory (`lib/labManualPdf.ts` via jsPDF, `lib/labManualDocx.ts` via docx).
 - **Monospaced Code Styling**: Code blocks render in `Courier-Bold` monospace face across both PDF and DOCX exports.
-- **Terminal Skins**: Screenshot slots render user-uploaded images or canvas-synthesized terminal outputs matching either **macOS** or **Windows Terminal** styling.
+- **Execution Contract**: `lib/execution-contract.ts` derives code filename, Java entry point, compile/run command, shell chaining, and represented stdin for preview, figure reconciliation, PDF, and DOCX.
+- **Terminal Skins**: Screenshot slots render user-uploaded images or canvas-synthesized terminal/VS Code outputs matching explicit **macOS** or **Windows** styling.
+- **Figure Export Boundary**: `hooks/useAutoFigures.ts` settles headless bulk figure rendering before downloads enable. Exporters embed only valid assets and reserve no space for absent/corrupt figures.
+- **Output State Boundary**: Completed bulk output is session-only and visible only while its `generationResultFingerprint` matches every defining input. Legacy persisted output keys are removed; form drafts remain a separate concern.
 - **Branding Front Matter**: Optional certificate page, 5-column table of contents index, custom institution logos, and enrolment identifiers.

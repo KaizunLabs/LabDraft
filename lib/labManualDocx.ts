@@ -1,12 +1,10 @@
 import {
   AlignmentType,
-  BorderStyle,
   Document,
   Footer,
   Header,
   HeadingLevel,
   ImageRun,
-  Packer,
   PageBreak,
   PageNumber,
   Paragraph,
@@ -14,11 +12,20 @@ import {
   TabStopType,
   TextRun
 } from "docx";
-import type { PracticalFigure, PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
+import type {
+  PracticalFigure,
+  PracticalResult,
+  PracticalSection,
+  ResolvedPracticalEnvironment,
+  TerminalOs,
+  TerminalStep
+} from "@/lib/ai-types";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
 import type { ScreenshotAsset } from "@/lib/screenshots";
-import { isPromptLine, stepPromptLines } from "@/lib/terminalPrompt";
+import { buildExecutionDescriptor } from "@/lib/execution-contract";
+import { normalizeAlgorithmLines } from "@/lib/export-text";
+import { executionPromptLines, isPromptLine, stepPromptLines } from "@/lib/terminalPrompt";
 
 /** Attached screenshot images, keyed by lib/screenshots.ts's screenshotSlotKey
  *  (`${practicalNumber}:${stepIndex}`) — the same map the PDF exporter and
@@ -173,29 +180,15 @@ function terminalParagraphs(lines: string[]): Paragraph[] {
 
 function terminalStepParagraphs(
   step: TerminalStep,
-  environment: "linux" | "kali",
-  cwd?: string
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
+  cwd?: string,
+  terminalOs: TerminalOs = "mac"
 ): Paragraph[] {
   const lines = [
-    ...stepPromptLines(step.command, environment, false, cwd),
+    ...stepPromptLines(step.command, environment, false, cwd, terminalOs),
     ...step.observation.split(/\r?\n/)
   ];
   return terminalParagraphs(lines);
-}
-
-/** Bordered, italic "[Insert screenshot: ...]" placeholder — the explicit
- *  affordance for a real capture the AI can't fabricate honestly. Replaced
- *  by screenshotImageParagraph below once the student attaches one. */
-function screenshotPlaceholderParagraph(hint: string): Paragraph {
-  const border = { style: BorderStyle.DASHED, size: 6, color: "B4B4B4", space: 4 };
-  return new Paragraph({
-    spacing: { before: 80, after: 120 },
-    border: { top: border, bottom: border, left: border, right: border },
-    alignment: AlignmentType.CENTER,
-    children: [
-      new TextRun({ text: `[Insert screenshot: ${hint}]`, italics: true, size: 20, color: "787878", font: BODY_FONT })
-    ]
-  });
 }
 
 /** Max width kept for an embedded screenshot (docx twips-independent — this
@@ -216,7 +209,7 @@ function screenshotCaptionParagraph(hint: string): Paragraph {
   });
 }
 
-function screenshotImageParagraph(asset: ScreenshotAsset): Paragraph {
+function screenshotImageParagraph(asset: ScreenshotAsset): Paragraph | null {
   const scale = Math.min(1, SCREENSHOT_MAX_W_PX / asset.width, SCREENSHOT_MAX_H_PX / asset.height);
   const width = Math.max(1, Math.round(asset.width * scale));
   const height = Math.max(1, Math.round(asset.height * scale));
@@ -232,40 +225,35 @@ function screenshotImageParagraph(asset: ScreenshotAsset): Paragraph {
       ]
     });
   } catch {
-    // A corrupt image shouldn't sink the whole export — fall back to the
-    // placeholder text instead of throwing.
-    return screenshotPlaceholderParagraph("attachment could not be embedded");
+    return null;
   }
 }
 
 /** Renders a terminal-environment Output section: one dark terminal block
- *  per step, each followed by a screenshot slot (attached image or
- *  placeholder) when the step has a screenshotHint. */
+ *  per step, each followed by its attached screenshot when available. */
 function stepsParagraphs(
   steps: TerminalStep[],
-  environment: "linux" | "kali",
+  environment: Exclude<ResolvedPracticalEnvironment, "ide">,
   practicalNumber: number,
   screenshots?: ScreenshotMap,
-  cwd?: string
+  cwd?: string,
+  terminalOs: TerminalOs = "mac"
 ): Paragraph[] {
   const children: Paragraph[] = [];
   steps.forEach((step, index) => {
-    children.push(...terminalStepParagraphs(step, environment, cwd));
+    children.push(...terminalStepParagraphs(step, environment, cwd, terminalOs));
     if (step.screenshotHint) {
       const asset = screenshots?.[`${practicalNumber}:${index}`];
       if (asset) {
-        children.push(screenshotImageParagraph(asset), screenshotCaptionParagraph(step.screenshotHint));
-      } else {
-        children.push(screenshotPlaceholderParagraph(step.screenshotHint));
+        const image = screenshotImageParagraph(asset);
+        if (image) children.push(image, screenshotCaptionParagraph(step.screenshotHint));
       }
     }
   });
   return children;
 }
 
-/** Section-anchored figures for one section (see PracticalFigure), rendered
- *  exactly like a step's screenshot slot — attached image + caption, or the
- *  dashed placeholder when nothing has been rendered/attached yet. */
+/** Section-anchored figures for one section (see PracticalFigure). */
 function figureParagraphs(
   figures: PracticalFigure[] | undefined,
   section: PracticalSection,
@@ -278,12 +266,35 @@ function figureParagraphs(
     if (figure.section !== section) return;
     const asset = screenshots?.[`${practicalNumber}:f${index}`];
     if (asset) {
-      children.push(screenshotImageParagraph(asset), screenshotCaptionParagraph(figure.caption));
-    } else {
-      children.push(screenshotPlaceholderParagraph(figure.caption));
+      const image = screenshotImageParagraph(asset);
+      if (image) children.push(image, screenshotCaptionParagraph(figure.caption));
     }
   });
   return children;
+}
+
+function executionParagraphs(
+  practicalNumber: number,
+  language: string,
+  result: PracticalResult,
+  environment: ResolvedPracticalEnvironment,
+  terminalOs: TerminalOs,
+  cwd?: string
+): Paragraph[] {
+  const execution = buildExecutionDescriptor({
+    practicalNumber,
+    language,
+    code: result.code,
+    programInputs: result.execution?.inputLines,
+    environment,
+    terminalOs
+  });
+  const lines = [
+    ...executionPromptLines(execution, environment, terminalOs, false, cwd),
+    ...execution.inputLines.map((line) => `> ${line}`),
+    ...(result.expectedOutput?.trim().split(/\r?\n/) ?? ["(no console output)"])
+  ];
+  return terminalParagraphs(lines);
 }
 
 function practicalChildren(
@@ -291,10 +302,12 @@ function practicalChildren(
   practicalNumber: number,
   language: string,
   result: PracticalResult,
-  environment: "ide" | "linux" | "kali" = "ide",
+  environment: ResolvedPracticalEnvironment = "ide",
   screenshots?: ScreenshotMap,
-  executionPath?: string
+  executionPath?: string,
+  terminalOs: TerminalOs = "mac"
 ): Paragraph[] {
+  const problemStatement = (result.problemStatement ?? result.aim ?? "").trim();
   const aimText = (result.aim ?? "").trim();
   const children: Paragraph[] = [
     new Paragraph({
@@ -314,7 +327,7 @@ function practicalChildren(
       spacing: { after: 160 },
       children: [
         new TextRun({
-          text: aimText ? `${practicalNumber}. ${aimText}` : `${practicalNumber}.`,
+          text: problemStatement ? `${practicalNumber}. ${problemStatement}` : `${practicalNumber}.`,
           bold: true,
           size: 28,
           font: BODY_FONT,
@@ -327,7 +340,7 @@ function practicalChildren(
   const figuresFor = (section: PracticalSection) =>
     figureParagraphs(result.figures, section, practicalNumber, screenshots);
 
-  if (aimText) {
+  if (aimText && aimText.toLowerCase() !== problemStatement.toLowerCase()) {
     children.push(sectionLabel("Aim"), ...bodyParagraphs(aimText), ...figuresFor("aim"));
   }
   if (result.theory?.trim()) {
@@ -336,7 +349,7 @@ function practicalChildren(
   if (result.algorithm?.trim()) {
     children.push(
       sectionLabel("Algorithm"),
-      ...bodyParagraphs(result.algorithm.trim()),
+      ...normalizeAlgorithmLines(result.algorithm).map((line) => bodyParagraph(line)),
       ...figuresFor("algorithm")
     );
   }
@@ -346,8 +359,8 @@ function practicalChildren(
     for (const block of result.codeBlocks) {
       if (!block.code.trim()) continue;
       const heading = block.label
-        ? `Code — ${block.technology} (${block.label})`
-        : `Code — ${block.technology}`;
+        ? `Code - ${block.technology} (${block.label})`
+        : `Code - ${block.technology}`;
       children.push(sectionLabel(heading), ...monoParagraphs(block.code.trim(), true, true));
     }
     children.push(...figuresFor("code"));
@@ -359,17 +372,25 @@ function practicalChildren(
       sectionLabel("Output:"),
       ...stepsParagraphs(
         result.steps,
-        environment === "kali" ? "kali" : "linux",
+        environment === "ide" ? "terminal" : environment,
         practicalNumber,
         screenshots,
-        executionPath?.trim()
+        executionPath?.trim(),
+        terminalOs
       ),
       ...figuresFor("output")
     );
   } else if (result.expectedOutput?.trim()) {
     children.push(
       sectionLabel(`Output (${language})`),
-      ...monoParagraphs(result.expectedOutput.trim(), true),
+      ...executionParagraphs(
+        practicalNumber,
+        language,
+        result,
+        environment,
+        terminalOs,
+        executionPath?.trim()
+      ),
       ...figuresFor("output")
     );
   }
@@ -420,9 +441,10 @@ export function buildSinglePracticalDocx(
   result: PracticalResult,
   language: string = "Python",
   branding?: Branding,
-  environment: "ide" | "linux" | "kali" = "ide",
+  environment: ResolvedPracticalEnvironment = "ide",
   screenshots?: ScreenshotMap,
-  executionPath?: string
+  executionPath?: string,
+  terminalOs: TerminalOs = "mac"
 ): Document {
   return new Document({
     sections: [
@@ -435,7 +457,8 @@ export function buildSinglePracticalDocx(
           result,
           environment,
           screenshots,
-          executionPath
+          executionPath,
+          terminalOs
         )
       }
     ]
@@ -490,9 +513,8 @@ function generalPracticalChildren(
     if (section.figure) {
       const asset = screenshots?.[`${practicalNumber}:f${index}`];
       if (asset) {
-        children.push(screenshotImageParagraph(asset), screenshotCaptionParagraph(section.figure.caption));
-      } else {
-        children.push(screenshotPlaceholderParagraph(section.figure.caption));
+        const image = screenshotImageParagraph(asset);
+        if (image) children.push(image, screenshotCaptionParagraph(section.figure.caption));
       }
     }
   });
@@ -530,9 +552,10 @@ export function buildCombinedLabManualDocx(
   language: string,
   items: { practicalNumber: number; result: PracticalResult }[],
   branding?: Branding,
-  environment: "ide" | "linux" | "kali" = "ide",
+  environment: ResolvedPracticalEnvironment = "ide",
   screenshots?: ScreenshotMap,
-  executionPath?: string
+  executionPath?: string,
+  terminalOs: TerminalOs = "mac"
 ): Document {
   const children: Paragraph[] = [...coverChildren(subject, `Language: ${language}`, items.length)];
   items.forEach((item, index) => {
@@ -544,7 +567,8 @@ export function buildCombinedLabManualDocx(
         item.result,
         environment,
         screenshots,
-        executionPath
+        executionPath,
+        terminalOs
       )
     );
     if (index < items.length - 1) {

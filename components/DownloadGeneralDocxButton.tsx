@@ -20,6 +20,7 @@ type SingleProps = {
   /** Optional institution name from ReferenceProfile to override the document header. */
   referenceInstitution?: string;
   className?: string;
+  disabled?: boolean;
 };
 
 type CombinedProps = {
@@ -29,6 +30,7 @@ type CombinedProps = {
   items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
   screenshots?: ScreenshotMap;
   className?: string;
+  disabled?: boolean;
 };
 
 type Props = SingleProps | CombinedProps;
@@ -45,7 +47,7 @@ export default function DownloadGeneralDocxButton(props: Props) {
   const inFlightRef = useRef(false);
 
   async function handleClick() {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || props.disabled) return;
     inFlightRef.current = true;
     setBusy(true);
     setError(null);
@@ -81,11 +83,13 @@ export default function DownloadGeneralDocxButton(props: Props) {
       <button
         type="button"
         onClick={handleClick}
-        disabled={busy}
+        disabled={busy || props.disabled}
         className={`btn-ld-ghost w-full sm:w-auto ${props.className ?? ""}`.trim()}
       >
         {busy
           ? "Preparing DOCX..."
+          : props.disabled
+            ? "Preparing figures..."
           : props.variant === "combined"
             ? "Download Complete Manual as Word (DOCX)"
             : "Download as Word (DOCX)"}

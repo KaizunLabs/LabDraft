@@ -3,6 +3,55 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.3 — 2026-09-27 — Generator & Export Correctness
+
+### Fixed
+
+- Searchable subject, language, and environment selectors now close after a
+  pointer/touch commit without immediately reopening from focus restoration;
+  keyboard behavior and combobox/listbox semantics remain intact.
+- Completed Engineering and General bulk results are no longer restored from
+  prior sessions. In-session output is invalidated when a generation-defining
+  input changes, while user input drafts remain independent.
+- PowerShell, CMD, Bash, Terminal, Linux, Kali, and IDE environments retain
+  their concrete identity through prompts, screenshots, preview, PDF, and DOCX.
+- Explicit Windows/macOS terminal style reaches terminal and VS Code figures,
+  with shell-matching window chrome and commands.
+- Java public class, source filename, compiler command, run command, stdin
+  values, and output transcript now share one execution descriptor.
+- PDF/DOCX omit missing or corrupt screenshot assets instead of exporting
+  placeholder boxes; automatic bulk figures settle before downloads enable.
+- PDF prose converts unsupported Base-14 punctuation to safe ASCII, algorithm
+  numbering is single-source and hierarchy-aware, and problem statements no
+  longer repeat as identical Aim sections.
+- Output/Conclusion pagination keeps the pair together when they fit on a fresh
+  page, reducing isolated section endings.
+- Generator forms no longer widen past 320/375/390 px phone viewports: selector
+  tracks can shrink, long configuration tabs stack, and lab-type tabs wrap.
+
+### Repository hygiene
+
+- Removed the unreferenced `coderabbit-test.md` scratch document and obsolete
+  `docs/screenshots/Hero.png` / `docs/screenshots/labdraft-demo.gif` assets.
+- Removed the unused direct `puppeteer` dependency and pruned its orphaned
+  packages from the local install.
+
+### Verification
+
+- Focused regression coverage added for selector focus commits, output-state
+  fingerprints, environment resolution, terminal desktop propagation, Java
+  execution contracts, PDF/DOCX screenshot behavior, algorithm normalization,
+  and unsupported PDF punctuation.
+- A deterministic three-practical DAA manual is generated and rendered page by
+  page during the release audit; generated audit files are not committed.
+- Final local gates: 55 Vitest files / 789 tests, 143 isolated PostgreSQL
+  migration/RLS/rollback checks, TypeScript, ESLint, production build,
+  dependency-tree validation, and `git diff --check` all pass.
+- Browser interaction covered Engineering/General Single and Bulk flows,
+  subject/language/environment/technology selectors, custom values, keyboard
+  dismissal, Windows terminal selection, and 320/375/390/768/1024/1440 px
+  layout measurements without a live AI request.
+
 ## v2.0.2 — 2026-09-21 — Reliability & Responsive Polish
 
 ### AI reliability and cost controls

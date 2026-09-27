@@ -39,6 +39,8 @@ export type ProgrammingLabValidationOptions = {
   /** Which sections were requested. Defaults to all — only these are treated
    *  as required. */
   sections?: PracticalSection[];
+  /** Runtime values represented in the execution transcript. */
+  programInputs?: string[];
 };
 
 /**
@@ -141,6 +143,23 @@ export function validateProgrammingLab(
     if (!hasBalancedCodeFences(code)) {
       builder.issue("broken-code-block", "Code block has an unbalanced Markdown fence (```).", "code");
       builder.suggest("Fix the Code section — it has an unterminated ``` fence.");
+    }
+
+    const readsStdin =
+      /\b(?:input|raw_input)\s*\(/.test(code) ||
+      /\bnew\s+Scanner\s*\(\s*System\.in\s*\)/.test(code) ||
+      /\b(?:readLine|readln)\s*\(/.test(code) ||
+      /\b(?:scanf|fgets|getchar)\s*\(/.test(code) ||
+      /\b(?:cin\s*>>|Console\.ReadLine\s*\()/.test(code);
+    if (readsStdin && options.programInputs !== undefined && options.programInputs.length === 0) {
+      builder.issue(
+        "unrepresented-program-input",
+        "Code reads from stdin, but no Program Inputs were supplied for the execution transcript.",
+        "code"
+      );
+      builder.suggest(
+        "Embed deterministic sample values or supply Program Inputs so the displayed output can be reproduced."
+      );
     }
 
     // Per-technology check, newly possible: a stack's joined language name

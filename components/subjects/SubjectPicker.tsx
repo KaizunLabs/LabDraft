@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search } from "@/lib/icons";
+import { useComboboxCommitFocus } from "@/hooks/useComboboxCommitFocus";
 import type { PracticalLabType } from "@/lib/lab-types";
 import {
   catalogFor,
@@ -58,6 +59,7 @@ export default function SubjectPicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const { refocusAfterCommit, shouldOpenOnFocus } = useComboboxCommitFocus(inputRef);
 
   const reactId = useId();
   const listboxId = `subject-listbox-${reactId}`;
@@ -116,9 +118,9 @@ export default function SubjectPicker({
       onChange(next);
       setQuery(next);
       setOpen(false);
-      inputRef.current?.focus();
+      refocusAfterCommit();
     },
-    [onChange]
+    [onChange, refocusAfterCommit]
   );
 
   const add = useCallback(
@@ -216,7 +218,9 @@ export default function SubjectPicker({
             onChange(e.target.value);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            if (shouldOpenOnFocus()) setOpen(true);
+          }}
           onKeyDown={onKeyDown}
           type="text"
           role="combobox"
@@ -236,14 +240,14 @@ export default function SubjectPicker({
 
       {open ? (
         <div className="subject-pop">
-          <div ref={listRef} className="subject-pop-scroll">
+          <div ref={listRef} id={listboxId} role="listbox" className="subject-pop-scroll">
             {groups.length > 0 ? (
               groups.map((group) => (
                 <div key={group.branchId} role="group" aria-labelledby={`${listboxId}-${group.branchId}`}>
                   <p className="cmd-section-label" id={`${listboxId}-${group.branchId}`}>
                     {group.label}
                   </p>
-                  <ul role="listbox" id={`${listboxId}-${group.branchId}-list`} className="cmd-list">
+                  <ul role="presentation" className="cmd-list">
                     {group.subjects.map((subject) => {
                       cursor += 1;
                       const index = cursor;
@@ -284,7 +288,7 @@ export default function SubjectPicker({
             ) : null}
 
             {canAdd ? (
-              <ul role="listbox" id={`${listboxId}-add-list`} className="cmd-list">
+              <ul role="presentation" className="cmd-list">
                 <li role="none">
                   <button
                     type="button"

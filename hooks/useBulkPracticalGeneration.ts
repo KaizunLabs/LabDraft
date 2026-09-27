@@ -16,12 +16,17 @@ import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sec
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
 import { validateBulkForm, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
-import { deriveLanguageSelection, resolveLanguage } from "@/lib/language";
-import { joinStack, STACK_SEPARATOR, type GenerationMode } from "@/lib/technologies";
+import { resolveLanguage } from "@/lib/language";
+import { joinStack, type GenerationMode } from "@/lib/technologies";
 import { DEFAULT_BULK_MODE, type BulkMode } from "@/lib/bulk-limits";
 import { runBulkJob, type BulkChunk, type RunAttemptContext } from "@/lib/practicals/bulk-runner";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
+import { useAutoFigures, type PendingFigure } from "@/hooks/useAutoFigures";
 import type { ReferenceProfile } from "@/lib/reference-profile";
+import { loadTerminalOsPreference } from "@/lib/terminal-os-preference";
+import { generationResultFingerprint } from "@/lib/generation-result-context";
+import { figureSlotKey, screenshotSlotKey } from "@/lib/screenshots";
+import { resolveStepScreenshotSpec, withTerminalOs } from "@/lib/screenshots/spec";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -37,22 +42,10 @@ export type BulkItem = { number: number; aim: string };
 export type BulkResultItem = { practicalNumber: number; result: PracticalResult };
 export type FailedBulkItem = { number: number; aim: string; error: string };
 
-const DRAFT_KEY = "labdraft_bulk_results_draft";
 /** Backoff waits after a 429 before retrying the same practical. Still needed
  *  as a backstop: the runner's pacer keeps the job under the per-minute limit,
  *  but another tab (or a shared IP) can consume the same budget. */
 const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
-
-type Draft = {
-  subject: string;
-  // Always the resolved language name (never the raw "Other" select value)
-  // so a restored draft doesn't depend on the free-text field's contents —
-  // deriveLanguageSelection below rebuilds the select + custom-text state
-  // from this string.
-  language: string;
-  results: BulkResultItem[];
-  savedAt: number;
-};
 
 function newId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -70,35 +63,6 @@ function sleep(ms: number, signal?: AbortSignal) {
     }
     signal?.addEventListener("abort", done);
   });
-}
-
-function loadDraft(): Draft | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (!raw) return null;
-    const draft = JSON.parse(raw) as Draft;
-    if (!Array.isArray(draft.results) || draft.results.length === 0) return null;
-    return draft;
-  } catch {
-    return null;
-  }
-}
-
-function saveDraft(draft: Draft) {
-  try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // Storage full/unavailable — persistence is best-effort.
-  }
-}
-
-function clearDraft() {
-  try {
-    localStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // ignore
-  }
 }
 
 /** Deep-link pre-selection (global search / hero CTA), applied as initial
@@ -151,8 +115,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     [bulkSubject, bulkLanguage, bulkCustomLanguage, generationMode, stack, additionalInstructions]
   );
 
-  // The single language string every downstream consumer (API requests,
-  // combined PDF/DOCX, saved draft) actually uses — a Technology Stack
+  // The single language string every downstream consumer (API requests and
+  // combined PDF/DOCX) actually uses — a Technology Stack
   // selection is joined into the same kind of string Code Studio and the
   // single-practical form already send, so nothing past this point needs to
   // know which generation mode produced it.
@@ -173,7 +137,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   // Screenshot slots shared across the whole batch, keyed by
   // lib/screenshots.ts's screenshotSlotKey (`${practicalNumber}:${stepIndex}`)
   // — unambiguous across every practical in the run. Session-only, like the
-  // single form's — never written into the localStorage draft. Auto-rendered
+  // single form's. Auto-rendered
   // tool-skin captures and user uploads share one map (see useScreenshotMap).
   const {
     screenshots,
@@ -200,6 +164,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
 
   useEffect(() => {
     setSectionsState(loadSectionPrefs());
+    setBulkTerminalOsState(loadTerminalOsPreference());
   }, []);
 
   const setSections = useCallback((next: PracticalSection[]) => {
@@ -226,44 +191,21 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   const [bulkGenerating, setBulkGenerating] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<BulkProgressState>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkResults, setBulkResults] = useState<BulkResultItem[] | null>(null);
+  const [bulkResultsState, setBulkResults] = useState<BulkResultItem[] | null>(null);
   const [failedItems, setFailedItems] = useState<FailedBulkItem[]>([]);
-  const [restoredDraft, setRestoredDraft] = useState(false);
+  const [resultContext, setResultContext] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   /** Monotonic id of the current run. runGeneration bumps it when it starts;
    *  discardActiveRun bumps it when the user abandons the flow. A run whose
    *  captured id no longer matches is an orphan and must stop writing any
-   *  state or draft data — including results from requests that were already
+   *  state data — including results from requests that were already
    *  in flight when the run was discarded. */
   const runIdRef = useRef(0);
   /** Synchronous re-entrancy guard for handleGenerateAll/retryFailed.
    *  `bulkGenerating` state alone can't close the window between a click and
    *  React's next commit (same reason DownloadPdfButton uses an inFlightRef). */
   const inFlightRef = useRef(false);
-
-  // Restore a previous run (e.g. after an accidental refresh) so finished work isn't lost.
-  useEffect(() => {
-    const draft = loadDraft();
-    if (!draft) return;
-    setBulkSubject((prev) => prev || draft.subject);
-    // A Technology Stack draft was saved as several known technologies
-    // joined with STACK_SEPARATOR (see effectiveBulkLanguage) — restore
-    // straight into stack mode instead of forcing it through
-    // deriveLanguageSelection, which only knows about the single-language
-    // select and would otherwise restore it as one giant "Other" value.
-    if (draft.language.includes(STACK_SEPARATOR)) {
-      setGenerationMode("stack");
-      setStack(draft.language.split(STACK_SEPARATOR));
-    } else {
-      const { language: restoredLanguage, customLanguage: restoredCustomLanguage } =
-        deriveLanguageSelection(draft.language);
-      setBulkLanguage(restoredLanguage);
-      setBulkCustomLanguage(restoredCustomLanguage);
-    }
-    setBulkResults(draft.results);
-    setRestoredDraft(true);
-  }, []);
 
   const bulkPracticalsList = useMemo(() => {
     if (bulkMethod === "onebyone") {
@@ -280,6 +222,45 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     }
     return [];
   }, [bulkMethod, bulkRows, filePreview]);
+
+  const currentResultContext = useMemo(
+    () =>
+      generationResultFingerprint({
+        method: bulkMethod,
+        subject: bulkSubject.trim(),
+        language: effectiveBulkLanguage,
+        generationMode,
+        stack,
+        bulkMode,
+        environment: bulkEnvironment,
+        terminalOs: bulkTerminalOs,
+        sections,
+        instructions: additionalInstructions.trim(),
+        referenceProfile: referenceProfile ?? null,
+        rows: bulkRows.map((row) => ({ number: row.practicalNumber, aim: row.aim.trim() })),
+        pasteText: pasteText.trim(),
+        filePreview: filePreview?.map((row) => ({ number: row.number, aim: row.aim.trim() })) ?? null
+      }),
+    [
+      additionalInstructions,
+      bulkEnvironment,
+      bulkMethod,
+      bulkMode,
+      bulkRows,
+      bulkSubject,
+      bulkTerminalOs,
+      effectiveBulkLanguage,
+      filePreview,
+      generationMode,
+      pasteText,
+      referenceProfile,
+      sections,
+      stack
+    ]
+  );
+  const outputMatchesCurrentInputs = resultContext === currentResultContext;
+  const bulkResults = outputMatchesCurrentInputs ? bulkResultsState : null;
+  const visibleFailedItems = outputMatchesCurrentInputs ? failedItems : [];
 
   const fetchOnePractical = useCallback(
     async (
@@ -334,26 +315,19 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   );
 
   const commitResults = useCallback(
-    (results: BulkResultItem[]) => {
+    (results: BulkResultItem[], context: string) => {
       const sorted = [...results].sort((a, b) => a.practicalNumber - b.practicalNumber);
       setBulkResults(sorted.length > 0 ? sorted : null);
-      if (sorted.length > 0) {
-        saveDraft({
-          subject: bulkSubject,
-          language: effectiveBulkLanguage,
-          results: sorted,
-          savedAt: Date.now()
-        });
-      }
+      setResultContext(context);
     },
-    [bulkSubject, effectiveBulkLanguage]
+    []
   );
 
   /** Generates every item in `list`, merging into `existing`. Each success is
-   *  committed (state + draft) immediately, so a later failure, cancel, or
-   *  refresh can never cost already-finished practicals. */
+   *  committed to this session immediately, so a later failure or cancel
+   *  cannot cost already-finished practicals. */
   const runGeneration = useCallback(
-    async (list: BulkItem[], existing: BulkResultItem[]) => {
+    async (list: BulkItem[], existing: BulkResultItem[], context: string) => {
       const runId = ++runIdRef.current;
       // True once the user has abandoned this run (method switch / start
       // over). Distinct from plain Cancel: a cancelled run still reports its
@@ -364,7 +338,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       abortRef.current = controller;
       setBulkGenerating(true);
       setBulkError(null);
-      setRestoredDraft(false);
+      setResultContext(context);
 
       const jobStartedAt = performance.now();
       // Chunks carry their ORIGINAL position, which is the only thing the
@@ -392,11 +366,9 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
           }),
         onResult: (ordered) => {
           if (isStale()) return;
-          // Persist on every success — a finished practical must survive
-          // anything that happens to the rest of the batch. `ordered` is
-          // already sorted by original index, so a mid-run refresh never
-          // restores a scrambled draft.
-          commitResults([...existing, ...ordered.map((r) => r.value)]);
+          // Commit on every success. `ordered` is already sorted by original
+          // index, so parallel providers cannot scramble the manual.
+          commitResults([...existing, ...ordered.map((r) => r.value)], context);
         },
         onSettled: (outcome, completed, total) => {
           if (isStale()) return;
@@ -469,9 +441,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     try {
       setBulkError(null);
 
-      // Validate (and, for paste, parse) BEFORE touching existing results or
-      // the saved draft. Restored work must survive every path that doesn't
-      // actually start a generation run.
+      // Validate (and, for paste, parse) before touching existing results.
       const formErrors = validateBulkForm({
         subject: bulkSubject,
         language: bulkLanguage,
@@ -553,8 +523,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
 
       // The one choke point every input method converges on — typed rows,
       // pasted text and an uploaded document's parsed numbers all land here.
-      // Checked BEFORE the destructive reset below, so a numbering mistake
-      // never costs the user their previous batch or saved draft.
+      // Checked before the destructive reset below, so a numbering mistake
+      // never costs the user their previous in-session batch.
       const numberingError = validateBulkNumbering(list);
       if (numberingError) {
         setBulkGenerating(false);
@@ -566,28 +536,33 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       list.sort((a, b) => a.number - b.number);
 
       // Every input is valid and a run is definitely starting — only now is
-      // it safe to discard the previous batch and its saved draft. The first
-      // successful practical re-creates the draft.
+      // it safe to discard the previous in-session batch.
+      const context = currentResultContext;
       setBulkResults(null);
+      setResultContext(context);
       setFailedItems([]);
       resetScreenshots();
-      clearDraft();
 
-      await runGeneration(list, []);
+      await runGeneration(list, [], context);
     } finally {
       inFlightRef.current = false;
     }
   }
 
   async function retryFailed() {
-    if (inFlightRef.current || failedItems.length === 0 || bulkGenerating) return;
+    if (
+      inFlightRef.current ||
+      failedItems.length === 0 ||
+      bulkGenerating ||
+      resultContext !== currentResultContext
+    ) return;
     inFlightRef.current = true;
     try {
       const list = [...failedItems].sort((a, b) => a.number - b.number);
       setFailedItems([]);
       // Merging into the existing results: retried successes are committed
       // incrementally alongside them, and retried failures leave them intact.
-      await runGeneration(list, bulkResults ?? []);
+      await runGeneration(list, bulkResults ?? [], currentResultContext);
     } finally {
       inFlightRef.current = false;
     }
@@ -601,7 +576,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
 
   /** User abandoned the flow (method switch / start over / editing parsed
    *  aims): silence any in-flight run completely. Bumping the run id makes the
-   *  orphan stale — it stops before its next state or draft write — and the
+   *  orphan stale — it stops before its next state write — and the
    *  abort stops its current request/pause so no further AI calls are issued.
    *  The generating UI state is reset here because the silenced run no longer
    *  will. */
@@ -698,19 +673,51 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   }
 
   function resetMethodSwitch() {
-    // Silence the run BEFORE clearing: a still-live orphan could otherwise
-    // re-save the draft this function is about to clear.
+    // Silence the run before clearing so an orphan cannot repopulate output.
     discardActiveRun();
     setBulkResults(null);
+    setResultContext(null);
     setBulkError(null);
     setFilePreview(null);
     setFileName(null);
     setPasteText("");
     setFailedItems([]);
-    setRestoredDraft(false);
     resetScreenshots();
-    clearDraft();
   }
+
+  function resetOutput() {
+    discardActiveRun();
+    setBulkResults(null);
+    setResultContext(null);
+    setBulkError(null);
+    setFailedItems([]);
+    resetScreenshots();
+  }
+
+  const pendingFigures = useMemo<PendingFigure[]>(() => {
+    const terminalEnvironment =
+      effectiveBulkEnvironment === "ide" ? "terminal" : effectiveBulkEnvironment;
+
+    return (bulkResults ?? []).flatMap((item) => {
+      const figures: PendingFigure[] = (item.result.figures ?? []).map((figure, index) => ({
+        slotKey: figureSlotKey(item.practicalNumber, index),
+        spec: withTerminalOs(figure.spec, bulkTerminalOs)
+      }));
+      const steps: PendingFigure[] = (item.result.steps ?? []).flatMap((step, index) => {
+        const spec = resolveStepScreenshotSpec(step, terminalEnvironment, bulkTerminalOs);
+        return spec
+          ? [{ slotKey: screenshotSlotKey(item.practicalNumber, index), spec }]
+          : [];
+      });
+      return [...figures, ...steps];
+    });
+  }, [bulkResults, bulkTerminalOs, effectiveBulkEnvironment]);
+  const figureRenderState = useAutoFigures(
+    pendingFigures,
+    includeScreenshots && autoScreenshots,
+    screenshots,
+    autoAttachScreenshot
+  );
 
   function resetAll() {
     discardActiveRun();
@@ -721,7 +728,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setStack([]);
     setBulkMode(DEFAULT_BULK_MODE);
     setBulkEnvironment("auto");
-    setBulkTerminalOsState(DEFAULT_TERMINAL_OS);
+    setBulkTerminalOsState(loadTerminalOsPreference());
     setShowExecutionPath(false);
     setExecutionPath("");
     setAdditionalInstructions("");
@@ -731,13 +738,12 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setFilePreview(null);
     setFileName(null);
     setBulkResults(null);
+    setResultContext(null);
     setBulkError(null);
     setBulkGenerating(false);
     setBulkProgress(null);
     setFailedItems([]);
-    setRestoredDraft(false);
     resetScreenshots();
-    clearDraft();
   }
 
   function editParsedAimsInOneByOne() {
@@ -779,6 +785,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setIncludeScreenshots,
     autoScreenshots,
     setAutoScreenshots,
+    figureRenderState,
     attachScreenshot,
     autoAttachScreenshot,
     removeScreenshot,
@@ -806,8 +813,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     bulkProgress,
     bulkError,
     bulkResults,
-    failedItems,
-    restoredDraft,
+    failedItems: visibleFailedItems,
     bulkPracticalsList,
     handleGenerateAll,
     retryFailed,
@@ -817,6 +823,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     updateBulkRow,
     onFileChange,
     resetMethodSwitch,
+    resetOutput,
     resetAll,
     editParsedAimsInOneByOne
   };
