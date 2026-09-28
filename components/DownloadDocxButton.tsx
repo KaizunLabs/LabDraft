@@ -15,6 +15,7 @@ import {
   type TerminalOs
 } from "@/lib/ai-types";
 import { sanitizeFilePart } from "@/lib/utils";
+import type { BulkManifestItem } from "@/lib/practicals/bulk-manifest";
 
 type SingleProps = {
   variant: "single";
@@ -30,6 +31,7 @@ type SingleProps = {
   executionPath?: string;
   className?: string;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 type CombinedProps = {
@@ -37,7 +39,10 @@ type CombinedProps = {
   subject: string;
   /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
   language: string;
-  items: { practicalNumber: number; result: PracticalResult }[];
+  items: readonly (
+    | { practicalNumber: number; result: PracticalResult }
+    | BulkManifestItem<PracticalResult>
+  )[];
   environment?: PracticalEnvironment;
   terminalOs?: TerminalOs;
   screenshots?: ScreenshotMap;
@@ -45,6 +50,7 @@ type CombinedProps = {
   executionPath?: string;
   className?: string;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 type Props = SingleProps | CombinedProps;
@@ -122,7 +128,7 @@ export default function DownloadDocxButton(props: Props) {
         {busy
           ? "Preparing DOCX..."
           : props.disabled
-            ? "Preparing figures..."
+            ? props.disabledLabel ?? "Preparing figures..."
           : props.variant === "single"
             ? "Download as Word (DOCX)"
             : "Download Complete Manual as Word (DOCX)"}

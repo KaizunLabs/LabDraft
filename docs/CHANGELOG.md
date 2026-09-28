@@ -5,6 +5,46 @@ groupings; the project has shipped continuously from `main`.
 
 ## v2.0.3 — 2026-09-27 — Generator & Export Correctness
 
+### Reliability follow-up (local, 2026-09-28)
+
+- Engineering and General bulk runs now keep a permanent ordered manifest with
+  original number/title identity. Failed slots expose safe per-item retry and
+  structured manual completion; partial PDF/DOCX exports retain every slot and
+  use real reserved pages instead of omitting failures.
+- Added a deterministic bounded reservation estimator and two-pass PDF page
+  plan. Index entries come from the same plan as rendered bodies, and later
+  page numbers are recalculated when retry/manual content changes a footprint.
+- Added deterministic tool/evidence checks with one bounded repair for split
+  Metasploit state, HTTP status used as execution proof, fabricated absolute
+  success claims, and screenshot-tool/command mismatches. Simulated terminal
+  output is explicitly marked unverified in preview, PDF, and DOCX.
+- Combined Engineering PDF generation now yields between practicals. Repeated
+  screenshot specs share in-flight work and a bounded 40-entry LRU capture
+  cache instead of an unbounded tab-lifetime cache.
+- Added safe reproducible DAA and 10-practical Metasploit-workshop PDF fixtures.
+  The latter makes no live target or offensive-security request.
+- Verified read-only that the local configuration, connected healthy Supabase
+  project, and live Vercel CSP all use `vccygiaisrdbrzboehay`. No migration,
+  grant, RLS, auth-setting, remote-data, Git, or deployment mutation was made.
+
+### DAA Practical 1 correction addendum (local review)
+
+- Corrected the source/output mismatch with a compiled Java regression
+  example; normal, duplicate, empty, and N-Queens zero-solution cases now
+  include explicit counts.
+- Added algorithm-specific flowcharts, complexity and output-space analysis,
+  test tables, concise headings and index entries, normalized captions, and
+  optional certificate details to the result/export path.
+- Live generated output is labeled verified only after successful sandbox
+  execution; otherwise it remains explicitly unverified. Compiler failures
+  are not exported as program output.
+- Created and page-checked a revised local PDF for approval. The detailed
+  correction and verification steps are in `docs/releases/v2.0.3.md`. This
+  addendum has not yet been pushed or deployed.
+- Synced the active README, architecture, feature, limitation, roadmap,
+  bug-log, documentation-index, and public-changelog descriptions with this
+  local addendum; historical release/audit snapshots remain unchanged.
+
 ### Fixed
 
 - Searchable subject, language, and environment selectors now close after a

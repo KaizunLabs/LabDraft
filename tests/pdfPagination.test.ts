@@ -82,7 +82,7 @@ describe("drawPracticalBody — headings stay with their content", () => {
     const text = pageText(doc, 1);
     expect(text).toContain("Algorithm");
     expect(text).toContain("Start");
-    expect(text).toContain("Output:");
+    expect(text).toContain("Expected Output");
     expect(text).toContain("Hello World");
   });
 
@@ -170,7 +170,7 @@ describe("drawPracticalBody — headings stay with their content", () => {
     const pages = Array.from({ length: doc.getNumberOfPages() }, (_, i) => pageText(doc, i + 1));
     const allText = pages.join("\n");
 
-    for (const heading of ["Algorithm", "Code", "Output:"]) {
+    for (const heading of ["Algorithm", "Code", "Expected Output"]) {
       const pageIdx = pages.findIndex((t) => t.includes(heading));
       expect(pageIdx, `heading "${heading}" should appear on some page`).toBeGreaterThanOrEqual(0);
     }

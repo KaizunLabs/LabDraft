@@ -88,4 +88,46 @@ describe("execution contract", () => {
       terminalOutput: "true"
     });
   });
+
+  it("drops a generic multi-algorithm flowchart and keeps specific choice diagrams", () => {
+    const result: PracticalResult = {
+      problemStatement: "Generate subsets, permutations, and N-Queens solutions",
+      algorithm: "Use backtracking for all three algorithms.",
+      figures: [
+        {
+          section: "algorithm",
+          caption: "Backtracking flowchart",
+          spec: { tool: "diagram", title: "Backtracking", svg: '<svg viewBox="0 0 100 100"><text>Is safe?</text></svg>' }
+        },
+        {
+          section: "algorithm",
+          caption: "Power set recursion",
+          spec: { tool: "diagram", title: "Subsets", svg: '<svg viewBox="0 0 100 100"><text>Include</text><text>Exclude</text></svg>' }
+        },
+        {
+          section: "algorithm",
+          caption: "Permutation recursion",
+          spec: { tool: "diagram", title: "Permutations", svg: '<svg viewBox="0 0 100 100"><text>Swap</text><text>Backtrack</text></svg>' }
+        }
+      ]
+    };
+    const execution = buildExecutionDescriptor({ practicalNumber: 1, language: "Java", environment: "ide" });
+    const figures = reconcileExecutionFigures(result, "Java", execution);
+    expect(figures?.map((figure) => figure.caption)).toEqual(["Power set recursion", "Permutation recursion"]);
+  });
+
+  it("does not present an unverified model output inside a simulated editor screenshot", () => {
+    const result: PracticalResult = {
+      code: "print(1)",
+      expectedOutput: "1",
+      outputVerification: { status: "unverified", engine: "model" },
+      figures: [{
+        section: "code",
+        caption: "Source code",
+        spec: { tool: "vscode", filename: "main.py", language: "Python", code: "print(1)", terminalOutput: "1" }
+      }]
+    };
+    const execution = buildExecutionDescriptor({ practicalNumber: 1, language: "Python", code: result.code, environment: "ide" });
+    expect(reconcileExecutionFigures(result, "Python", execution)).toEqual([]);
+  });
 });

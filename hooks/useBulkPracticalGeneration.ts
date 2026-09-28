@@ -27,6 +27,15 @@ import { loadTerminalOsPreference } from "@/lib/terminal-os-preference";
 import { generationResultFingerprint } from "@/lib/generation-result-context";
 import { figureSlotKey, screenshotSlotKey } from "@/lib/screenshots";
 import { resolveStepScreenshotSpec, withTerminalOs } from "@/lib/screenshots/spec";
+import { summarizeBulkCompletion } from "@/lib/practicals/bulk-completion";
+import {
+  buildBulkManifest,
+  isManualDraftSufficient,
+  programmingResultFromManualDraft,
+  safeBulkFailureReason,
+  type ManualPracticalDraft
+} from "@/lib/practicals/bulk-manifest";
+import { estimateReservedPages } from "@/lib/practicals/bulk-pagination";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -193,6 +202,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkResultsState, setBulkResults] = useState<BulkResultItem[] | null>(null);
   const [failedItems, setFailedItems] = useState<FailedBulkItem[]>([]);
+  const [requestedItems, setRequestedItems] = useState<BulkItem[]>([]);
+  const [manualResults, setManualResults] = useState<BulkResultItem[]>([]);
   const [resultContext, setResultContext] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -261,6 +272,44 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   const outputMatchesCurrentInputs = resultContext === currentResultContext;
   const bulkResults = outputMatchesCurrentInputs ? bulkResultsState : null;
   const visibleFailedItems = outputMatchesCurrentInputs ? failedItems : [];
+  const visibleRequestedItems = outputMatchesCurrentInputs ? requestedItems : [];
+  const visibleManualResults = outputMatchesCurrentInputs ? manualResults : [];
+  const bulkCompletion = useMemo(
+    () =>
+      summarizeBulkCompletion(
+        visibleRequestedItems,
+        bulkResults ?? [],
+        visibleFailedItems,
+        visibleManualResults
+      ),
+    [bulkResults, visibleFailedItems, visibleManualResults, visibleRequestedItems]
+  );
+  const batchManifest = useMemo(
+    () =>
+      buildBulkManifest<PracticalResult>({
+        requested: visibleRequestedItems,
+        generated: bulkResults ?? [],
+        failed: visibleFailedItems,
+        manual: visibleManualResults,
+        reservation: {
+          sections: toRequestSections(sections),
+          environment: effectiveBulkEnvironment,
+          hasFigures:
+            includeScreenshots &&
+            (bulkResults ?? []).some((item) => (item.result.figures?.length ?? 0) > 0)
+        },
+        estimateReservedPages
+      }),
+    [
+      bulkResults,
+      effectiveBulkEnvironment,
+      includeScreenshots,
+      sections,
+      visibleFailedItems,
+      visibleManualResults,
+      visibleRequestedItems
+    ]
+  );
 
   const fetchOnePractical = useCallback(
     async (
@@ -327,7 +376,12 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
    *  committed to this session immediately, so a later failure or cancel
    *  cannot cost already-finished practicals. */
   const runGeneration = useCallback(
-    async (list: BulkItem[], existing: BulkResultItem[], context: string) => {
+    async (
+      list: BulkItem[],
+      existing: BulkResultItem[],
+      context: string,
+      preservedFailures: FailedBulkItem[] = []
+    ) => {
       const runId = ++runIdRef.current;
       // True once the user has abandoned this run (method switch / start
       // over). Distinct from plain Cancel: a cancelled run still reports its
@@ -396,7 +450,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       const cancelled = summary.cancelled;
       const failed: FailedBulkItem[] = summary.failures.map(({ index, error }) => ({
         ...list[index],
-        error
+        error: safeBulkFailureReason(error)
       }));
 
       // One-line summary per bulk job. Deliberately carries NO provider names:
@@ -410,7 +464,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
           (cancelled ? " cancelled=true" : "")
       );
 
-      setFailedItems(failed);
+      setFailedItems([...preservedFailures, ...failed].sort((a, b) => a.number - b.number));
       if (cancelled) {
         setBulkError(
           results.length > 0
@@ -541,6 +595,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       setBulkResults(null);
       setResultContext(context);
       setFailedItems([]);
+      setRequestedItems([...list]);
+      setManualResults([]);
       resetScreenshots();
 
       await runGeneration(list, [], context);
@@ -682,7 +738,40 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setFileName(null);
     setPasteText("");
     setFailedItems([]);
+    setRequestedItems([]);
+    setManualResults([]);
     resetScreenshots();
+  }
+
+  async function retryOne(practicalNumber: number) {
+    if (inFlightRef.current || bulkGenerating || resultContext !== currentResultContext) return;
+    const target = failedItems.find((item) => item.number === practicalNumber);
+    if (!target) return;
+    inFlightRef.current = true;
+    try {
+      const preserved = failedItems.filter((item) => item.number !== practicalNumber);
+      setFailedItems(preserved);
+      await runGeneration([target], bulkResults ?? [], currentResultContext, preserved);
+    } finally {
+      inFlightRef.current = false;
+    }
+  }
+
+  function completeManually(practicalNumber: number, draft: ManualPracticalDraft): boolean {
+    const requested = requestedItems.find((item) => item.number === practicalNumber);
+    if (!requested || !isManualDraftSufficient(draft, ["aim", ...sections])) return false;
+    const result = programmingResultFromManualDraft(requested.aim, draft, sections);
+    setBulkResults((current) =>
+      current?.filter((item) => item.practicalNumber !== practicalNumber) ?? null
+    );
+    setManualResults((current) =>
+      [
+        ...current.filter((item) => item.practicalNumber !== practicalNumber),
+        { practicalNumber, result }
+      ].sort((a, b) => a.practicalNumber - b.practicalNumber)
+    );
+    setFailedItems((current) => current.filter((item) => item.number !== practicalNumber));
+    return true;
   }
 
   function resetOutput() {
@@ -691,6 +780,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setResultContext(null);
     setBulkError(null);
     setFailedItems([]);
+    setRequestedItems([]);
+    setManualResults([]);
     resetScreenshots();
   }
 
@@ -743,6 +834,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setBulkGenerating(false);
     setBulkProgress(null);
     setFailedItems([]);
+    setRequestedItems([]);
+    setManualResults([]);
     resetScreenshots();
   }
 
@@ -813,10 +906,15 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     bulkProgress,
     bulkError,
     bulkResults,
+    manualResults: visibleManualResults,
+    batchManifest,
     failedItems: visibleFailedItems,
+    bulkCompletion,
     bulkPracticalsList,
     handleGenerateAll,
     retryFailed,
+    retryOne,
+    completeManually,
     cancelBulk,
     addBulkRow,
     removeBulkRow,

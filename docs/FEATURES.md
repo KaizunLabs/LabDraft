@@ -1,6 +1,6 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-09-27
+Last Updated: 2026-09-28
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
 
@@ -30,14 +30,14 @@ Integrated user account system built on Supabase Auth and Postgres RLS.
 
 - **Authentication Flows**: Email/password sign-up with email confirmation, sign-in, session refresh via `@supabase/ssr` middleware, and sign-out.
 - **Account Dashboard (`/dashboard`)**: Displays user profile stats, generation metrics, subscription status, and quick links to recent practicals.
-- **Saved Practicals Library (`/library`)**: Centralized repository for user-saved practicals with instant search, lab type filtering, favourite toggles, version history modal, and hard/soft deletion.
+- **Saved Practicals Library (`/dashboard/practicals`)**: Centralized repository for user-saved practicals with instant search, lab type filtering, favourite toggles, version history modal, and soft deletion/restoration.
 - **v1 API Endpoints**: 8 `/api/v1/practicals` endpoints providing CRUD operations, version restoration, and favorite toggling.
 
 Status: ✅ Working
 
 Files involved:
 - `app/(auth)/login/page.tsx`, `app/(auth)/signup/page.tsx`
-- `app/dashboard/page.tsx`, `app/library/page.tsx`
+- `app/dashboard/page.tsx`, `app/dashboard/practicals/page.tsx`
 - `app/api/v1/practicals/*`
 - `components/auth/*`, `components/dashboard/*`, `lib/supabase/*`
 
@@ -51,13 +51,18 @@ Generates comprehensive practical manuals for engineering, computer science, and
 - **Section Configuration**: Selectable aim, theory, algorithm, code, output, and conclusion sections.
 - **Comment-Free Code**: Generated code blocks are strictly stripped of comments at the API boundary via `lib/codeFormat.ts`.
 - **Execution Contract**: Accepted code, filename, Java public class, compile/run command, represented stdin, preview, and exports share one canonical descriptor.
+- **Algorithm Analysis**: Selecting Algorithm requests assumptions, time and space complexity (auxiliary versus stored answers), and normal/edge-case test counts. Preview, PDF, and DOCX preserve these optional fields.
+- **Output Verification**: For supported single-language Code + Output requests, a configured Piston sandbox replaces model output with captured stdout after successful execution. An unavailable executor leaves expected output explicitly unverified; compiler/runtime failures do not become program output.
+- **Tool/Evidence Consistency**: Terminal practicals reject split Metasploit state, HTTP status presented as exploit proof, absolute fabricated success claims, and tool/command screenshot mismatches. One bounded regeneration is allowed; unresolved candidates fail explicitly.
+- **Diagram Scope**: Multi-algorithm subset/permutation/N-Queens practicals require matching algorithm-specific diagram labels, but the user must still review the arrows and content.
 - **Terminal Output Skins**: Output figures support explicit **macOS** and **Windows Terminal** visual styles. The current default remains macOS; an explicit user choice wins over reference/default inference.
 
-Status: ✅ Working
+Status: ✅ Locally tested; DAA correction pending user approval and deployment
 
 Files involved:
 - `app/practical/page.tsx`, `components/PracticalSingleForm.tsx`
 - `components/EnvironmentField.tsx`, `lib/codeFormat.ts`, `lib/screenshots/skins/terminal.ts`
+- `app/api/generate/route.ts`, `lib/piston.ts`, `lib/ai-types.ts`, `lib/execution-contract.ts`
 
 ---
 
@@ -87,6 +92,10 @@ Generates complete multi-practical lab manuals in a single workflow using syllab
 - **Fast Mode (Parallel Fan-out)**: Fans out generation across providers with up to 3 practicals in flight simultaneously. Ideal for fast manual compilation.
 - **Input Methods**: File upload (`.pdf`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.csv`, `.xlsx`, `.txt`, `.rtf`, `.md`, `.markdown`, `.odt`), raw syllabus paste, or step-by-step entry.
 - **Output Lifecycle**: Completed results are session-only and tied to a stable fingerprint of all generation-defining inputs. Input drafts remain independent; Start Over and workflow/context changes remove stale output and download actions.
+- **Permanent Manifest**: Every requested practical keeps its original number, title/aim, order, and status (`pending`, `generated`, `failed`, or `manual`) for the life of the current run.
+- **Failure Recovery**: Each failed card shows a safe failure category and offers both per-slot retry and structured manual completion. Manual output is labelled as supplied by the user and never runtime verified.
+- **Partial Export Without Data Loss**: PDF/DOCX export remains available after individual failures. The original slot stays in the document and index; failed items receive bounded reserved pages with formal manual-completion copy, while generated and manual items render normally.
+- **Canonical PDF Pagination**: A two-pass plan measures generated items, applies one deterministic reservation policy to failures, and then renders the index and body from the same plan. Replacing a failed slot recalculates later page numbers without renumbering practicals.
 
 Status: ✅ Working
 
@@ -147,17 +156,20 @@ Files involved:
 
 ## 9. Client-Side PDF & DOCX Exports
 
-Generates submission-ready PDF and Word documents directly inside the client browser.
+Generates PDF and Word drafts directly inside the client browser; users should review generated content and complete certificate details before submission.
 
 - **PDF Export**: Built with `jspdf`. Features double border frames, optional certificate page, 5-column index table, per-page institution headers, roll number footers, and embedded figure captures.
 - **DOCX Export**: Built with `docx`. Generates matching Word documents.
 - **Monospaced Code Rendering**: Code blocks render in `Courier-Bold` across PDF and DOCX exports for legibility.
 - **Terminal Skins**: Renders figure screenshot slots in macOS or Windows Terminal style.
 - **Submission-Ready Figure Policy**: PDF/DOCX embed only valid rendered or user-uploaded assets. Missing/corrupt figures are omitted without placeholder boxes or reserved pages; bulk downloads wait for automatic figure rendering to settle.
+- **Responsive Bulk PDF**: Combined Engineering PDF generation yields between practicals so browser timers and paint can progress. Generated screenshot specs reuse a bounded 40-entry LRU capture cache with in-flight de-duplication.
 - **PDF Text Safety**: Unsupported Base-14 punctuation is normalized to stable ASCII, long prose/code is wrapped inside the content frame, and algorithm numbering is normalized once while retaining nested substeps.
 - **Problem vs. Aim**: Engineering results preserve the original problem statement as the practical heading and render the generated concise objective as Aim only when it is meaningfully distinct.
+- **DAA Review Presentation**: Concise index titles, a separate full problem statement, one `Figure:` caption prefix, analysis/test-case tables, three top-to-bottom algorithm flowcharts, readable code continuations, and a visible verified/unverified output note.
+- **Certificate Identity**: Student name, department, academic year, and submission date are optional PDF certificate fields; missing values are not fabricated. DOCX certificate/index front matter is still pending.
 
-Status: ✅ Working
+Status: ✅ Existing exports working; DAA review additions locally tested, pending user approval and deployment
 
 Files involved:
 - `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
@@ -229,6 +241,10 @@ Files involved:
 ## 14. Read-Only Database Activity Check
 
 Vercel Cron invokes a protected server route once per day to perform one minimal Supabase read. The route uses the existing anonymous/RLS client, creates no authentication session, performs no write, and never requires the service-role key.
+
+The 2026-09-28 read-only configuration check found one connected healthy
+project and a matching live Vercel CSP reference: `vccygiaisrdbrzboehay`.
+No schema, policy, credential, or project-setting change was made.
 
 Status: ✅ Working
 

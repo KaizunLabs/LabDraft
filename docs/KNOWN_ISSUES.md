@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-09-27
+Last Updated: 2026-09-28
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -11,11 +11,12 @@ Not bugs — accepted constraints of the current design. These stay listed until
 - AI output formatting is occasionally inconsistent across runs for the same input; only one retry is attempted per request.
 - The whole request must finish inside the 60s serverless budget (`maxDuration = 60`, 55s hard call ceiling). Long practicals with many sections can hit the deadline.
 - Model quality is bound to the approved production models. With `AI_ALLOW_PAID_MODELS=false` (the default), non-allowlisted `AI_MODEL` and provider-specific overrides are ignored.
-- Generated code and outputs are AI-produced and are not verified for correctness unless the Piston sandbox is enabled.
+- For supported single-language Engineering Code + Output requests, a configured Piston sandbox executes generated code and replaces expected output with captured stdout. Without it, the output is labeled unverified; execution is not a proof of algorithmic correctness. Other generation paths and Code Studio retain their own execution/simulation boundaries.
 - Auto-generated tool skins and figures are plausible reconstructions from model-supplied data, not real captures or measured readings — they should not be presented as genuine tool output or actual experimental results.
 - AI-authored SVG diagrams vary in quality: the model may mislabel or over-simplify an apparatus. Every diagram should be checked before a manual is submitted.
 - Figure placement and figure-kind choice are the model's judgement calls; the prompt ties the kind to the program type, but it can still omit a useful figure or pick a neighbouring section.
-- The quality floor for SVG figures (conventional symbols, mandatory labels) is enforced by prompt instruction only — it cannot be validated programmatically, so diagrams should still be checked before submission.
+- A multi-algorithm subsets/permutations/N-Queens practical must use matching algorithm-specific diagram labels. This structural check does not prove the flowchart arrows or explanations are semantically correct; diagrams still need human review before submission.
+- Deterministic tool/evidence checks intentionally target demonstrable contradictions; they do not prove that arbitrary AI-authored procedures are correct, safe, or successful. Offensive-security exercises still require an isolated authorized lab and real independently collected evidence.
 
 ---
 
@@ -39,15 +40,18 @@ Not bugs — accepted constraints of the current design. These stay listed until
 
 - Real code execution is off by default. The public emkc.org Piston API is whitelist-only, so a self-hosted instance is required via `PISTON_URL`; otherwise output is AI-simulated.
 - Sandbox coverage is limited to Python, C, C++, Java, and Bash.
+- The reviewed DAA PDF used a local JDK and captured stdout; it does not demonstrate that a Piston endpoint is configured on Vercel. Its terminal panel is styled output, not a literal shell screenshot.
 
 ---
 
 ## Exports
 
 - Certificate and Index front matter are implemented for PDF only, not DOCX.
-- PDF generation is fully client-side (`jspdf`), so very large bulk manuals (many practicals plus screenshots) are memory-heavy and slow on low-end devices.
+- The local DAA review PDF has blank student, department, academic-year, and submission-date fields until the user supplies them. These fields are optional in the app and are stored with local branding; they are not a Supabase schema change.
+- PDF generation is fully client-side (`jspdf`). Combined Engineering export yields after each slot in both measurement and render passes and the reusable raster cache is capped, but very large manuals and their required screenshot map can still be memory-heavy on low-end devices.
 - Temporary screenshot uploads are session-only and are lost on page reload unless the practical is saved to the user's Supabase library.
 - Automatic figure rendering can fail on browsers that block or exhaust canvas resources. The UI reports the failed count; PDF/DOCX omit those figures instead of inserting unfinished placeholders.
+- Failed bulk practicals use a deterministic 1–5 page reservation based on requested sections, environment/figures, and the successful items' typical PDF footprint. It preserves structure but cannot predict the exact length of a later manual or retried result; rebuilding the export recalculates all later PDF index page numbers. DOCX preserves the ordered slots and reserved page breaks but still lacks PDF-style index/front-matter parity.
 
 ---
 
@@ -57,6 +61,13 @@ Not bugs — accepted constraints of the current design. These stay listed until
 - Custom user subjects created without an account are stored in `localStorage` only; account sync for custom subjects remains planned for a future release.
 - Completed bulk-generation output is deliberately session-only and is not restored after a page reload. This prevents an unrelated previous run from appearing as current output; form input restoration is handled separately.
 - Usage counters on the homepage are per-browser local statistics, not platform-wide metrics.
+
+---
+
+## Supabase Operations
+
+- The deployed/local project reference was verified as `vccygiaisrdbrzboehay`; a separate warning naming `iskwpuoogknbscczmipt` does not describe the connected LabDraft deployment.
+- Current read-only security advisors warn that `public.handle_new_user()` and `public.rls_auto_enable()` are `SECURITY DEFINER` functions executable by `anon`/`authenticated`, and that leaked-password protection is disabled. Performance advisors also report unindexed foreign keys, unused indexes, and multiple permissive policies. These require a separately approved migration/settings review; this v2.0.3 pass did not alter schema, grants, RLS, auth settings, or remote data.
 
 ---
 

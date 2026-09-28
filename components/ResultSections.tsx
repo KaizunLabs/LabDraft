@@ -15,6 +15,7 @@ import { resolveStepScreenshotSpec } from "@/lib/screenshots/spec";
 import { renderSpecToPng } from "@/lib/screenshots/render";
 import { executionPromptLines, stepPromptLines } from "@/lib/terminalPrompt";
 import { buildExecutionDescriptor } from "@/lib/execution-contract";
+import { outputSectionLabel } from "@/lib/export-text";
 
 type Props = {
   result: PracticalResult;
@@ -237,6 +238,69 @@ export default function ResultSections({
         </Section>
       ) : null}
 
+      {result.assumptions?.length ? (
+        <Section title="Assumptions">
+          <ul className="list-disc space-y-1 pl-5">
+            {result.assumptions.map((assumption, index) => <li key={index}>{assumption}</li>)}
+          </ul>
+        </Section>
+      ) : null}
+
+      {result.complexityAnalysis?.length ? (
+        <Section title="Complexity Analysis">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-ld-border text-ld-text2">
+                  <th className="px-2 py-2">Algorithm</th>
+                  <th className="px-2 py-2">Time</th>
+                  <th className="px-2 py-2">Auxiliary space</th>
+                  <th className="px-2 py-2">Stored output</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.complexityAnalysis.map((row, index) => (
+                  <tr key={index} className="border-b border-ld-border/60 align-top">
+                    <td className="px-2 py-2 font-medium">{row.algorithm}</td>
+                    <td className="px-2 py-2">{row.time}</td>
+                    <td className="px-2 py-2">{row.auxiliarySpace}</td>
+                    <td className="px-2 py-2">{row.outputSpace}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      ) : null}
+
+      {result.testCases?.length ? (
+        <Section title="Test Cases (expected results)">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-ld-border text-ld-text2">
+                  <th className="px-2 py-2">Scenario</th>
+                  <th className="px-2 py-2">Input</th>
+                  <th className="px-2 py-2">Expected result</th>
+                  <th className="px-2 py-2">Count</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.testCases.map((testCase, index) => (
+                  <tr key={index} className="border-b border-ld-border/60 align-top">
+                    <td className="px-2 py-2 font-medium">{testCase.scenario}</td>
+                    <td className="px-2 py-2">{testCase.input}</td>
+                    <td className="px-2 py-2">{testCase.expected}</td>
+                    <td className="px-2 py-2">{testCase.count ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-ld-text2">These cases describe expected behavior; only the displayed program output carries an execution status.</p>
+        </Section>
+      ) : null}
+
       {codeBlocks ? (
         <>
           {codeBlocks.map((block, i) => (
@@ -271,7 +335,7 @@ export default function ResultSections({
 
       {result.steps && result.steps.length > 0 ? (
         <Section
-          title="Output"
+          title={outputSectionLabel(false)}
           action={
             hasScreenshotSlots && onToggleAutoScreenshots ? (
               <label className="flex cursor-pointer items-center gap-2 text-xs text-ld-text2">
@@ -286,6 +350,9 @@ export default function ResultSections({
             ) : undefined
           }
         >
+          {result.outputVerification?.note ? (
+            <p className="mb-2 text-sm text-muted-foreground">{result.outputVerification.note}</p>
+          ) : null}
           <div className="space-y-3">
             {result.steps.map((step, i) => {
               const slotKey = screenshotSlotKey(practicalNumber, i);
@@ -324,8 +391,11 @@ export default function ResultSections({
           </div>
           {renderFigures("output")}
         </Section>
-      ) : result.expectedOutput ? (
-        <Section title="Expected Output">
+      ) : result.expectedOutput !== undefined ? (
+        <Section title={outputSectionLabel(result.outputVerification?.status === "verified")}>
+          {result.outputVerification?.note ? (
+            <p className="mb-2 text-sm text-muted-foreground">{result.outputVerification.note}</p>
+          ) : null}
           <pre className="code-block-dark overflow-x-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed">
             <code>
               {executionPromptLines(
@@ -341,7 +411,7 @@ export default function ResultSections({
                 <span key={`input-${index}`} className="block text-[#d2a8ff]">{line}</span>
               ))}
               <span className="block whitespace-pre-wrap break-words text-[#3ddc60]">
-                {result.expectedOutput}
+                {result.expectedOutput.trim() || "(no console output)"}
               </span>
             </code>
           </pre>

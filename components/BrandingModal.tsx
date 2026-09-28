@@ -160,6 +160,53 @@ export default function BrandingModal() {
             />
           </label>
 
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Student name</div>
+              <input
+                value={branding.studentName ?? ""}
+                onChange={(e) => update({ studentName: e.target.value })}
+                className="input-ld"
+                type="text"
+                maxLength={80}
+                placeholder="Leave blank to fill by hand"
+              />
+            </label>
+            <label className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Department</div>
+              <input
+                value={branding.department ?? ""}
+                onChange={(e) => update({ department: e.target.value })}
+                className="input-ld"
+                type="text"
+                maxLength={80}
+                placeholder="e.g., Computer Engineering"
+              />
+            </label>
+            <label className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Academic year</div>
+              <input
+                value={branding.academicYear ?? ""}
+                onChange={(e) => update({ academicYear: e.target.value })}
+                className="input-ld"
+                type="text"
+                maxLength={20}
+                placeholder="e.g., 2026 - 2027"
+              />
+            </label>
+            <label className="block">
+              <div className="mb-1 text-sm font-medium text-ld-text2">Submission date</div>
+              <input
+                value={branding.submissionDate ?? ""}
+                onChange={(e) => update({ submissionDate: e.target.value })}
+                className="input-ld"
+                type="text"
+                maxLength={30}
+                placeholder="e.g., 27 September 2026"
+              />
+            </label>
+          </div>
+
           <label className="mt-6 block">
             <div className="mb-1 text-sm font-medium text-ld-text2">Institution / university name</div>
             <p className="mb-2 text-xs text-ld-text2">
@@ -217,6 +264,17 @@ export default function BrandingModal() {
               </label>
             </div>
           </div>
+
+          {branding.includeCertificate &&
+          (!(branding.studentName ?? "").trim() ||
+            !(branding.department ?? "").trim() ||
+            !(branding.academicYear ?? "").trim() ||
+            !(branding.submissionDate ?? "").trim()) ? (
+            <div className="info-tip-coral mt-4 text-sm leading-relaxed text-ld-text2" role="status">
+              <span className="font-semibold text-ld-text">Certificate check:</span> blank fields will
+              be exported as fill-in lines. Complete them above for a digitally finished certificate.
+            </div>
+          ) : null}
 
           {sessionOnly ? (
             <div className="info-tip-coral mt-4 text-sm leading-relaxed text-ld-text2">

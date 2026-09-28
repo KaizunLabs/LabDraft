@@ -7,6 +7,7 @@ import { downloadDocx } from "@/lib/downloadDocx";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
+import type { BulkManifestItem } from "@/lib/practicals/bulk-manifest";
 
 type SingleProps = {
   variant?: "single";
@@ -21,16 +22,21 @@ type SingleProps = {
   referenceInstitution?: string;
   className?: string;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 type CombinedProps = {
   variant: "combined";
   subject: string;
   categoryLabel: string;
-  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
+  items: readonly (
+    | { practicalNumber: number; title: string; result: GeneralPracticalResult }
+    | BulkManifestItem<GeneralPracticalResult>
+  )[];
   screenshots?: ScreenshotMap;
   className?: string;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 type Props = SingleProps | CombinedProps;
@@ -89,7 +95,7 @@ export default function DownloadGeneralDocxButton(props: Props) {
         {busy
           ? "Preparing DOCX..."
           : props.disabled
-            ? "Preparing figures..."
+            ? props.disabledLabel ?? "Preparing figures..."
           : props.variant === "combined"
             ? "Download Complete Manual as Word (DOCX)"
             : "Download as Word (DOCX)"}

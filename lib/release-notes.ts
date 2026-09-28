@@ -48,6 +48,9 @@ export const RELEASES: readonly Release[] = [
       "Searchable subject, language, environment, and technology selectors now commit cleanly without reopening after focus restoration",
       "Generated results are session-only and automatically hidden when generation-defining inputs no longer match",
       "Java, shell, C, and C++ execution metadata now stays consistent across prompts, previews, terminal figures, PDF, and DOCX exports",
+      "Algorithm practicals now include assumptions, complexity and edge-case counts; generated output is labelled verified only after successful sandbox execution",
+      "Bulk PDF and DOCX export now preserves every requested slot: failures can be retried or completed manually and receive clearly labelled reserved pages in partial exports",
+      "Tool-dependent terminal examples reject common evidence contradictions and remain clearly labelled as simulated or unverified until independently observed",
       "Missing or corrupt figures are omitted cleanly while PDF and DOCX text, numbering, pagination, and problem/aim structure remain coherent",
       "Engineering and General generators remain overflow-free across compact 320px phones, tablets, and desktop workstations"
     ]

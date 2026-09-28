@@ -88,6 +88,35 @@ describe("ordered recombine", () => {
 });
 
 describe("chunk reassignment", () => {
+  it("retains all ten identities across an initial 5/10 run and a failed-only retry", async () => {
+    const initial = await runBulkJob<number, string>({
+      chunks: chunksOf(10),
+      mode: "fast",
+      sleep: fastSleep,
+      maxReassignments: 0,
+      runOne: async (item) => {
+        if ([0, 1, 4, 5, 9].includes(item)) throw new Error(`mock failure ${item + 1}`);
+        return `practical-${item + 1}`;
+      }
+    });
+
+    expect(initial.results.map((entry) => entry.index + 1)).toEqual([3, 4, 7, 8, 9]);
+    expect(initial.failures.map((entry) => entry.index + 1)).toEqual([1, 2, 5, 6, 10]);
+
+    const retried = await runBulkJob<number, string>({
+      chunks: initial.failures.map(({ index }) => ({ index, item: index })),
+      mode: "fast",
+      sleep: fastSleep,
+      runOne: async (item) => `practical-${item + 1}`
+    });
+    const final = [...initial.results, ...retried.results].sort((a, b) => a.index - b.index);
+
+    expect(final.map((entry) => entry.index + 1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(final.map((entry) => entry.value)).toEqual(
+      Array.from({ length: 10 }, (_, index) => `practical-${index + 1}`)
+    );
+  });
+
   it("retries a failed chunk on a different provider slot and still produces it", async () => {
     const attemptsSeen: number[] = [];
     const summary = await runBulkJob<number, string>({

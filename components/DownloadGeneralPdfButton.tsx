@@ -5,7 +5,7 @@ import { useBranding } from "@/components/BrandingContext";
 import GenerationProgress from "@/components/GenerationProgress";
 import { useExportProgress } from "@/hooks/useExportProgress";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
-import type { ScreenshotMap } from "@/lib/labManualPdf";
+import type { GeneralCombinedItem, ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -21,16 +21,18 @@ type SingleProps = {
   referenceInstitution?: string;
   className?: string;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 type CombinedProps = {
   variant: "combined";
   subject: string;
   categoryLabel: string;
-  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[];
+  items: readonly GeneralCombinedItem[];
   screenshots?: ScreenshotMap;
   className?: string;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 type Props = SingleProps | CombinedProps;
@@ -106,7 +108,7 @@ export default function DownloadGeneralPdfButton(props: Props) {
         {busy
           ? "Generating PDF..."
           : props.disabled
-            ? "Preparing figures..."
+            ? props.disabledLabel ?? "Preparing figures..."
           : props.variant === "combined"
             ? "Download Complete Manual PDF"
             : "Download as PDF"}

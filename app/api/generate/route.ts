@@ -1,4 +1,11 @@
-import type { CodeBlock, PracticalResult, PracticalSection, TerminalStep } from "@/lib/ai-types";
+import type {
+  CodeBlock,
+  ComplexityRow,
+  PracticalResult,
+  PracticalSection,
+  PracticalTestCase,
+  TerminalStep
+} from "@/lib/ai-types";
 import { isStackLanguage, splitStack } from "@/lib/technologies";
 import {
   getLanguagePromptHint,
@@ -17,7 +24,10 @@ import {
 } from "@/lib/execution-contract";
 import { validateProgrammingLab } from "@/lib/ai/validation/programming-lab";
 import { generateParsed } from "@/lib/ai/client";
-import { createDeadline } from "@/lib/deadline";
+import { createDeadline, remainingMs } from "@/lib/deadline";
+import { executeInSandbox } from "@/lib/piston";
+import { practicalDisplayTitle } from "@/lib/export-text";
+import { qualityRepairInstructions, validateToolDependentPractical } from "@/lib/practical-quality";
 import { recordSignedInUsage } from "@/lib/auth/usage";
 import { startTimer } from "@/lib/timing";
 import {
@@ -43,7 +53,16 @@ export const maxDuration = 60;
 const FIELD_SCHEMA_HINT: Record<
   Exclude<
     keyof PracticalResult,
-    "steps" | "figures" | "codeBlocks" | "problemStatement" | "execution"
+    | "steps"
+    | "figures"
+    | "codeBlocks"
+    | "problemStatement"
+    | "execution"
+    | "title"
+    | "assumptions"
+    | "complexityAnalysis"
+    | "testCases"
+    | "outputVerification"
   >,
   string
 > = {
@@ -73,7 +92,12 @@ const STEPS_SCHEMA_HINT =
  *  five non-security kinds below (vscode/console/table/diagram/gui) are what
  *  make this useful to an IDE or non-programming practical. */
 const FIGURES_SCHEMA_HINT =
-  'array of 0-4 objects (omit or use [] when no figure would genuinely help), each: { "section": one of "theory"|"algorithm"|"code"|"output"|"conclusion" (which section the figure belongs under; MUST be a section you were asked to generate), "caption": string (a short "Figure: ..." label, 3-8 words), "spec": object (ONE of: {"tool":"vscode","filename":string,"language":string,"code":string (the practical\'s own code, verbatim),"terminalOutput":string (what the integrated terminal shows when it runs, or "")} | {"tool":"console","title":string,"command":string (the run command, or ""),"stdout":string} | {"tool":"table","title":string,"columns":[string],"rows":[[string]]} | {"tool":"diagram","title":string,"svg":string (a self-contained <svg>...</svg>, viewBox set, no scripts, no external refs, plain shapes + <text> labels only)} | {"tool":"gui","title":string,"app":"tkinter"|"pygame"|"matplotlib"|"generic","svg":string (the window CONTENTS as a self-contained <svg>...</svg>; the window frame/title bar is added for you)}) }';
+  'array of 0-4 objects (omit or use [] when no figure would genuinely help), each: { "section": one of "theory"|"algorithm"|"code"|"output"|"conclusion" (which section the figure belongs under; MUST be a section you were asked to generate), "caption": string (a short caption WITHOUT the word "Figure" or a prefix, 3-8 words), "spec": object (ONE of: {"tool":"vscode","filename":string,"language":string,"code":string (the practical\'s own code, verbatim),"terminalOutput":string (what the integrated terminal shows when it runs, or "")} | {"tool":"console","title":string,"command":string (the run command, or ""),"stdout":string} | {"tool":"table","title":string,"columns":[string],"rows":[[string]]} | {"tool":"diagram","title":string,"svg":string (a self-contained <svg>...</svg>, viewBox set, no scripts, no external refs, plain shapes + <text> labels only)} | {"tool":"gui","title":string,"app":"tkinter"|"pygame"|"matplotlib"|"generic","svg":string (the window CONTENTS as a self-contained <svg>...</svg>; the window frame/title bar is added for you)}) }';
+
+const COMPLEXITY_SCHEMA_HINT =
+  'array of 1-6 objects, each: { "algorithm": string, "time": string, "auxiliarySpace": string, "outputSpace": string }';
+const TEST_CASES_SCHEMA_HINT =
+  'array of 3-12 objects, each: { "scenario": string, "input": string, "expected": string, "count": string | null }';
 
 /** Schema entry replacing the flat `code` string when the practical spans
  *  several technologies. One entry per selected technology (more when a
@@ -96,20 +120,81 @@ function buildResponseSchema(
   useSteps: boolean,
   useFigures: boolean,
   /** Non-null only for a multi-technology practical that requested Code. */
-  codeTechnologies: string[] | null
+  codeTechnologies: string[] | null,
+  includeAnalysis: boolean
 ): string {
-  const lines = fields.map((f) => {
+  const lines = ['  "title": string (concise practical title, 3-10 words, no numbering)'];
+  lines.push(...fields.map((f) => {
     if (f === "expectedOutput" && useSteps) return `  "steps": ${STEPS_SCHEMA_HINT}`;
     if (f === "code" && codeTechnologies) {
       return `  "codeBlocks": ${codeBlocksSchemaHint(codeTechnologies)}`;
     }
     return `  "${f}": ${FIELD_SCHEMA_HINT[f as Exclude<
       keyof PracticalResult,
-      "steps" | "figures" | "codeBlocks" | "problemStatement" | "execution"
+      | "steps"
+      | "figures"
+      | "codeBlocks"
+      | "problemStatement"
+      | "execution"
+      | "title"
+      | "assumptions"
+      | "complexityAnalysis"
+      | "testCases"
+      | "outputVerification"
     >]}`;
-  });
+  }));
+  if (includeAnalysis) {
+    lines.push('  "assumptions": array of 0-6 concise strings');
+    lines.push(`  "complexityAnalysis": ${COMPLEXITY_SCHEMA_HINT}`);
+    lines.push(`  "testCases": ${TEST_CASES_SCHEMA_HINT}`);
+  }
   if (useFigures) lines.push(`  "figures": ${FIGURES_SCHEMA_HINT}`);
   return `{\n${lines.join(",\n")}\n}`;
+}
+
+function parseStringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+function parseComplexityRows(value: unknown): ComplexityRow[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const rows: ComplexityRow[] = [];
+  for (const item of value.slice(0, 6)) {
+    if (!item || typeof item !== "object") return null;
+    const row = item as Record<string, unknown>;
+    if ([row.algorithm, row.time, row.auxiliarySpace, row.outputSpace].some((v) => typeof v !== "string" || !v.trim())) {
+      return null;
+    }
+    rows.push({
+      algorithm: (row.algorithm as string).trim(),
+      time: (row.time as string).trim(),
+      auxiliarySpace: (row.auxiliarySpace as string).trim(),
+      outputSpace: (row.outputSpace as string).trim()
+    });
+  }
+  return rows;
+}
+
+function parseTestCases(value: unknown): PracticalTestCase[] | null {
+  if (!Array.isArray(value) || value.length < 3) return null;
+  const rows: PracticalTestCase[] = [];
+  for (const item of value.slice(0, 12)) {
+    if (!item || typeof item !== "object") return null;
+    const row = item as Record<string, unknown>;
+    if ([row.scenario, row.input, row.expected].some((v) => typeof v !== "string" || !v.trim())) return null;
+    rows.push({
+      scenario: (row.scenario as string).trim(),
+      input: (row.input as string).trim(),
+      expected: (row.expected as string).trim(),
+      ...(typeof row.count === "string" && row.count.trim() ? { count: row.count.trim() } : {})
+    });
+  }
+  return rows;
 }
 
 /** Validates the model's `steps` array for a terminal-environment Output
@@ -215,6 +300,7 @@ function makeParser(
   requestedSections: PracticalSection[],
   /** Non-null only for a multi-technology practical that requested Code. */
   codeTechnologies: string[] | null,
+  includeAnalysis: boolean,
   options: {
     practicalNumber: number;
     problemStatement: string;
@@ -227,6 +313,9 @@ function makeParser(
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
     const result: PracticalResult = {};
+    result.title = typeof parsed.title === "string" && parsed.title.trim()
+      ? parsed.title.trim().replace(/^\d+[.)]\s*/, "").slice(0, 100)
+      : practicalDisplayTitle(undefined, typeof parsed.aim === "string" ? parsed.aim : options.problemStatement);
     for (const field of fields) {
       if (field === "expectedOutput" && useSteps) {
         const steps = parseTerminalSteps(parsed.steps);
@@ -243,6 +332,15 @@ function makeParser(
       if (typeof parsed[field] !== "string") return null;
       const value = parsed[field] as string;
       (result[field] as string) = field === "code" ? safeNormalizeCode(value, language) : value;
+    }
+    if (includeAnalysis) {
+      const assumptions = parseStringArray(parsed.assumptions);
+      const complexityAnalysis = parseComplexityRows(parsed.complexityAnalysis);
+      const testCases = parseTestCases(parsed.testCases);
+      if (assumptions === null || complexityAnalysis === null || testCases === null) return null;
+      result.assumptions = assumptions;
+      result.complexityAnalysis = complexityAnalysis;
+      result.testCases = testCases;
     }
     // Figures are strictly additive: a malformed or absent `figures` array
     // costs the figures only, never the practical (unlike `steps`, which is
@@ -348,7 +446,14 @@ export async function POST(req: Request) {
     // technology instead of one merged string. Null for a single-language
     // practical, which keeps the flat `code` field byte-for-byte as before.
     const codeTechnologies = wantsCode && isStackLanguage(language) ? splitStack(language) : null;
-    const responseSchema = buildResponseSchema(fields, useSteps, useFigures, codeTechnologies);
+    const includeAnalysis = has("algorithm");
+    const responseSchema = buildResponseSchema(
+      fields,
+      useSteps,
+      useFigures,
+      codeTechnologies,
+      includeAnalysis
+    );
 
     const WRITING_PERSPECTIVES = [
       "concept-first (introducing theoretical concepts and definitions before showing applications)",
@@ -395,6 +500,22 @@ export async function POST(req: Request) {
       );
     }
     if (has("theory")) requirements.push('The "theory" field must be 200-300 words.');
+    if (has("theory")) {
+      requirements.push(
+        'Keep theory directly tied to this practical, its returned algorithm/code, and explicit assumptions. Avoid generic padding, unsupported categorical claims, invented citations, and wording that treats simulated examples as measured observations.'
+      );
+    }
+    if (includeAnalysis) {
+      requirements.push(
+        'Return a concise "title" that names the practical without copying the full problem statement, examples, or section descriptions.'
+      );
+      requirements.push(
+        'The "complexityAnalysis" rows must cover every algorithm implemented. State worst-case time, auxiliary working space, and space used to store all generated answers separately; do not hide output storage inside auxiliary space.'
+      );
+      requirements.push(
+        'The "testCases" must include the normal example plus meaningful edge cases. For collection/backtracking tasks include empty and duplicate-element inputs; for N-Queens include N=1, a zero-solution size (N=2 or N=3), and N=4. Include explicit result counts when meaningful.'
+      );
+    }
     if (codeTechnologies) {
       requirements.push(
         `This practical spans ${codeTechnologies.length} technologies. Return "codeBlocks" with a SEPARATE block per technology (${codeTechnologies.join(
@@ -409,6 +530,12 @@ export async function POST(req: Request) {
       requirements.push("The code must compile/run as appropriate for the chosen language.");
       requirements.push(
         "Do not rely on unstated input-domain assumptions. Either enforce important constraints in code or state them clearly in a requested prose section; handle ordinary edge cases such as empty input and equal endpoints when they are valid for the problem."
+      );
+      requirements.push(
+        'Never claim results are "unique" unless the code actually removes duplicates or an explicit assumption requires distinct input. Prefer duplicate-safe algorithms for subsets and permutations by sorting and skipping equal choices at the same recursion depth.'
+      );
+      requirements.push(
+        'When an algorithm may have no solution, print an explicit zero count or "No solutions found" message rather than only a heading. Print the count of every generated collection alongside its values.'
       );
       requirements.push(
         codeTechnologies
@@ -436,6 +563,15 @@ export async function POST(req: Request) {
       );
       requirements.push(
         'For EVERY step that has a non-null "screenshotHint", also populate "screenshot" with tool-native structured data matching one of the shapes in the schema, choosing the tool that fits the command: nmap -> {"tool":"nmap",...} with a real ports array; jadx/apk decompilation -> {"tool":"jadx",...} with className, packageTree and decompiledJava; packet capture/wireshark/tshark -> {"tool":"wireshark",...} with a packets array; msfconsole -> {"tool":"metasploit",...}; burpsuite/HTTP request-response -> {"tool":"burp",...}; anything else -> {"tool":"terminal","variant":"kali"|"linux","command","stdout"}. Keep all values internally consistent across steps (same target IP/hostname/ports/package names), with plausible tool versions and timings. Steps whose "screenshotHint" is null must omit "screenshot" or set it to null.'
+      );
+      requirements.push(
+        'The terminal transcript is a generated EXPECTED example, never observed evidence. Use documentation-reserved IP addresses and obviously fictional lab identifiers. Do not claim a target was successfully exploited, a command actually executed, a shell was obtained, or a session opened. State conditional indicators a student should verify in an authorized lab.'
+      );
+      requirements.push(
+        'HTTP 200 only proves that an HTTP request received a successful response; never treat status 200 by itself as proof of command execution, code execution, authentication bypass, or exploitation.'
+      );
+      requirements.push(
+        'Each listed command is a separate shell invocation. Metasploit state does not carry between separate msfconsole processes: keep use/set/run in one self-contained msfconsole -q -x command (or one resource script), never list bare use/set/run commands as if they share a previous console session.'
       );
     } else if (wantsOutput) {
       requirements.push(
@@ -494,6 +630,12 @@ export async function POST(req: Request) {
       requirements.push(
         'Any SVG you author ("diagram" or "gui") must be genuinely informative, never a placeholder. Draw the real thing with correct conventional symbols and label every part you mention in the prose: circuits use standard symbols (resistor zig-zag or IEC rectangle, battery long/short plates, capacitor parallel plates, ground, meters as circles marked A/V) wired as a closed circuit; flowcharts use correct shapes (oval terminator, rectangle process, diamond decision with labelled Yes/No branches, parallelogram I/O) connected by arrows with a marker head; plots draw real axes with tick marks, axis labels with units, and a plotted series whose shape matches the described data; GUI windows draw the actual widgets in a sensible layout (labelled entry fields, buttons with text, output area). Use a viewBox, keep strokes >= 1.5 and font-size >= 11 so it stays readable when scaled, and never emit an empty box, a lone rectangle, or shapes with no text labels.'
       );
+      requirements.push(
+        'Flowcharts must have one obvious top-to-bottom reading direction, Start/entry at the top, and Return/End at the bottom or clearly off to one side. Put Yes/No labels next to their decision branches. Route every loop-back around the OUTSIDE of the primary flow; no connector may cross another connector or pass through a node. Label every backtracking/next-candidate arrow. Cap a diagram at about 8 nodes; split logical phases or omit the figure instead of shrinking labels.'
+      );
+      requirements.push(
+        'A multi-algorithm practical must not use one generic flowchart. Use a separate accurately labelled diagram for each algorithm you choose to illustrate, including every choice, loop, Yes/No branch, recursive call, and backtracking path. If that cannot be expressed clearly within the figure limit, omit the diagram.'
+      );
       if (useSteps) {
         requirements.push(
           'This practical already renders a screenshot per terminal step, so use "figures" ONLY for things those steps cannot show (e.g. a summary table of findings, or a network/topology diagram) — never to repeat a command that is already a step.'
@@ -541,28 +683,105 @@ ${requirements.map((r) => `- ${r}`).join("\n")}
 ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 `.trim();
 
-    const aiResult = await generateParsed(
-      prompt,
-      // `bulk` is advisory routing only: it selects which provider serves this
-      // practical so a large job draws on several providers' separate quotas.
-      // It cannot widen any limit — rate limiting, concurrency, duplicate
-      // detection and the daily budget have all already run above.
-      { temperature: 0.2, maxTokens: 4096, bulk },
-      makeParser(fields, language, useSteps, sections, codeTechnologies, {
-        practicalNumber,
-        problemStatement: aim,
-        programInputs: inputLines,
-        environment: resolvedEnvironment,
-        terminalOs
-      }),
-      deadline,
-      timer.mark,
-      "programming-lab"
-    );
+    const parser = makeParser(fields, language, useSteps, sections, codeTechnologies, includeAnalysis, {
+      practicalNumber,
+      problemStatement: aim,
+      programInputs: inputLines,
+      environment: resolvedEnvironment,
+      terminalOs
+    });
+    let activePrompt = prompt;
+    let generated: PracticalResult | null = null;
 
-    if (!aiResult.ok) {
-      timer.done("generate:ai_failed");
-      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+    // A valid JSON response is not automatically a valid program. Supported
+    // code is executed after parsing; one failed candidate may be regenerated
+    // with bounded diagnostics, while an unavailable executor is disclosed in
+    // the result instead of being misrepresented as a real terminal run.
+    for (let verificationAttempt = 0; verificationAttempt < 2; verificationAttempt++) {
+      const aiResult = await generateParsed(
+        activePrompt,
+        { temperature: 0.2, maxTokens: 6144, bulk },
+        parser,
+        deadline,
+        timer.mark,
+        "programming-lab"
+      );
+
+      if (!aiResult.ok) {
+        timer.done("generate:ai_failed");
+        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+      }
+
+      const result = aiResult.data;
+      const qualityIssues = validateToolDependentPractical(result);
+      if (qualityIssues.length > 0) {
+        if (verificationAttempt === 0 && remainingMs(deadline) > 12_000) {
+          activePrompt = `${prompt}\n\nThe previous candidate failed deterministic consistency checks. Regenerate the complete JSON and correct every issue below:\n${wrapUserInput(
+            "qualityIssues",
+            qualityRepairInstructions(qualityIssues)
+          )}`;
+          continue;
+        }
+        return jsonError("The generated practical could not be verified for internal consistency. Please generate it again.", 502);
+      }
+      if (!wantsCode || !wantsOutput || useSteps || codeTechnologies || !result.code) {
+        generated = result;
+        break;
+      }
+
+      const executionResult = await executeInSandbox(
+        language,
+        result.code,
+        inputLines.join("\n"),
+        result.execution?.filename
+      );
+      timer.mark("sandbox_verification");
+
+      if (executionResult.status === "success") {
+        result.expectedOutput = executionResult.output;
+        result.outputVerification = {
+          status: "verified",
+          engine: "sandbox",
+          note: "Output captured from successful sandbox execution."
+        };
+        generated = result;
+        break;
+      }
+      if (executionResult.status === "unavailable") {
+        result.outputVerification = {
+          status: "unverified",
+          engine: "model",
+          note: "No sandbox executor was configured; verify this expected output before submission."
+        };
+        generated = result;
+        break;
+      }
+      if (verificationAttempt === 0 && remainingMs(deadline) > 12_000) {
+        activePrompt = `${prompt}\n\nThe previous candidate failed ${
+          executionResult.status === "compile_error" ? "compilation" : "execution"
+        }. Correct the program and regenerate the complete JSON. Diagnostic data:\n${wrapUserInput(
+          "verificationError",
+          executionResult.diagnostics.slice(0, 3000)
+        )}`;
+        continue;
+      }
+      return jsonError("The generated program could not be verified. Please generate it again.", 502);
+    }
+
+    if (!generated) {
+      return jsonError("The generated program could not be verified. Please generate it again.", 502);
+    }
+    if (generated.expectedOutput !== undefined && !generated.outputVerification) {
+      generated.outputVerification = {
+        status: "unverified",
+        engine: "model",
+        note: "Expected output has not been executed in a configured sandbox."
+      };
+    }
+    if (generated.execution) {
+      const figures = reconcileExecutionFigures(generated, language, generated.execution);
+      if (figures?.length) generated.figures = figures;
+      else delete generated.figures;
     }
 
     // Count this generation into the signed-in user's server-side usage so the
@@ -572,7 +791,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
     // so each one is counted.
     void recordSignedInUsage(req, { generations: 1 });
     timer.done("generate:ok");
-    return apiJson(aiResult.data, 200);
+    return apiJson(generated, 200);
   } catch (err) {
     timer.done("generate:error");
     return safeErrorResponse(err);

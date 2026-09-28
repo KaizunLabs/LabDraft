@@ -7,6 +7,12 @@ export type Branding = {
   rollNo: string;
   /** Institution/university name shown on the certificate page. */
   institution: string;
+  /** Optional certificate identity fields. Blank values intentionally render
+   * as fill-in lines for users who complete the certificate by hand. */
+  studentName?: string;
+  department?: string;
+  academicYear?: string;
+  submissionDate?: string;
   /** Front-matter toggles (PDF export only for now). */
   includeCertificate: boolean;
   includeIndex: boolean;
@@ -19,6 +25,10 @@ export const EMPTY_BRANDING: Branding = {
   logoFormat: "PNG",
   rollNo: "",
   institution: "",
+  studentName: "",
+  department: "",
+  academicYear: "",
+  submissionDate: "",
   includeCertificate: false,
   includeIndex: false
 };
@@ -43,6 +53,10 @@ export function loadBranding(): Branding {
       logoFormat: parsed.logoFormat === "JPEG" ? "JPEG" : "PNG",
       rollNo: typeof parsed.rollNo === "string" ? parsed.rollNo : "",
       institution: typeof parsed.institution === "string" ? parsed.institution : "",
+      studentName: typeof parsed.studentName === "string" ? parsed.studentName : "",
+      department: typeof parsed.department === "string" ? parsed.department : "",
+      academicYear: typeof parsed.academicYear === "string" ? parsed.academicYear : "",
+      submissionDate: typeof parsed.submissionDate === "string" ? parsed.submissionDate : "",
       includeCertificate: parsed.includeCertificate === true,
       includeIndex: parsed.includeIndex === true
     };

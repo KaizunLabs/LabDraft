@@ -278,6 +278,35 @@ export type ExecutionDescriptor = {
   entryPoint?: string;
 };
 
+/** One algorithm's explicit cost analysis. Keeping time, working memory, and
+ * stored-result memory separate prevents the common DAA mistake of reporting
+ * only recursion depth while ignoring the cost of materialising every answer. */
+export type ComplexityRow = {
+  algorithm: string;
+  time: string;
+  auxiliarySpace: string;
+  outputSpace: string;
+};
+
+/** A compact edge-case record rendered as a real table in preview and export.
+ * `count` is text rather than a number because some outputs are naturally
+ * expressed as "N/A" or a formula. */
+export type PracticalTestCase = {
+  scenario: string;
+  input: string;
+  expected: string;
+  count?: string;
+};
+
+/** Whether the displayed output came from execution or remains a model-written
+ * expectation. Consumers must preserve this distinction instead of presenting
+ * an unexecuted prediction as terminal evidence. */
+export type OutputVerification = {
+  status: "verified" | "unverified";
+  engine: "sandbox" | "local-jdk" | "model" | "manual";
+  note?: string;
+};
+
 /** Which toolkit's window chrome to draw around a `gui` figure. */
 export const GUI_APPS = ["tkinter", "pygame", "matplotlib", "generic"] as const;
 export type GuiApp = (typeof GUI_APPS)[number];
@@ -410,11 +439,17 @@ export type CodeBlock = {
 
 /** Every field optional so unselected sections simply don't appear in the result. */
 export type PracticalResult = {
+  /** Concise display/index title. The full user request remains in
+   * `problemStatement` and is never used as a cramped page heading. */
+  title?: string;
   /** Original user problem/title; server-owned and never copied from model JSON. */
   problemStatement?: string;
   aim?: string;
   theory?: string;
   algorithm?: string;
+  assumptions?: string[];
+  complexityAnalysis?: ComplexityRow[];
+  testCases?: PracticalTestCase[];
   /** Single-technology practicals only — unchanged in shape and meaning. */
   code?: string;
   /** Multi-technology (stack) practicals only: one or more labelled blocks per
@@ -424,6 +459,7 @@ export type PracticalResult = {
    *  back to `code`. */
   codeBlocks?: CodeBlock[];
   expectedOutput?: string;
+  outputVerification?: OutputVerification;
   conclusion?: string;
   /** Populated instead of `expectedOutput` when the resolved environment is
    *  "linux"/"kali" and the "output" section was requested — see

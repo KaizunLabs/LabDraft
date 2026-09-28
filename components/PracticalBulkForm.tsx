@@ -9,6 +9,7 @@ import ExecutionPathField from "@/components/ExecutionPathField";
 import FluidTabs from "@/components/FluidTabs";
 import LanguagePicker from "@/components/LanguagePicker";
 import ReferencePdfField from "@/components/ReferencePdfField";
+import BulkManualCompletionCard from "@/components/BulkManualCompletionCard";
 import DownloadCombinedLabManualButton from "@/components/DownloadCombinedLabManualButton";
 import { useEffect } from "react";
 import DownloadDocxButton from "@/components/DownloadDocxButton";
@@ -25,6 +26,7 @@ import ConfigurationPanel from "@/components/ui/ConfigurationPanel";
 import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
+import type { ManualSectionKey } from "@/lib/practicals/bulk-manifest";
 import { isCustomLanguageSelected } from "@/lib/language";
 import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
@@ -114,9 +116,13 @@ export default function PracticalBulkForm({
     bulkProgress,
     bulkError,
     bulkResults,
+    batchManifest,
     failedItems,
+    bulkCompletion,
     handleGenerateAll,
     retryFailed,
+    retryOne,
+    completeManually,
     cancelBulk,
     addBulkRow,
     removeBulkRow,
@@ -144,9 +150,12 @@ export default function PracticalBulkForm({
 
   // Preview and exports share one transformed list, so the on-screen review
   // matches the downloaded manual exactly.
-  const exportItems = (bulkResults ?? []).map((item) =>
-    includeScreenshots ? item : { ...item, result: stripFigures(item.result) }
+  const exportItems = batchManifest.map((item) =>
+    item.result && !includeScreenshots
+      ? { ...item, result: stripFigures(item.result) }
+      : item
   );
+  const manualSections = ["aim", ...sections] as ManualSectionKey[];
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
@@ -467,7 +476,7 @@ export default function PracticalBulkForm({
         </div>
       </section>
 
-      {bulkResults && bulkResults.length > 0 ? (
+      {batchManifest.length > 0 ? (
         <section className="card-ld hover:!translate-y-0 animate-labdraft-fade-up">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-ld-text">
             {failedItems.length === 0 ? (
@@ -482,16 +491,42 @@ export default function PracticalBulkForm({
                 />
               </svg>
             ) : null}
-            {failedItems.length > 0 ? "Partial lab manual ready" : "Your lab manual is ready"}
+            {bulkCompletion.complete ? "Your lab manual is ready" : "Partial manual ready to export"}
           </h2>
           <p className="mt-1 text-sm text-ld-text2">
-            {bulkResults.length} practical{bulkResults.length !== 1 ? "s" : ""} generated in order.
+            Requested {bulkCompletion.requested} · Generated {bulkCompletion.generated} · Manual {bulkCompletion.manual} · Failed {bulkCompletion.failed} · Pending {bulkCompletion.pending}
           </p>
 
-          {bulkResults.some((item) => item.result.steps && item.result.steps.length > 0) ? (
+          {batchManifest.some((item) => item.status === "failed" || item.status === "pending") ? (
+            <div className="mt-4 space-y-3">
+              {batchManifest.map((item) =>
+                item.status === "failed" || item.status === "pending" ? (
+                  <BulkManualCompletionCard
+                    key={item.practicalNumber}
+                    practicalNumber={item.practicalNumber}
+                    originalTitleOrAim={item.originalTitleOrAim}
+                    failureReason={item.failureReason}
+                    sections={manualSections}
+                    busy={bulkGenerating}
+                    onRetry={retryOne}
+                    onCompleteManually={completeManually}
+                  />
+                ) : null
+              )}
+            </div>
+          ) : null}
+          {bulkCompletion.manual > 0 ? (
+            <p className="mt-3 text-xs text-ld-text2">
+              Manual completion: practical{bulkCompletion.manual === 1 ? "" : "s"}{" "}
+              {batchManifest.filter((item) => item.status === "manual").map((item) => item.practicalNumber).join(", ")}.
+              {" "}Manually supplied output is not runtime verified.
+            </p>
+          ) : null}
+
+          {exportItems.some((item) => item.result?.steps && item.result.steps.length > 0) ? (
             <div className="mt-4 space-y-2">
               {exportItems.map((item, index) =>
-                item.result.steps && item.result.steps.length > 0 ? (
+                item.result?.steps && item.result.steps.length > 0 ? (
                   // Composite key keeps details state stable even if imported
                   // numbering is corrected between generation attempts.
                   <details key={`${item.practicalNumber}-${index}`} className="panel-ld">
@@ -547,6 +582,11 @@ export default function PracticalBulkForm({
               disabled={!figureRenderState.ready}
             />
           </div>
+          {!bulkCompletion.complete ? (
+            <p role="status" className="mt-2 text-xs text-ld-danger">
+              Partial export keeps all {bulkCompletion.requested} practical numbers and titles. Failed items receive reserved pages for manual completion.
+            </p>
+          ) : null}
           {figureRenderState.rendering ? (
             <p className="mt-2 text-xs text-ld-text2">
               Preparing generated figures before export…

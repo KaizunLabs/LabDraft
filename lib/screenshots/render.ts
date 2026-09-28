@@ -17,10 +17,12 @@ import { buildSkinHtml } from "@/lib/screenshots/skins";
 
 const CAPTURE_SCALE = 2;
 const RENDER_TIMEOUT_MS = 8000;
+const MAX_CACHED_CAPTURES = 40;
 
 /** hash(spec) -> rendered PNG, so re-exporting (or re-rendering) the same
  *  practical reuses the capture instead of rasterizing again. */
 const cache = new Map<string, ScreenshotAsset>();
+const inFlight = new Map<string, Promise<ScreenshotAsset | null>>();
 
 function cacheKey(spec: ScreenshotSpec): string {
   return JSON.stringify(spec);
@@ -63,7 +65,27 @@ export async function renderSpecToPng(spec: ScreenshotSpec): Promise<ScreenshotA
 
   const key = cacheKey(spec);
   const cached = cache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    // Refresh insertion order so the cache behaves as a small LRU instead of
+    // retaining the first batch of base64 PNGs for the lifetime of the tab.
+    cache.delete(key);
+    cache.set(key, cached);
+    return cached;
+  }
+
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const render = captureSpec(spec, key);
+  inFlight.set(key, render);
+  try {
+    return await render;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function captureSpec(spec: ScreenshotSpec, key: string): Promise<ScreenshotAsset | null> {
 
   const { html, width } = buildSkinHtml(spec);
   const host = getHost();
@@ -96,6 +118,11 @@ export async function renderSpecToPng(spec: ScreenshotSpec): Promise<ScreenshotA
       format: "PNG"
     };
     cache.set(key, asset);
+    while (cache.size > MAX_CACHED_CAPTURES) {
+      const oldestKey = cache.keys().next().value as string | undefined;
+      if (!oldestKey) break;
+      cache.delete(oldestKey);
+    }
     return asset;
   } catch {
     return null;

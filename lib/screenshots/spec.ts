@@ -21,6 +21,7 @@ import {
   type TerminalStep,
   type WiresharkPacket
 } from "@/lib/ai-types";
+import { normalizeFigureCaption } from "@/lib/export-text";
 
 function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v : typeof v === "string" ? v : null;
@@ -110,6 +111,7 @@ export function sanitizeDiagramSvg(raw: unknown): string | null {
 
   // Must be a single <svg> root; anything else isn't a diagram.
   if (!/^<svg[\s>]/i.test(svg) || !/<\/svg>\s*$/i.test(svg)) return null;
+  if (!/\bviewBox\s*=\s*["']\s*[-\d.]+\s+[-\d.]+\s+[\d.]+\s+[\d.]+\s*["']/i.test(svg)) return null;
 
   // Comments and CDATA first — they can hide the patterns matched below.
   svg = svg.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
@@ -267,7 +269,7 @@ export function parseFigures(raw: unknown): PracticalFigure[] {
     if (!spec) continue;
     const caption = reqStr(r.caption);
     if (!caption) continue;
-    figures.push({ section: section as PracticalSection, caption, spec });
+    figures.push({ section: section as PracticalSection, caption: normalizeFigureCaption(caption), spec });
   }
   return figures;
 }

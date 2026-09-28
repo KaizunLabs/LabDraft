@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   Footer,
   Header,
@@ -9,6 +10,10 @@ import {
   PageNumber,
   Paragraph,
   ShadingType,
+  Table,
+  TableCell,
+  TableRow,
+  WidthType,
   TabStopType,
   TextRun
 } from "docx";
@@ -24,16 +29,30 @@ import type { GeneralPracticalResult } from "@/lib/general-practical";
 import { dataUrlToUint8Array, type Branding } from "@/lib/branding";
 import type { ScreenshotAsset } from "@/lib/screenshots";
 import { buildExecutionDescriptor } from "@/lib/execution-contract";
-import { normalizeAlgorithmLines } from "@/lib/export-text";
+import {
+  normalizeAlgorithmLines,
+  normalizeFigureCaption,
+  normalizeProblemStatement,
+  outputSectionLabel,
+  practicalDisplayTitle
+} from "@/lib/export-text";
 import { executionPromptLines, isPromptLine, stepPromptLines } from "@/lib/terminalPrompt";
+import type { BulkManifestItem } from "@/lib/practicals/bulk-manifest";
 
 /** Attached screenshot images, keyed by lib/screenshots.ts's screenshotSlotKey
  *  (`${practicalNumber}:${stepIndex}`) — the same map the PDF exporter and
  *  the on-screen editor read from. */
 export type ScreenshotMap = Record<string, ScreenshotAsset>;
+export type ProgrammingCombinedDocxItem =
+  | { practicalNumber: number; result: PracticalResult }
+  | BulkManifestItem<PracticalResult>;
+export type GeneralCombinedDocxItem =
+  | { practicalNumber: number; title: string; result: GeneralPracticalResult }
+  | BulkManifestItem<GeneralPracticalResult>;
 
 const MONO_FONT = "Courier New";
 const BODY_FONT = "Times New Roman";
+const HEADING_FONT = "Arial";
 
 /** Rendered logo height (px) in the document header. */
 const LOGO_H_PX = 60;
@@ -114,7 +133,8 @@ function sectionChrome(branding?: Branding) {
 function sectionLabel(text: string): Paragraph {
   return new Paragraph({
     spacing: { before: 240, after: 100 },
-    children: [new TextRun({ text, bold: true, size: 26, font: BODY_FONT })]
+    border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "B9B9B9", space: 4 } },
+    children: [new TextRun({ text, bold: true, size: 26, font: HEADING_FONT })]
   });
 }
 
@@ -191,6 +211,27 @@ function terminalStepParagraphs(
   return terminalParagraphs(lines);
 }
 
+function dataTable(headers: string[], rows: string[][]): Table {
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [headers, ...rows].map((cells, rowIndex) =>
+      new TableRow({
+        children: cells.map((cell) =>
+          new TableCell({
+            children: [
+              new Paragraph({
+                spacing: { after: 60 },
+                children: [new TextRun({ text: cell || "-", bold: rowIndex === 0, size: 19, font: BODY_FONT })]
+              })
+            ],
+            shading: rowIndex === 0 ? { fill: "F6F1EE" } : undefined
+          })
+        )
+      })
+    )
+  });
+}
+
 /** Max width kept for an embedded screenshot (docx twips-independent — this
  *  module works in points via ImageRun's pixel-equivalent sizing). Height is
  *  derived from the source aspect ratio and capped so one huge capture can't
@@ -204,7 +245,7 @@ function screenshotCaptionParagraph(hint: string): Paragraph {
     spacing: { after: 120 },
     alignment: AlignmentType.CENTER,
     children: [
-      new TextRun({ text: `Figure: ${hint}`, italics: true, size: 18, color: "6E6E6E", font: BODY_FONT })
+      new TextRun({ text: `Figure: ${normalizeFigureCaption(hint)}`, italics: true, size: 18, color: "6E6E6E", font: BODY_FONT })
     ]
   });
 }
@@ -292,7 +333,9 @@ function executionParagraphs(
   const lines = [
     ...executionPromptLines(execution, environment, terminalOs, false, cwd),
     ...execution.inputLines.map((line) => `> ${line}`),
-    ...(result.expectedOutput?.trim().split(/\r?\n/) ?? ["(no console output)"])
+    ...(result.expectedOutput?.trim()
+      ? result.expectedOutput.trim().split(/\r?\n/)
+      : ["(no console output)"])
   ];
   return terminalParagraphs(lines);
 }
@@ -306,10 +349,10 @@ function practicalChildren(
   screenshots?: ScreenshotMap,
   executionPath?: string,
   terminalOs: TerminalOs = "mac"
-): Paragraph[] {
-  const problemStatement = (result.problemStatement ?? result.aim ?? "").trim();
+): (Paragraph | Table)[] {
+  const problemStatement = normalizeProblemStatement(result.problemStatement ?? "");
   const aimText = (result.aim ?? "").trim();
-  const children: Paragraph[] = [
+  const children: (Paragraph | Table)[] = [
     new Paragraph({
       spacing: { after: 100 },
       children: [
@@ -327,7 +370,7 @@ function practicalChildren(
       spacing: { after: 160 },
       children: [
         new TextRun({
-          text: problemStatement ? `${practicalNumber}. ${problemStatement}` : `${practicalNumber}.`,
+          text: `${practicalNumber}. ${practicalDisplayTitle(result.title, aimText)}`,
           bold: true,
           size: 28,
           font: BODY_FONT,
@@ -340,7 +383,10 @@ function practicalChildren(
   const figuresFor = (section: PracticalSection) =>
     figureParagraphs(result.figures, section, practicalNumber, screenshots);
 
-  if (aimText && aimText.toLowerCase() !== problemStatement.toLowerCase()) {
+  if (problemStatement && problemStatement.toLowerCase() !== aimText.toLowerCase()) {
+    children.push(sectionLabel("Problem Statement"), ...bodyParagraphs(problemStatement));
+  }
+  if (aimText && aimText.toLowerCase() !== (problemStatement || practicalDisplayTitle(result.title, aimText)).toLowerCase()) {
     children.push(sectionLabel("Aim"), ...bodyParagraphs(aimText), ...figuresFor("aim"));
   }
   if (result.theory?.trim()) {
@@ -351,6 +397,27 @@ function practicalChildren(
       sectionLabel("Algorithm"),
       ...normalizeAlgorithmLines(result.algorithm).map((line) => bodyParagraph(line)),
       ...figuresFor("algorithm")
+    );
+  }
+  if (result.assumptions?.length) {
+    children.push(sectionLabel("Assumptions"), ...result.assumptions.map((text) => bodyParagraph(`- ${text}`)));
+  }
+  if (result.complexityAnalysis?.length) {
+    children.push(
+      sectionLabel("Complexity Analysis"),
+      dataTable(
+        ["Algorithm", "Time", "Auxiliary space", "Stored output"],
+        result.complexityAnalysis.map((row) => [row.algorithm, row.time, row.auxiliarySpace, row.outputSpace])
+      )
+    );
+  }
+  if (result.testCases?.length) {
+    children.push(
+      sectionLabel("Test Cases (expected results)"),
+      dataTable(
+        ["Scenario", "Input", "Expected result", "Count"],
+        result.testCases.map((testCase) => [testCase.scenario, testCase.input, testCase.expected, testCase.count ?? "-"])
+      )
     );
   }
   // One labelled block per technology for a stack practical; the flat `code`
@@ -369,7 +436,8 @@ function practicalChildren(
   }
   if (result.steps && result.steps.length > 0) {
     children.push(
-      sectionLabel("Output:"),
+      sectionLabel(outputSectionLabel(false)),
+      ...(result.outputVerification?.note ? [bodyParagraph(result.outputVerification.note)] : []),
       ...stepsParagraphs(
         result.steps,
         environment === "ide" ? "terminal" : environment,
@@ -380,9 +448,10 @@ function practicalChildren(
       ),
       ...figuresFor("output")
     );
-  } else if (result.expectedOutput?.trim()) {
+  } else if (result.expectedOutput !== undefined) {
     children.push(
-      sectionLabel(`Output (${language})`),
+      sectionLabel(`${outputSectionLabel(result.outputVerification?.status === "verified")} (${language})`),
+      ...(result.outputVerification?.note ? [bodyParagraph(result.outputVerification.note)] : []),
       ...executionParagraphs(
         practicalNumber,
         language,
@@ -547,31 +616,161 @@ export function buildGeneralPracticalDocx(
   });
 }
 
+function isBulkManifestItem<TResult>(
+  item: { practicalNumber: number } | BulkManifestItem<TResult>
+): item is BulkManifestItem<TResult> {
+  return "status" in item && "originalTitleOrAim" in item;
+}
+
+function normalizeProgrammingManifest(
+  items: readonly ProgrammingCombinedDocxItem[],
+  environment: ResolvedPracticalEnvironment
+): BulkManifestItem<PracticalResult>[] {
+  return items.map((item) =>
+    isBulkManifestItem(item)
+      ? item
+      : {
+          practicalNumber: item.practicalNumber,
+          originalTitleOrAim: practicalDisplayTitle(item.result.title, item.result.aim),
+          status: "generated",
+          result: item.result,
+          reservedPageCount: 0,
+          reservation: {
+            sections: ["aim", "theory", "algorithm", "code", "output", "conclusion"],
+            environment,
+            hasFigures: (item.result.figures?.length ?? 0) > 0
+          }
+        }
+  );
+}
+
+function normalizeGeneralManifest(
+  items: readonly GeneralCombinedDocxItem[]
+): BulkManifestItem<GeneralPracticalResult>[] {
+  return items.map((item) =>
+    isBulkManifestItem(item)
+      ? item
+      : {
+          practicalNumber: item.practicalNumber,
+          originalTitleOrAim: item.title,
+          status: "generated",
+          result: item.result,
+          reservedPageCount: 0,
+          reservation: {
+            sections: item.result.sections.map((section) => section.title),
+            hasFigures: item.result.sections.some((section) => Boolean(section.figure))
+          }
+        }
+  );
+}
+
+function reservedPracticalChildren(
+  subject: string,
+  item: BulkManifestItem<unknown>
+): Paragraph[] {
+  const pageCount = Math.max(1, item.reservedPageCount);
+  const children: Paragraph[] = [
+    new Paragraph({
+      spacing: { after: 100 },
+      children: [
+        new TextRun({
+          text: `Practical - ${item.practicalNumber}`,
+          bold: true,
+          size: 22,
+          font: BODY_FONT
+        }),
+        new TextRun({ text: `\t${subject.trim()}`, bold: true, size: 22, font: BODY_FONT })
+      ]
+    }),
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      spacing: { after: 160 },
+      children: [
+        new TextRun({
+          text: `${item.practicalNumber}. ${item.originalTitleOrAim}`,
+          bold: true,
+          size: 28,
+          font: BODY_FONT,
+          color: "000000"
+        })
+      ]
+    }),
+    sectionLabel("Aim"),
+    ...bodyParagraphs(item.originalTitleOrAim),
+    sectionLabel("Generation Status"),
+    bodyParagraph("This practical could not be generated automatically."),
+    new Paragraph({
+      children: [
+        new TextRun({
+          text: "Reserved for manual completion",
+          italics: true,
+          size: 22,
+          font: BODY_FONT
+        })
+      ]
+    })
+  ];
+  for (let page = 1; page < pageCount; page++) {
+    children.push(
+      new Paragraph({ children: [new PageBreak()] }),
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: `Practical ${item.practicalNumber} — continued`,
+            bold: true,
+            size: 24,
+            font: BODY_FONT
+          })
+        ]
+      }),
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: "Reserved for manual completion",
+            italics: true,
+            size: 22,
+            font: BODY_FONT
+          })
+        ]
+      })
+    );
+  }
+  return children;
+}
+
 export function buildCombinedLabManualDocx(
   subject: string,
   language: string,
-  items: { practicalNumber: number; result: PracticalResult }[],
+  items: readonly ProgrammingCombinedDocxItem[],
   branding?: Branding,
   environment: ResolvedPracticalEnvironment = "ide",
   screenshots?: ScreenshotMap,
   executionPath?: string,
   terminalOs: TerminalOs = "mac"
 ): Document {
-  const children: Paragraph[] = [...coverChildren(subject, `Language: ${language}`, items.length)];
-  items.forEach((item, index) => {
-    children.push(
-      ...practicalChildren(
-        subject,
-        item.practicalNumber,
-        language,
-        item.result,
-        environment,
-        screenshots,
-        executionPath,
-        terminalOs
-      )
-    );
-    if (index < items.length - 1) {
+  const manifest = normalizeProgrammingManifest(items, environment);
+  const children: (Paragraph | Table)[] = [
+    ...coverChildren(subject, `Language: ${language}`, manifest.length)
+  ];
+  manifest.forEach((item, index) => {
+    if (item.result && (item.status === "generated" || item.status === "manual")) {
+      const result = { ...item.result, title: item.originalTitleOrAim };
+      children.push(
+        ...practicalChildren(
+          subject,
+          item.practicalNumber,
+          language,
+          result,
+          environment,
+          screenshots,
+          executionPath,
+          terminalOs
+        )
+      );
+    } else {
+      children.push(...reservedPracticalChildren(subject, item));
+    }
+    if (index < manifest.length - 1) {
       children.push(new Paragraph({ children: [new PageBreak()] }));
     }
   });
@@ -585,18 +784,29 @@ export function buildCombinedLabManualDocx(
 export function buildCombinedGeneralManualDocx(
   subject: string,
   categoryLabel: string,
-  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[],
+  items: readonly GeneralCombinedDocxItem[],
   branding?: Branding,
   screenshots?: ScreenshotMap
 ): Document {
+  const manifest = normalizeGeneralManifest(items);
   const children: Paragraph[] = [
-    ...coverChildren(subject, `Subject category: ${categoryLabel}`, items.length)
+    ...coverChildren(subject, `Subject category: ${categoryLabel}`, manifest.length)
   ];
-  items.forEach((item, index) => {
-    children.push(
-      ...generalPracticalChildren(subject, item.practicalNumber, item.title, item.result, screenshots)
-    );
-    if (index < items.length - 1) {
+  manifest.forEach((item, index) => {
+    if (item.result && (item.status === "generated" || item.status === "manual")) {
+      children.push(
+        ...generalPracticalChildren(
+          subject,
+          item.practicalNumber,
+          item.originalTitleOrAim,
+          item.result,
+          screenshots
+        )
+      );
+    } else {
+      children.push(...reservedPracticalChildren(subject, item));
+    }
+    if (index < manifest.length - 1) {
       children.push(new Paragraph({ children: [new PageBreak()] }));
     }
   });

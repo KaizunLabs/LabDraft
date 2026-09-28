@@ -1,6 +1,6 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-09-27
+Last Updated: 2026-09-28
 
 ## Tech Stack
 
@@ -10,10 +10,10 @@ Last Updated: 2026-09-27
 - **AI Providers:** Groq (primary) → Gemini → OpenRouter `:free` → controlled temporary-capacity error. NVIDIA is diagnostic-only. The AI Gateway manages free-only routing, health cooldowns, concurrency slots, and structured telemetry (`lib/ai/`).
 - **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio / figure canvas capture)
 - **File Parsing:** dynamically imported `unpdf` (PDF, with a 4 MB cap), `mammoth` (DOCX), `adm-zip`, `exceljs`
-- **Code Execution:** Piston sandbox (optional, via `PISTON_URL` for Code Studio execution)
+- **Code Execution:** Piston sandbox (optional, via `PISTON_URL`) for Code Studio and supported single-language Engineering output verification; compilation/runtime failures are distinct from stdout
 - **Rate Limiting:** In-memory + optional Upstash Redis / Vercel KV REST
 - **Analytics:** `@vercel/analytics`
-- **Tests:** Vitest (`npm test`, 55 test files, 789 tests passing)
+- **Tests:** Vitest (`npm test`, 60 test files / 818 tests at the v2.0.3 permanent-manifest checkpoint) and 143 isolated database checks
 
 ---
 
@@ -43,7 +43,7 @@ app/                    App Router pages & API routes
   dashboard/            User accounts dashboard & usage summary
   dev/                  Developer dashboard (provider health, metrics, request feed)
   feedback/ privacy/ terms/ Static legal & contact pages
-  library/              Saved practicals library with version history & filters
+  dashboard/practicals/ Saved practicals library with version history & filters
   practical/            Lab manual workstation page (Engineering & General Lab)
   layout.tsx manifest.ts robots.ts sitemap.ts middleware.ts
 components/             Client & server React components
@@ -65,6 +65,7 @@ lib/                    Core domain logic: AI Gateway, prompts, validation, secu
 public/                 Logos, favicons, branding assets
 supabase/               Database migrations (14 SQL migrations) & rollback scripts
 tests/                  Vitest unit & integration tests
+scripts/                Provider diagnostics and reproducible DAA review fixture
 ```
 
 ---
@@ -77,7 +78,7 @@ tests/                  Vitest unit & integration tests
 | **Home Page** | `app/page.tsx` | `HomePageContent`, `HomeHero`, `TrustSection`, `StatsSection`, `TechMarquee` |
 | **About Page** | `app/about/page.tsx` | `HowToUse` (animated 5-step tutorial), feature highlights |
 | **Authentication** | `app/(auth)/*` | `LoginForm`, `SignupForm`, `AuthGuard`, `useAuthSession` |
-| **Dashboard & Library** | `app/dashboard/page.tsx`, `app/library/page.tsx` | `LibraryFilters`, practical cards, version history modal |
+| **Dashboard & Library** | `app/dashboard/page.tsx`, `app/dashboard/practicals/page.tsx` | `LibraryFilters`, practical cards, version history modal |
 | **Lab Manual Generator** | `app/practical/page.tsx` | `LabTypeSelector`, `GeneratorChrome`, `GeneratorPreview`, `StageBar` |
 | **Engineering Forms** | `components/PracticalSingleForm.tsx`, `components/PracticalBulkForm.tsx` | `SubjectPicker`, `EnvironmentField` (Mac/Windows terminal skin selector) |
 | **General Lab Forms** | `components/GeneralPracticalForm.tsx`, `components/GeneralBulkForm.tsx` | Category & subject dropdowns, section presets |
@@ -97,12 +98,18 @@ Client Form → lib/validation.ts → lib/api-client.ts fetch
   └─► Route (/api/generate or /api/generate-general)
         ├─► lib/api-security.ts (IP rate-limit, deduplication, daily spend budget, concurrency slot)
         ├─► Dynamic JSON Schema construction (SECTION_TO_FIELD + environment hints)
+        ├─► Algorithm section adds assumptions, complexity, and edge-case tests
+        ├─► Deterministic tool/evidence checks; at most one full-response repair
         └─► lib/ai/client.ts (Retry policy & deadline budget thread)
               └─► lib/ai/gateway.ts (Free-only provider routing, failover, health tracking)
                     ├─► Groq Adapter (openai/gpt-oss-120b) — Primary
                     ├─► Gemini Adapter (gemini-3.8-flash) — Secondary
                     ├─► OpenRouter Adapter (meta-llama/llama-3.3-70b-instruct:free) — Fallback
                     └─► Controlled 503 when all approved free capacity is unavailable
+  └─► lib/piston.ts (supported single-language Code + Output requests only)
+        ├─► Successful run: replace model output with captured stdout
+        ├─► Compile/runtime error: one bounded regeneration attempt, then 502
+        └─► Unavailable: retain model output but label it unverified
 ```
 
 `AI_ALLOW_PAID_MODELS` defaults to `false`. In that mode, environment model
@@ -117,6 +124,7 @@ plan.
 
 - **Accurate Mode (Sequential)**: Processes practicals sequentially using a single AI provider voice to ensure uniform tone and structure across an entire lab manual.
 - **Fast Mode (Parallel Fan-out)**: Fans out generation across healthy, production-approved free providers only (up to 3 concurrent requests in flight), with per-chunk failover and ordered recombination. NVIDIA never participates.
+- **Completion invariant**: `requested = succeeded + failed + pending`. The immutable requested identities live for the run, partial successes remain visible, retry submits only failed identities, and final PDF/DOCX export requires every requested identity to succeed.
 
 ---
 
@@ -136,6 +144,7 @@ Supabase provides authentication and persistent server-side storage:
 - **User Dashboard & Library**: Authenticated users can save generated practicals to the cloud, track revision history, tag favourites, and search saved manuals.
 - **Row Level Security (RLS)**: Enforced across all 14 Supabase migrations. Custom user subjects and saved practicals are restricted to their owner (`auth.uid()`).
 - **Free-project activity check**: Vercel Cron calls `GET /api/cron/supabase-health` once daily with `CRON_SECRET`. The server uses the anon/RLS client for `subject_branches.select("id").limit(1)`; it creates no user session, performs no write, and never uses the service-role key.
+- **Verified project boundary (2026-09-28)**: local configuration, the only connected healthy project, and the live Vercel CSP all identify `vccygiaisrdbrzboehay`. A warning that named `iskwpuoogknbscczmipt` referred to a different project and was not evidence about this deployment.
 
 ---
 
@@ -173,7 +182,14 @@ Supabase provides authentication and persistent server-side storage:
 - **Client Execution**: Rendered entirely in browser memory (`lib/labManualPdf.ts` via jsPDF, `lib/labManualDocx.ts` via docx).
 - **Monospaced Code Styling**: Code blocks render in `Courier-Bold` monospace face across both PDF and DOCX exports.
 - **Execution Contract**: `lib/execution-contract.ts` derives code filename, Java entry point, compile/run command, shell chaining, and represented stdin for preview, figure reconciliation, PDF, and DOCX.
+- **Verification Boundary**: `outputVerification` records `verified` only for successful sandbox execution. Model output without a configured executor is labeled unverified in preview and exports. The local DAA review PDF is separately compiled and run with a JDK; it does not establish production sandbox availability.
+- **Algorithm Review Sections**: When Algorithm is selected, the result contract includes assumptions, per-algorithm time/auxiliary/stored-output complexity, and edge-case tests with counts. Preview, PDF, and DOCX render them; older saved results remain optional-field compatible.
+- **Diagram Boundary**: A multi-algorithm subsets/permutations/N-Queens result cannot use one generic diagram; matching diagram labels are required. Arrow-level semantic correctness still needs human review.
 - **Terminal Skins**: Screenshot slots render user-uploaded images or canvas-synthesized terminal/VS Code outputs matching explicit **macOS** or **Windows** styling.
 - **Figure Export Boundary**: `hooks/useAutoFigures.ts` settles headless bulk figure rendering before downloads enable. Exporters embed only valid assets and reserve no space for absent/corrupt figures.
+- **Raster retention boundary**: identical screenshot specs share an in-flight render and a 40-entry LRU of completed captures; the practical's screenshot map owns the assets needed for its export, while the reusable cache cannot grow for the full tab lifetime.
+- **Responsive PDF build**: combined Engineering export yields after each slot in both its measurement and render passes. A local 10-practical synthetic benchmark produced the same 21 pages and reduced median first-timer delay from 39.7 ms to 2.7 ms (20 yields), while median total build time changed from 39.4 ms to 44.8 ms; these are warm machine-local Node measurements, not universal browser timings.
 - **Output State Boundary**: Completed bulk output is session-only and visible only while its `generationResultFingerprint` matches every defining input. Legacy persisted output keys are removed; form drafts remain a separate concern.
-- **Branding Front Matter**: Optional certificate page, 5-column table of contents index, custom institution logos, and enrolment identifiers.
+- **Bulk identity and recovery boundary**: `lib/practicals/bulk-manifest.ts` is the ordered source of truth for requested identities and slot status (`pending`, `generated`, `failed`, `manual`). Individual retry and manual entry replace content in the same slot; raw provider errors are reduced to safe categories before reaching the UI.
+- **Canonical pagination boundary**: `lib/practicals/bulk-pagination.ts` owns the bounded reservation policy and ordered page plan. Combined PDF export measures successful footprints first, plans every generated/manual/failed slot, writes index page numbers from that plan, and renders real reserved pages for failed slots. PDF/DOCX partial exports never omit or renumber a requested practical.
+- **Branding Front Matter**: PDF supports an optional certificate page, 5-column index, institution logo, enrolment identifier, and optional student name, department, academic year, and submission date. Missing personal fields stay blank; DOCX does not yet have certificate/index parity.

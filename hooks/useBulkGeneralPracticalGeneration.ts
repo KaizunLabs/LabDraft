@@ -7,13 +7,24 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { incrementPracticals } from "@/lib/labdraft-stats";
 import {
   GENERAL_CATEGORIES,
+  getSectionHint,
   type GeneralPracticalResult
 } from "@/lib/general-practical";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
-import { validateBulkGeneralForm, type FieldErrors } from "@/lib/validation";
+import { validateBulkGeneralForm, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import type { ReferenceProfile } from "@/lib/reference-profile";
 import { generationResultFingerprint } from "@/lib/generation-result-context";
+import { summarizeBulkCompletion } from "@/lib/practicals/bulk-completion";
+import {
+  buildBulkManifest,
+  generalResultFromManualDraft,
+  isManualDraftSufficient,
+  safeBulkFailureReason,
+  type ManualPracticalDraft,
+  type ManualSectionKey
+} from "@/lib/practicals/bulk-manifest";
+import { estimateReservedPages } from "@/lib/practicals/bulk-pagination";
 
 /**
  * General Practical Lab counterpart of hooks/useBulkPracticalGeneration.ts —
@@ -38,6 +49,14 @@ export type BulkGeneralProgressState = {
 
 const BASE_PAUSE_MS = 4000;
 const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
+const GENERAL_MANUAL_SECTIONS: readonly ManualSectionKey[] = [
+  "aim",
+  "theory",
+  "algorithm",
+  "code",
+  "output",
+  "conclusion"
+];
 
 function newId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -117,6 +136,8 @@ export function useBulkGeneralPracticalGeneration(
     resetScreenshots
   } = useScreenshotMap();
   const [failedItems, setFailedItems] = useState<FailedBulkGeneralItem[]>([]);
+  const [requestedItems, setRequestedItems] = useState<BulkGeneralItem[]>([]);
+  const [manualResults, setManualResults] = useState<BulkGeneralResultItem[]>([]);
   const [resultContext, setResultContext] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -162,6 +183,35 @@ export function useBulkGeneralPracticalGeneration(
   const outputMatchesCurrentInputs = resultContext === currentResultContext;
   const bulkResults = outputMatchesCurrentInputs ? bulkResultsState : null;
   const visibleFailedItems = outputMatchesCurrentInputs ? failedItems : [];
+  const visibleRequestedItems = outputMatchesCurrentInputs ? requestedItems : [];
+  const visibleManualResults = outputMatchesCurrentInputs ? manualResults : [];
+  const bulkCompletion = useMemo(
+    () =>
+      summarizeBulkCompletion(
+        visibleRequestedItems,
+        bulkResults ?? [],
+        visibleFailedItems,
+        visibleManualResults
+      ),
+    [bulkResults, visibleFailedItems, visibleManualResults, visibleRequestedItems]
+  );
+  const batchManifest = useMemo(
+    () =>
+      buildBulkManifest<GeneralPracticalResult>({
+        requested: visibleRequestedItems,
+        generated: bulkResults ?? [],
+        failed: visibleFailedItems,
+        manual: visibleManualResults,
+        reservation: {
+          sections: getSectionHint(bulkSubject),
+          hasFigures: (bulkResults ?? []).some((item) =>
+            item.result.sections.some((section) => Boolean(section.figure))
+          )
+        },
+        estimateReservedPages
+      }),
+    [bulkResults, bulkSubject, visibleFailedItems, visibleManualResults, visibleRequestedItems]
+  );
 
   const fetchOnePractical = useCallback(
     async (p: BulkGeneralItem, signal: AbortSignal): Promise<BulkGeneralResultItem> => {
@@ -189,7 +239,7 @@ export function useBulkGeneralPracticalGeneration(
         return { practicalNumber: p.number, title: p.title.trim(), result: result.data };
       }
     },
-    [bulkCategory, bulkSubject, additionalInstructions]
+    [bulkCategory, bulkSubject, additionalInstructions, referenceProfile]
   );
 
   const commitResults = useCallback(
@@ -202,7 +252,12 @@ export function useBulkGeneralPracticalGeneration(
   );
 
   const runGeneration = useCallback(
-    async (list: BulkGeneralItem[], existing: BulkGeneralResultItem[], context: string) => {
+    async (
+      list: BulkGeneralItem[],
+      existing: BulkGeneralResultItem[],
+      context: string,
+      preservedFailures: FailedBulkGeneralItem[] = []
+    ) => {
       const runId = ++runIdRef.current;
       const isStale = () => runIdRef.current !== runId;
       const controller = new AbortController();
@@ -236,7 +291,7 @@ export function useBulkGeneralPracticalGeneration(
             failed.push(...list.slice(i).map((item) => ({ ...item, error: "Cancelled before generation" })));
             break;
           }
-          failed.push({ ...list[i], error: friendlyFetchErrorMessage(e, "Unknown error") });
+          failed.push({ ...list[i], error: safeBulkFailureReason(e) });
         }
         if (i < list.length - 1 && !controller.signal.aborted) {
           setBulkProgress({ current: i + 2, total: list.length, phase: "pausing" });
@@ -245,7 +300,7 @@ export function useBulkGeneralPracticalGeneration(
       }
 
       if (isStale()) return;
-      setFailedItems(failed);
+      setFailedItems([...preservedFailures, ...failed].sort((a, b) => a.number - b.number));
       if (cancelled) {
         setBulkError(
           results.length > 0
@@ -343,12 +398,22 @@ export function useBulkGeneralPracticalGeneration(
         return;
       }
 
+      const numberingError = validateBulkNumbering(list);
+      if (numberingError) {
+        setBulkGenerating(false);
+        setBulkProgress(null);
+        setBulkError(numberingError);
+        return;
+      }
+
       list.sort((a, b) => a.number - b.number);
 
       const context = currentResultContext;
       setBulkResults(null);
       setResultContext(context);
       setFailedItems([]);
+      setRequestedItems([...list]);
+      setManualResults([]);
 
       await runGeneration(list, [], context);
     } finally {
@@ -469,6 +534,39 @@ export function useBulkGeneralPracticalGeneration(
     setFileName(null);
     setPasteText("");
     setFailedItems([]);
+    setRequestedItems([]);
+    setManualResults([]);
+  }
+
+  async function retryOne(practicalNumber: number) {
+    if (inFlightRef.current || bulkGenerating || resultContext !== currentResultContext) return;
+    const target = failedItems.find((item) => item.number === practicalNumber);
+    if (!target) return;
+    inFlightRef.current = true;
+    try {
+      const preserved = failedItems.filter((item) => item.number !== practicalNumber);
+      setFailedItems(preserved);
+      await runGeneration([target], bulkResults ?? [], currentResultContext, preserved);
+    } finally {
+      inFlightRef.current = false;
+    }
+  }
+
+  function completeManually(practicalNumber: number, draft: ManualPracticalDraft): boolean {
+    const requested = requestedItems.find((item) => item.number === practicalNumber);
+    if (!requested || !isManualDraftSufficient(draft, GENERAL_MANUAL_SECTIONS)) return false;
+    const result = generalResultFromManualDraft(draft, GENERAL_MANUAL_SECTIONS);
+    setBulkResults((current) =>
+      current?.filter((item) => item.practicalNumber !== practicalNumber) ?? null
+    );
+    setManualResults((current) =>
+      [
+        ...current.filter((item) => item.practicalNumber !== practicalNumber),
+        { practicalNumber, title: requested.title, result }
+      ].sort((a, b) => a.practicalNumber - b.practicalNumber)
+    );
+    setFailedItems((current) => current.filter((item) => item.number !== practicalNumber));
+    return true;
   }
 
   function resetOutput() {
@@ -477,6 +575,8 @@ export function useBulkGeneralPracticalGeneration(
     setResultContext(null);
     setBulkError(null);
     setFailedItems([]);
+    setRequestedItems([]);
+    setManualResults([]);
     resetScreenshots();
   }
 
@@ -513,6 +613,8 @@ export function useBulkGeneralPracticalGeneration(
     setBulkGenerating(false);
     setBulkProgress(null);
     setFailedItems([]);
+    setRequestedItems([]);
+    setManualResults([]);
   }
 
   function editParsedAimsInOneByOne() {
@@ -543,7 +645,10 @@ export function useBulkGeneralPracticalGeneration(
     bulkProgress,
     bulkError,
     bulkResults,
+    manualResults: visibleManualResults,
+    batchManifest,
     failedItems: visibleFailedItems,
+    bulkCompletion,
     referenceProfile,
     setReferenceProfile,
     handleGenerateAll,
@@ -552,6 +657,8 @@ export function useBulkGeneralPracticalGeneration(
     setAutoScreenshots,
     figureRenderState,
     retryFailed,
+    retryOne,
+    completeManually,
     cancelBulk,
     addBulkRow,
     removeBulkRow,

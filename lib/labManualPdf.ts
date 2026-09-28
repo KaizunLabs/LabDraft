@@ -1,4 +1,4 @@
-import jsPDF from "jspdf";
+import { jsPDF } from "jspdf";
 import type {
   PracticalFigure,
   PracticalResult,
@@ -10,8 +10,17 @@ import type {
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { Branding } from "@/lib/branding";
 import type { ScreenshotAsset } from "@/lib/screenshots";
+import type { BulkManifestItem } from "@/lib/practicals/bulk-manifest";
+import { planBulkPages } from "@/lib/practicals/bulk-pagination";
 import { buildExecutionDescriptor } from "@/lib/execution-contract";
-import { normalizeAlgorithmLines, normalizePdfText } from "@/lib/export-text";
+import {
+  normalizeAlgorithmLines,
+  normalizeFigureCaption,
+  normalizePdfText,
+  normalizeProblemStatement,
+  outputSectionLabel,
+  practicalDisplayTitle
+} from "@/lib/export-text";
 import {
   executionPromptLines,
   isPromptLine,
@@ -28,6 +37,13 @@ export type PdfEnvironment = ResolvedPracticalEnvironment;
  *  and DOCX export read from, so what's attached is what gets embedded. */
 export type ScreenshotMap = Record<string, ScreenshotAsset>;
 
+export type ProgrammingCombinedItem =
+  | { practicalNumber: number; result: PracticalResult }
+  | BulkManifestItem<PracticalResult>;
+export type GeneralCombinedItem =
+  | { practicalNumber: number; title: string; result: GeneralPracticalResult }
+  | BulkManifestItem<GeneralPracticalResult>;
+
 /** A4 pt @ 72 dpi */
 const A4_W = 595.28;
 const A4_H = 841.89;
@@ -39,6 +55,7 @@ const INNER_PAD = 16;
 
 /** Body / headings: Times (closest built-in to Times New Roman / Georgia) */
 const FONT_SERIF = "times";
+const FONT_SANS = "helvetica";
 const FONT_MONO = "courier";
 
 /**
@@ -196,17 +213,64 @@ function drawWrappedSerif(
   return y;
 }
 
-function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
-  ctx.doc.setFont(FONT_SERIF, "bold");
-  ctx.doc.setFontSize(12);
-  ctx.doc.setTextColor(0, 0, 0);
-  if (y + 16 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
-  ctx.doc.text(normalizePdfText(label), ctx.box.innerLeft, y);
-  return y + 14;
+function drawDataTable(ctx: LayoutCtx, headers: string[], rows: string[][], fractions: number[], y: number): number {
+  const lineH = 11;
+  const pad = 7;
+  const widths = fractions.map((fraction) => ctx.box.innerWidth * fraction);
+  const xPositions = [ctx.box.innerLeft];
+  widths.forEach((width) => xPositions.push(xPositions[xPositions.length - 1] + width));
+
+  const wrappedRow = (cells: string[], header: boolean) => {
+    ctx.doc.setFont(FONT_SERIF, header ? "bold" : "normal");
+    ctx.doc.setFontSize(header ? 9 : 8.5);
+    const lines = cells.map((cell, index) =>
+      ctx.doc.splitTextToSize(normalizePdfText(cell || "-"), widths[index] - pad * 2) as string[]
+    );
+    return { lines, height: Math.max(...lines.map((entry) => entry.length)) * lineH + pad * 2 };
+  };
+
+  const drawRow = (cells: string[], header: boolean, rowY: number): number => {
+    const row = wrappedRow(cells, header);
+    ctx.doc.setFillColor(header ? 246 : 255, header ? 241 : 255, header ? 238 : 255);
+    ctx.doc.setDrawColor(TABLE_BORDER[0], TABLE_BORDER[1], TABLE_BORDER[2]);
+    ctx.doc.rect(ctx.box.innerLeft, rowY, ctx.box.innerWidth, row.height, "FD");
+    xPositions.slice(1, -1).forEach((x) => ctx.doc.line(x, rowY, x, rowY + row.height));
+    ctx.doc.setTextColor(0, 0, 0);
+    row.lines.forEach((lines, index) => {
+      lines.forEach((line, lineIndex) => {
+        ctx.doc.text(line, xPositions[index] + pad, rowY + pad + 8 + lineIndex * lineH);
+      });
+    });
+    return rowY + row.height;
+  };
+
+  y = ensureSectionFits(ctx, y, wrappedRow(headers, true).height + wrappedRow(rows[0], false).height);
+  y = drawRow(headers, true, y);
+  for (const row of rows) {
+    const height = wrappedRow(row, false).height;
+    if (y + height > ctx.box.innerBottom) {
+      y = addPageWithBorder(ctx) + 8;
+      y = drawRow(headers, true, y);
+    }
+    y = drawRow(row, false, y);
+  }
+  return y + 18;
 }
 
-/** Vertical space a drawSectionLabel call consumes — matches its own "y + 14". */
-const SECTION_HEADING_H = 14;
+function drawSectionLabel(ctx: LayoutCtx, label: string, y: number): number {
+  ctx.doc.setFont(FONT_SANS, "bold");
+  ctx.doc.setFontSize(12.5);
+  ctx.doc.setTextColor(0, 0, 0);
+  if (y + 20 > ctx.box.innerBottom) y = addPageWithBorder(ctx);
+  ctx.doc.text(normalizePdfText(label), ctx.box.innerLeft, y);
+  ctx.doc.setDrawColor(185, 185, 185);
+  ctx.doc.setLineWidth(0.45);
+  ctx.doc.line(ctx.box.innerLeft, y + 4, ctx.box.innerRight, y + 4);
+  return y + 18;
+}
+
+/** Vertical space a drawSectionLabel call consumes — matches its own "y + 18". */
+const SECTION_HEADING_H = 18;
 
 /**
  * Keeps a section's heading together with its content. This PDF has no CSS or
@@ -390,6 +454,7 @@ function drawCodeBlock(ctx: LayoutCtx, code: string, y: number): number {
     idx += chunk.length;
     if (idx < allLines.length) {
       y = addPageWithBorder(ctx);
+      y = drawSectionLabel(ctx, "Code (continued)", y + 8);
     }
   }
   return y;
@@ -532,7 +597,7 @@ function buildStepSessionText(
   return [...stepPromptLines(step.command, environment, true, cwd, terminalOs), step.observation].join("\n");
 }
 
-const SCREENSHOT_MAX_H = 260;
+const SCREENSHOT_MAX_H = 320;
 const SCREENSHOT_GAP_AFTER = 12;
 
 /** Height of the "Figure: ..." caption drawn under an embedded screenshot. */
@@ -580,7 +645,7 @@ function drawScreenshotSlot(
   ctx.doc.setFont(FONT_SERIF, "italic");
   ctx.doc.setFontSize(9);
   ctx.doc.setTextColor(110, 110, 110);
-  ctx.doc.text(normalizePdfText(`Figure: ${hint}`), ctx.box.innerLeft + innerWidth / 2, y + h + 10, {
+  ctx.doc.text(normalizePdfText(`Figure: ${normalizeFigureCaption(hint)}`), ctx.box.innerLeft + innerWidth / 2, y + h + 10, {
     align: "center"
   });
   ctx.doc.setTextColor(0, 0, 0);
@@ -645,10 +710,13 @@ function drawFiguresForSection(
   y: number
 ): number {
   if (!figures?.length) return y;
-  figures.forEach((figure, index) => {
-    if (figure.section !== section) return;
+  const matchingFigures = figures
+    .map((figure, index) => ({ figure, index }))
+    .filter(({ figure }) => figure.section === section);
+  matchingFigures.forEach(({ figure, index }, matchingIndex) => {
     const asset = screenshots?.[`${practicalNumber}:f${index}`];
     if (!asset) return;
+    if (section === "algorithm" && matchingIndex > 0) y = addPageWithBorder(ctx);
     y = ensureSectionFits(ctx, y, measureScreenshotSlotHeight(asset, ctx.box.innerWidth));
     y = drawScreenshotSlot(ctx, figure.caption, asset, y);
   });
@@ -678,13 +746,19 @@ function drawPracticalBody(
   }
   y += 18;
 
-  const problemStatement = (result.problemStatement ?? result.aim ?? "").trim();
+  const problemStatement = normalizeProblemStatement(result.problemStatement ?? "");
   const aimText = (result.aim ?? "").trim();
-  const heading = problemStatement ? `${practicalNumber}. ${problemStatement}` : `${practicalNumber}.`;
+  const heading = `${practicalNumber}. ${practicalDisplayTitle(result.title, aimText)}`;
   y = drawWrappedSerif(ctx, heading, ctx.box.innerLeft, y, ctx.box.innerWidth, 13, 15, "bold");
   y += 10;
 
-  if (aimText && normalizePdfText(aimText).toLowerCase() !== normalizePdfText(problemStatement).toLowerCase()) {
+  if (problemStatement && normalizePdfText(problemStatement).toLowerCase() !== normalizePdfText(aimText).toLowerCase()) {
+    y = drawSectionLabel(ctx, "Problem Statement", y);
+    y = drawWrappedSerif(ctx, problemStatement, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14);
+    y += 10;
+  }
+
+  if (aimText && normalizePdfText(aimText).toLowerCase() !== normalizePdfText(problemStatement || practicalDisplayTitle(result.title, aimText)).toLowerCase()) {
     y = drawSectionLabel(ctx, "Aim", y);
     y = drawWrappedSerif(ctx, aimText, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14, "normal");
     y += 10;
@@ -710,6 +784,38 @@ function drawPracticalBody(
     }
     y += 8;
     y = drawFiguresForSection(ctx, result.figures, "algorithm", practicalNumber, screenshots, y);
+  }
+
+  if (result.assumptions?.length) {
+    y = drawSectionLabel(ctx, "Assumptions", y);
+    result.assumptions.forEach((assumption) => {
+      y = drawWrappedSerif(ctx, `- ${assumption}`, ctx.box.innerLeft, y, ctx.box.innerWidth, 11, 14);
+    });
+    y += 8;
+  }
+
+  if (result.complexityAnalysis?.length) {
+    y = ensureSectionFits(ctx, y, 100);
+    y = drawSectionLabel(ctx, "Complexity Analysis", y);
+    y = drawDataTable(
+      ctx,
+      ["Algorithm", "Time", "Auxiliary space", "Stored output"],
+      result.complexityAnalysis.map((row) => [row.algorithm, row.time, row.auxiliarySpace, row.outputSpace]),
+      [0.22, 0.24, 0.26, 0.28],
+      y + 5
+    );
+  }
+
+  if (result.testCases?.length) {
+    y = ensureSectionFits(ctx, y, 100);
+    y = drawSectionLabel(ctx, "Test Cases (expected results)", y);
+    y = drawDataTable(
+      ctx,
+      ["Scenario", "Input", "Expected result", "Count"],
+      result.testCases.map((testCase) => [testCase.scenario, testCase.input, testCase.expected, testCase.count ?? "-"]),
+      [0.22, 0.2, 0.44, 0.14],
+      y + 5
+    );
   }
 
   // A multi-technology practical prints one labelled Code block per
@@ -751,7 +857,18 @@ function drawPracticalBody(
         ctx.box.innerWidth
       )
     );
-    y = drawSectionLabel(ctx, "Output:", y);
+    y = drawSectionLabel(ctx, outputSectionLabel(false), y);
+    if (result.outputVerification?.note) {
+      y = drawWrappedSerif(
+        ctx,
+        result.outputVerification.note,
+        ctx.box.innerLeft,
+        y,
+        ctx.box.innerWidth,
+        10,
+        13
+      ) + 4;
+    }
     y = drawStepsBlock(
       ctx,
       result.steps,
@@ -763,7 +880,7 @@ function drawPracticalBody(
       terminalOs
     );
     y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
-  } else if (result.expectedOutput?.trim()) {
+  } else if (result.expectedOutput !== undefined) {
     // The custom path lands inside the PS prompt (buildTerminalSession), so
     // the heading and the terminal block are the only things to keep together.
     const terminalText = buildTerminalSession(
@@ -777,16 +894,35 @@ function drawPracticalBody(
     );
     const outputAndConclusionHeight =
       measureTerminalBlockHeight(ctx.doc, terminalText, ctx.box.innerWidth) +
+      (result.outputVerification?.note
+        ? measureSerifSectionHeight(ctx.doc, result.outputVerification.note, ctx.box.innerWidth)
+        : 0) +
       (result.conclusion?.trim()
         ? measureSerifSectionHeight(ctx.doc, result.conclusion.trim(), ctx.box.innerWidth)
         : 0);
     y = ensureSectionFits(ctx, y, outputAndConclusionHeight);
-    y = drawSectionLabel(ctx, "Output:", y);
+    y = drawSectionLabel(ctx, outputSectionLabel(result.outputVerification?.status === "verified"), y);
+    if (result.outputVerification?.note) {
+      y = drawWrappedSerif(
+        ctx,
+        result.outputVerification.note,
+        ctx.box.innerLeft,
+        y,
+        ctx.box.innerWidth,
+        10,
+        13
+      ) + 4;
+    }
     y = drawTerminalBlock(ctx, terminalText, y, terminalOs);
     y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
   }
 
   if (result.conclusion?.trim()) {
+    y = ensureSectionFits(
+      ctx,
+      y,
+      measureSerifSectionHeight(ctx.doc, result.conclusion.trim(), ctx.box.innerWidth)
+    );
     y = drawSectionLabel(ctx, "Conclusion", y);
     y = drawWrappedSerif(
       ctx,
@@ -1030,12 +1166,15 @@ function drawCertificatePage(ctx: LayoutCtx, branding: Branding | undefined, sub
   y += 46;
 
   const rollNo = normalizePdfText(branding?.rollNo.trim() ?? "");
+  const studentName = normalizePdfText(branding?.studentName?.trim() ?? "") || "______________________________________";
+  const department = normalizePdfText(branding?.department?.trim() ?? "") || "________________________";
+  const academicYear = normalizePdfText(branding?.academicYear?.trim() ?? "") || "20____ - 20____";
   const statement =
-    `This is to certify that Mr./Ms. ______________________________________ ` +
-    `Enrollment No. ${rollNo || "____________________"} of ________________________ Department ` +
+    `This is to certify that ${studentName} ` +
+    `Enrollment No. ${rollNo || "____________________"} of ${department} Department ` +
     `has satisfactorily completed the practical work in ` +
     `${normalizePdfText(subject.trim()) || "________________________________"} as prescribed by the institution ` +
-    `during the academic year 20____ - 20____.`;
+    `during the academic year ${academicYear}.`;
   ctx.doc.setFont(FONT_SERIF, "normal");
   ctx.doc.setFontSize(12);
   const stLines = ctx.doc.splitTextToSize(statement, ctx.box.innerWidth - 30) as string[];
@@ -1051,12 +1190,37 @@ function drawCertificatePage(ctx: LayoutCtx, branding: Branding | undefined, sub
   ctx.doc.setFontSize(10);
   labels.forEach((label, i) => {
     const cx = ctx.box.innerLeft + (ctx.box.innerWidth * (2 * i + 1)) / 6;
-    drawBlankLine(ctx, cx, signY, 62);
+    if (i === 0 && branding?.submissionDate?.trim()) {
+      ctx.doc.text(normalizePdfText(branding.submissionDate.trim()), cx, signY - 3, { align: "center" });
+    } else {
+      drawBlankLine(ctx, cx, signY, 62);
+    }
     ctx.doc.text(label, cx, signY + 16, { align: "center" });
   });
 }
 
 type IndexEntry = { practicalNumber: number; aim: string; page: number };
+
+function splitIndexEntries(ctx: LayoutCtx, entries: IndexEntry[]): IndexEntry[][] {
+  const titleW = ctx.box.innerWidth * INDEX_COL_FRACTIONS.title;
+  const availableHeight = ctx.box.innerBottom - (ctx.box.innerTop + 26 + 10 + 24 + 26);
+  ctx.doc.setFont(FONT_SERIF, "normal");
+  ctx.doc.setFontSize(9.5);
+  const pages: IndexEntry[][] = [[]];
+  let usedHeight = 0;
+  for (const entry of entries) {
+    const title = normalizePdfText(entry.aim).replace(/\s+/g, " ").trim() || "-";
+    const lines = ctx.doc.splitTextToSize(title, titleW - 20) as string[];
+    const rowHeight = 10 + lines.length * 12;
+    if (usedHeight + rowHeight > availableHeight && pages[pages.length - 1].length > 0) {
+      pages.push([]);
+      usedHeight = 0;
+    }
+    pages[pages.length - 1].push(entry);
+    usedHeight += rowHeight;
+  }
+  return pages;
+}
 
 /** Column widths as fractions of the table width. Date and Remarks/Marks are
  *  left blank for handwritten fill-in — no data is ever drawn into them. */
@@ -1117,10 +1281,6 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
   y += headH;
   const headerBottomY = y;
 
-  // The title column is much narrower now that Date/Remarks reserve space
-  // for handwritten fill-in, so long aims wrap more — give short manuals
-  // (fewer rows competing for page height) extra lines before truncating.
-  const maxTitleLines = entries.length > 14 ? 1 : entries.length > 8 ? 2 : 3;
   const bodyFontSize = 9.5;
   const lineH = 12;
   const rowBounds: number[] = [y];
@@ -1129,13 +1289,9 @@ function drawIndexPage(ctx: LayoutCtx, entries: IndexEntry[]): void {
   ctx.doc.setFontSize(bodyFontSize);
   entries.forEach((entry, i) => {
     const title = normalizePdfText(entry.aim).replace(/\s+/g, " ").trim() || "-";
-    let lines = ctx.doc.splitTextToSize(title, titleW - 20) as string[];
-    if (lines.length > maxTitleLines) {
-      lines = lines.slice(0, maxTitleLines);
-      lines[maxTitleLines - 1] = lines[maxTitleLines - 1].replace(/\s+\S*$/, "") + " ...";
-    }
+    const lines = ctx.doc.splitTextToSize(title, titleW - 20) as string[];
     const rowH = 10 + lines.length * lineH;
-    if (y + rowH > ctx.box.innerBottom) return; // capped by bulk limit; stay on the page
+    if (y + rowH > ctx.box.innerBottom) throw new Error("Index page overflow; reserve another index page.");
 
     if (i % 2 === 1) {
       ctx.doc.setFillColor(TABLE_ZEBRA[0], TABLE_ZEBRA[1], TABLE_ZEBRA[2]);
@@ -1220,7 +1376,7 @@ export function buildSinglePracticalPdf(
 
   if (indexPage !== null) {
     doc.setPage(indexPage);
-    drawIndexPage(ctx, [{ practicalNumber, aim: result.problemStatement ?? result.aim ?? "", page: bodyStartPage }]);
+    drawIndexPage(ctx, [{ practicalNumber, aim: practicalDisplayTitle(result.title, result.aim), page: bodyStartPage }]);
   }
 
   drawLogoAllPages(doc, branding, certPage);
@@ -1329,16 +1485,197 @@ export function buildGeneralPracticalPdf(
   return doc;
 }
 
-export function buildCombinedLabManualPdf(
+function isBulkManifestItem<TResult>(
+  item: { practicalNumber: number } | BulkManifestItem<TResult>
+): item is BulkManifestItem<TResult> {
+  return "status" in item && "originalTitleOrAim" in item;
+}
+
+function normalizeProgrammingManifest(
+  items: readonly ProgrammingCombinedItem[],
+  environment: PdfEnvironment
+): BulkManifestItem<PracticalResult>[] {
+  return items.map((item) => {
+    if (isBulkManifestItem(item)) return item;
+    return {
+      practicalNumber: item.practicalNumber,
+      originalTitleOrAim: practicalDisplayTitle(item.result.title, item.result.aim),
+      status: "generated",
+      result: item.result,
+      reservedPageCount: 0,
+      reservation: {
+        sections: ["aim", "theory", "algorithm", "code", "output", "conclusion"],
+        environment,
+        hasFigures: (item.result.figures?.length ?? 0) > 0
+      }
+    };
+  });
+}
+
+function normalizeGeneralManifest(
+  items: readonly GeneralCombinedItem[]
+): BulkManifestItem<GeneralPracticalResult>[] {
+  return items.map((item) => {
+    if (isBulkManifestItem(item)) return item;
+    return {
+      practicalNumber: item.practicalNumber,
+      originalTitleOrAim: item.title,
+      status: "generated",
+      result: item.result,
+      reservedPageCount: 0,
+      reservation: {
+        sections: item.result.sections.map((section) => section.title),
+        hasFigures: item.result.sections.some((section) => Boolean(section.figure))
+      }
+    };
+  });
+}
+
+function measureProgrammingPageCount(
   subject: string,
   language: string,
-  items: { practicalNumber: number; result: PracticalResult }[],
+  item: BulkManifestItem<PracticalResult>,
+  executionPath: string | undefined,
+  environment: PdfEnvironment,
+  screenshots: ScreenshotMap | undefined,
+  terminalOs: TerminalOs
+): number | null {
+  if (!item.result || (item.status !== "generated" && item.status !== "manual")) return null;
+  const result = { ...item.result, title: item.originalTitleOrAim };
+  const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+  const ctx = startPage(doc, doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight());
+  drawPracticalBody(
+    ctx,
+    item.practicalNumber,
+    `Practical - ${item.practicalNumber}`,
+    language,
+    result,
+    subject,
+    executionPath,
+    environment,
+    screenshots,
+    terminalOs
+  );
+  return doc.getNumberOfPages();
+}
+
+function measureGeneralPageCounts(
+  subject: string,
+  manifest: readonly BulkManifestItem<GeneralPracticalResult>[],
+  screenshots?: ScreenshotMap
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  manifest.forEach((item) => {
+    if (!item.result || (item.status !== "generated" && item.status !== "manual")) return;
+    const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+    const ctx = startPage(doc, doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight());
+    drawGeneralPracticalBody(
+      ctx,
+      item.practicalNumber,
+      item.originalTitleOrAim,
+      item.result,
+      subject,
+      screenshots
+    );
+    counts.set(item.practicalNumber, doc.getNumberOfPages());
+  });
+  return counts;
+}
+
+function drawReservedPracticalPage(
+  ctx: LayoutCtx,
+  practicalNumber: number,
+  originalTitleOrAim: string,
+  subject: string,
+  continuation: boolean
+) {
+  const { doc, box } = ctx;
+  if (continuation) {
+    doc.setFont(FONT_SERIF, "bold");
+    doc.setFontSize(12);
+    doc.text(`Practical ${practicalNumber} - continued`, box.innerLeft, box.innerTop);
+    doc.setFont(FONT_SERIF, "italic");
+    doc.setFontSize(10.5);
+    doc.text("Reserved for manual completion", box.innerLeft, box.innerTop + 24);
+    return;
+  }
+
+  doc.setFont(FONT_SERIF, "bold");
+  doc.setFontSize(11);
+  doc.text(`Practical - ${practicalNumber}`, box.innerLeft, box.innerTop);
+  doc.setFont(FONT_SERIF, "normal");
+  doc.text(normalizePdfText(subject), box.innerRight, box.innerTop, { align: "right" });
+  let y = box.innerTop + 32;
+  doc.setFont(FONT_SERIF, "bold");
+  doc.setFontSize(15);
+  y = drawWrappedSerif(
+    ctx,
+    `${practicalNumber}. ${normalizePdfText(originalTitleOrAim)}`,
+    box.innerLeft,
+    y,
+    box.innerWidth,
+    15,
+    18,
+    "bold"
+  ) + 14;
+  y = drawSectionLabel(ctx, "Aim", y);
+  y = drawWrappedSerif(
+    ctx,
+    normalizePdfText(originalTitleOrAim),
+    box.innerLeft,
+    y,
+    box.innerWidth,
+    11,
+    15
+  ) + 16;
+  y = drawSectionLabel(ctx, "Generation Status", y);
+  y = drawWrappedSerif(
+    ctx,
+    "This practical could not be generated automatically.",
+    box.innerLeft,
+    y,
+    box.innerWidth,
+    11,
+    15
+  ) + 12;
+  doc.setFont(FONT_SERIF, "italic");
+  doc.setFontSize(11);
+  doc.text("Reserved for manual completion", box.innerLeft, y);
+}
+
+function addReservedPracticalPages(
+  doc: jsPDF,
+  pageW: number,
+  pageH: number,
+  practicalNumber: number,
+  originalTitleOrAim: string,
+  subject: string,
+  pageCount: number
+) {
+  for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+    doc.addPage();
+    const ctx = startPage(doc, pageW, pageH);
+    drawReservedPracticalPage(
+      ctx,
+      practicalNumber,
+      originalTitleOrAim,
+      subject,
+      pageIndex > 0
+    );
+  }
+}
+
+function* buildCombinedLabManualPdfSteps(
+  subject: string,
+  language: string,
+  items: readonly ProgrammingCombinedItem[],
   branding?: Branding,
   executionPath?: string,
   environment: PdfEnvironment = "ide",
   screenshots?: ScreenshotMap,
   terminalOs: TerminalOs = "mac"
-): jsPDF {
+): Generator<void, jsPDF, void> {
+  const manifest = normalizeProgrammingManifest(items, environment);
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -1346,10 +1683,18 @@ export function buildCombinedLabManualPdf(
   // Page 1: cover. Bodies are rendered first so the TOC/index can reference
   // real page numbers; reserved front-matter pages are back-filled afterwards.
   const coverCtx = startPage(doc, pageW, pageH);
-  const tocStartY = drawCoverPage(coverCtx, subject, `Language: ${language}`, items.length);
+  const tocStartY = drawCoverPage(coverCtx, subject, `Language: ${language}`, manifest.length);
 
   let certPage: number | null = null;
-  let indexPage: number | null = null;
+  const indexPages: number[] = [];
+  const plannedIndexSlices = splitIndexEntries(
+    coverCtx,
+    manifest.map((item) => ({
+      practicalNumber: item.practicalNumber,
+      aim: item.originalTitleOrAim,
+      page: 0
+    }))
+  );
 
   if (branding?.includeCertificate) {
     doc.addPage();
@@ -1358,40 +1703,85 @@ export function buildCombinedLabManualPdf(
     certPage = doc.getNumberOfPages();
   }
   if (branding?.includeIndex) {
-    doc.addPage();
-    startPage(doc, pageW, pageH); // border only; table back-filled after layout
-    indexPage = doc.getNumberOfPages();
+    plannedIndexSlices.forEach(() => {
+      doc.addPage();
+      startPage(doc, pageW, pageH);
+      indexPages.push(doc.getNumberOfPages());
+    });
   }
 
-  const tocEntries: IndexEntry[] = [];
-
-  items.forEach((item) => {
-    doc.addPage();
-    const startPage_ = doc.getNumberOfPages();
-    const ctx = startPage(doc, pageW, pageH);
-    drawPracticalBody(
-      ctx,
-      item.practicalNumber,
-      `Practical - ${item.practicalNumber}`,
-      language,
-      item.result,
+  const measuredPageCounts = new Map<number, number>();
+  for (const item of manifest) {
+    const pageCount = measureProgrammingPageCount(
       subject,
+      language,
+      item,
       executionPath,
       environment,
       screenshots,
       terminalOs
     );
-    tocEntries.push({
-      practicalNumber: item.practicalNumber,
-      aim: item.result.problemStatement ?? item.result.aim ?? "",
-      page: startPage_
-    });
-  });
+    if (pageCount !== null) measuredPageCounts.set(item.practicalNumber, pageCount);
+    // Measuring is the first pass of canonical pagination. Yield here as well
+    // as after rendering so the responsive builder never measures a full
+    // large manual in one uninterrupted browser task.
+    yield;
+  }
+  const firstBodyPage = 2 + (branding?.includeCertificate ? 1 : 0) + indexPages.length;
+  const pagePlan = planBulkPages({ manifest, firstBodyPage, measuredPageCounts });
+  const tocEntries: IndexEntry[] = pagePlan.map((item) => ({
+    practicalNumber: item.practicalNumber,
+    aim: item.originalTitleOrAim,
+    page: item.startPage
+  }));
 
-  if (indexPage !== null) {
-    // The dedicated index page replaces the cover's inline TOC.
-    doc.setPage(indexPage);
-    drawIndexPage(coverCtx, tocEntries);
+  for (const item of pagePlan) {
+    if (item.result && (item.status === "generated" || item.status === "manual")) {
+      const result = { ...item.result, title: item.originalTitleOrAim };
+      doc.addPage();
+      const before = doc.getNumberOfPages();
+      const ctx = startPage(doc, pageW, pageH);
+      drawPracticalBody(
+        ctx,
+        item.practicalNumber,
+        `Practical - ${item.practicalNumber}`,
+        language,
+        result,
+        subject,
+        executionPath,
+        environment,
+        screenshots,
+        terminalOs
+      );
+      const rendered = doc.getNumberOfPages() - before + 1;
+      if (rendered !== item.pageCount) {
+        throw new Error(`Pagination changed while rendering practical ${item.practicalNumber}.`);
+      }
+    } else {
+      addReservedPracticalPages(
+        doc,
+        pageW,
+        pageH,
+        item.practicalNumber,
+        item.originalTitleOrAim,
+        subject,
+        item.pageCount
+      );
+    }
+    // The responsive wrapper yields here. The synchronous builder simply
+    // drains the generator, preserving its long-standing API for tests and
+    // single-threaded callers.
+    yield;
+  }
+
+  if (indexPages.length) {
+    let offset = 0;
+    indexPages.forEach((page, index) => {
+      doc.setPage(page);
+      const count = plannedIndexSlices[index].length;
+      drawIndexPage(coverCtx, tocEntries.slice(offset, offset + count));
+      offset += count;
+    });
   } else {
     doc.setPage(1);
     drawTableOfContents(coverCtx, tocStartY, tocEntries);
@@ -1402,6 +1792,78 @@ export function buildCombinedLabManualPdf(
   return doc;
 }
 
+export function buildCombinedLabManualPdf(
+  subject: string,
+  language: string,
+  items: readonly ProgrammingCombinedItem[],
+  branding?: Branding,
+  executionPath?: string,
+  environment: PdfEnvironment = "ide",
+  screenshots?: ScreenshotMap,
+  terminalOs: TerminalOs = "mac"
+): jsPDF {
+  const steps = buildCombinedLabManualPdfSteps(
+    subject,
+    language,
+    items,
+    branding,
+    executionPath,
+    environment,
+    screenshots,
+    terminalOs
+  );
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+function yieldToBrowser(): Promise<void> {
+  if (typeof MessageChannel !== "undefined") {
+    return new Promise((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        channel.port2.close();
+        resolve();
+      };
+      channel.port2.postMessage(undefined);
+    });
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Builds a combined manual in the browser without monopolising the main
+ * thread for the entire batch. One practical is rendered per slice; document
+ * bytes and ordering stay identical to the synchronous builder. */
+export async function buildCombinedLabManualPdfResponsive(
+  subject: string,
+  language: string,
+  items: readonly ProgrammingCombinedItem[],
+  branding?: Branding,
+  executionPath?: string,
+  environment: PdfEnvironment = "ide",
+  screenshots?: ScreenshotMap,
+  terminalOs: TerminalOs = "mac",
+  yieldControl: () => Promise<void> = yieldToBrowser
+): Promise<jsPDF> {
+  const steps = buildCombinedLabManualPdfSteps(
+    subject,
+    language,
+    items,
+    branding,
+    executionPath,
+    environment,
+    screenshots,
+    terminalOs
+  );
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await yieldControl();
+  }
+}
+
 /** General-lab counterpart of buildCombinedLabManualPdf — identical cover/
  *  cert/index/footer scaffolding, built from drawGeneralPracticalBody instead
  *  of drawPracticalBody. `categoryLabel` fills the cover's meta line in
@@ -1409,19 +1871,28 @@ export function buildCombinedLabManualPdf(
 export function buildCombinedGeneralManualPdf(
   subject: string,
   categoryLabel: string,
-  items: { practicalNumber: number; title: string; result: GeneralPracticalResult }[],
+  items: readonly GeneralCombinedItem[],
   branding?: Branding,
   screenshots?: ScreenshotMap
 ): jsPDF {
+  const manifest = normalizeGeneralManifest(items);
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
 
   const coverCtx = startPage(doc, pageW, pageH);
-  const tocStartY = drawCoverPage(coverCtx, subject, `Subject category: ${categoryLabel}`, items.length);
+  const tocStartY = drawCoverPage(coverCtx, subject, `Subject category: ${categoryLabel}`, manifest.length);
 
   let certPage: number | null = null;
-  let indexPage: number | null = null;
+  const indexPages: number[] = [];
+  const plannedIndexSlices = splitIndexEntries(
+    coverCtx,
+    manifest.map((item) => ({
+      practicalNumber: item.practicalNumber,
+      aim: item.originalTitleOrAim,
+      page: 0
+    }))
+  );
 
   if (branding?.includeCertificate) {
     doc.addPage();
@@ -1430,28 +1901,60 @@ export function buildCombinedGeneralManualPdf(
     certPage = doc.getNumberOfPages();
   }
   if (branding?.includeIndex) {
-    doc.addPage();
-    startPage(doc, pageW, pageH); // border only; table back-filled after layout
-    indexPage = doc.getNumberOfPages();
+    plannedIndexSlices.forEach(() => {
+      doc.addPage();
+      startPage(doc, pageW, pageH);
+      indexPages.push(doc.getNumberOfPages());
+    });
   }
 
-  const tocEntries: IndexEntry[] = [];
+  const measuredPageCounts = measureGeneralPageCounts(subject, manifest, screenshots);
+  const firstBodyPage = 2 + (branding?.includeCertificate ? 1 : 0) + indexPages.length;
+  const pagePlan = planBulkPages({ manifest, firstBodyPage, measuredPageCounts });
+  const tocEntries: IndexEntry[] = pagePlan.map((item) => ({
+    practicalNumber: item.practicalNumber,
+    aim: item.originalTitleOrAim,
+    page: item.startPage
+  }));
 
-  items.forEach((item) => {
-    doc.addPage();
-    const startPage_ = doc.getNumberOfPages();
-    const ctx = startPage(doc, pageW, pageH);
-    drawGeneralPracticalBody(ctx, item.practicalNumber, item.title, item.result, subject, screenshots);
-    tocEntries.push({
-      practicalNumber: item.practicalNumber,
-      aim: item.title,
-      page: startPage_
-    });
+  pagePlan.forEach((item) => {
+    if (item.result && (item.status === "generated" || item.status === "manual")) {
+      doc.addPage();
+      const before = doc.getNumberOfPages();
+      const ctx = startPage(doc, pageW, pageH);
+      drawGeneralPracticalBody(
+        ctx,
+        item.practicalNumber,
+        item.originalTitleOrAim,
+        item.result,
+        subject,
+        screenshots
+      );
+      const rendered = doc.getNumberOfPages() - before + 1;
+      if (rendered !== item.pageCount) {
+        throw new Error(`Pagination changed while rendering practical ${item.practicalNumber}.`);
+      }
+    } else {
+      addReservedPracticalPages(
+        doc,
+        pageW,
+        pageH,
+        item.practicalNumber,
+        item.originalTitleOrAim,
+        subject,
+        item.pageCount
+      );
+    }
   });
 
-  if (indexPage !== null) {
-    doc.setPage(indexPage);
-    drawIndexPage(coverCtx, tocEntries);
+  if (indexPages.length) {
+    let offset = 0;
+    indexPages.forEach((page, index) => {
+      doc.setPage(page);
+      const count = plannedIndexSlices[index].length;
+      drawIndexPage(coverCtx, tocEntries.slice(offset, offset + count));
+      offset += count;
+    });
   } else {
     doc.setPage(1);
     drawTableOfContents(coverCtx, tocStartY, tocEntries);

@@ -136,6 +136,13 @@ describe("parseFigures", () => {
     expect(parseFigures(many).length).toBeLessThanOrEqual(4);
   });
 
+  it("normalizes a model-supplied Figure prefix exactly once", () => {
+    const [figure] = parseFigures([
+      { section: "output", caption: "Figure: Figure: Program output", spec: goodSpec }
+    ]);
+    expect(figure.caption).toBe("Program output");
+  });
+
   it("returns an empty array for absent or non-array input", () => {
     expect(parseFigures(undefined)).toEqual([]);
     expect(parseFigures("nope")).toEqual([]);

@@ -4,6 +4,7 @@ import AdditionalInstructionsField from "@/components/AdditionalInstructionsFiel
 import BrandingButton from "@/components/BrandingButton";
 import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
 import DownloadGeneralPdfButton from "@/components/DownloadGeneralPdfButton";
+import BulkManualCompletionCard from "@/components/BulkManualCompletionCard";
 import GlassSelect from "@/components/GlassSelect";
 import LabDecoration from "@/components/LabDecoration";
 import ReferencePdfField from "@/components/ReferencePdfField";
@@ -15,8 +16,17 @@ import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import type { BulkGeneralPracticalGenerationState } from "@/hooks/useBulkGeneralPracticalGeneration";
 import type { BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import { GENERAL_CATEGORIES, getGeneralCategory } from "@/lib/general-practical";
+import type { ManualSectionKey } from "@/lib/practicals/bulk-manifest";
 
 const CATEGORY_OPTIONS = GENERAL_CATEGORIES.map((c) => ({ value: c.id, label: c.label }));
+const GENERAL_MANUAL_SECTIONS: readonly ManualSectionKey[] = [
+  "aim",
+  "theory",
+  "algorithm",
+  "code",
+  "output",
+  "conclusion"
+];
 
 /** General Practical Lab counterpart of PracticalBulkForm.tsx — same layout
  *  and input-method sub-components, category+subject in place of
@@ -54,9 +64,13 @@ export default function GeneralBulkForm({
     bulkProgress,
     bulkError,
     bulkResults,
+    batchManifest,
     failedItems,
+    bulkCompletion,
     handleGenerateAll,
     retryFailed,
+    retryOne,
+    completeManually,
     cancelBulk,
     addBulkRow,
     removeBulkRow,
@@ -271,7 +285,7 @@ export default function GeneralBulkForm({
         </div>
       </section>
 
-      {bulkResults && bulkResults.length > 0 ? (
+      {batchManifest.length > 0 ? (
         <section className="card-ld hover:!translate-y-0 animate-labdraft-fade-up">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-ld-text">
             {failedItems.length === 0 ? (
@@ -286,17 +300,42 @@ export default function GeneralBulkForm({
                 />
               </svg>
             ) : null}
-            {failedItems.length > 0 ? "Partial lab manual ready" : "Your lab manual is ready"}
+            {bulkCompletion.complete ? "Your lab manual is ready" : "Partial manual ready to export"}
           </h2>
           <p className="mt-1 text-sm text-ld-text2">
-            {bulkResults.length} practical{bulkResults.length !== 1 ? "s" : ""} generated in order.
+            Requested {bulkCompletion.requested} · Generated {bulkCompletion.generated} · Manual {bulkCompletion.manual} · Failed {bulkCompletion.failed} · Pending {bulkCompletion.pending}
           </p>
+          {batchManifest.some((item) => item.status === "failed" || item.status === "pending") ? (
+            <div className="mt-4 space-y-3">
+              {batchManifest.map((item) =>
+                item.status === "failed" || item.status === "pending" ? (
+                  <BulkManualCompletionCard
+                    key={item.practicalNumber}
+                    practicalNumber={item.practicalNumber}
+                    originalTitleOrAim={item.originalTitleOrAim}
+                    failureReason={item.failureReason}
+                    sections={GENERAL_MANUAL_SECTIONS}
+                    busy={bulkGenerating}
+                    onRetry={retryOne}
+                    onCompleteManually={completeManually}
+                  />
+                ) : null
+              )}
+            </div>
+          ) : null}
+          {bulkCompletion.manual > 0 ? (
+            <p className="mt-3 text-xs text-ld-text2">
+              Manual completion: practical{bulkCompletion.manual === 1 ? "" : "s"}{" "}
+              {batchManifest.filter((item) => item.status === "manual").map((item) => item.practicalNumber).join(", ")}.
+              {" "}Manually supplied output is not runtime verified.
+            </p>
+          ) : null}
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadGeneralPdfButton
               variant="combined"
               subject={bulkSubject}
               categoryLabel={categoryLabel}
-              items={bulkResults}
+              items={batchManifest}
               screenshots={screenshots}
               disabled={!figureRenderState.ready}
             />
@@ -304,11 +343,16 @@ export default function GeneralBulkForm({
               variant="combined"
               subject={bulkSubject}
               categoryLabel={categoryLabel}
-              items={bulkResults}
+              items={batchManifest}
               screenshots={screenshots}
               disabled={!figureRenderState.ready}
             />
           </div>
+          {!bulkCompletion.complete ? (
+            <p role="status" className="mt-2 text-xs text-ld-danger">
+              Partial export keeps all {bulkCompletion.requested} practical numbers and titles. Failed items receive reserved pages for manual completion.
+            </p>
+          ) : null}
           {figureRenderState.rendering ? (
             <p className="mt-2 text-xs text-ld-text2">
               Preparing generated figures before export…

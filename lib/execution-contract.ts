@@ -124,6 +124,27 @@ function comparableText(value: string | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+function diagramAlgorithmName(result: PracticalResult, caption: string, title: string): string | null {
+  const problem = `${result.problemStatement ?? ""} ${result.algorithm ?? ""}`;
+  const algorithms = [
+    { name: "subsets", pattern: /\b(?:power\s*set|subsets?)\b/i },
+    { name: "permutations", pattern: /\bpermutations?\b/i },
+    { name: "n-queens", pattern: /\bn[\s-]?queens?\b/i }
+  ].filter((entry) => entry.pattern.test(problem));
+  if (algorithms.length < 2) return "single";
+  const label = `${caption} ${title}`;
+  const named = algorithms.filter((entry) => entry.pattern.test(label));
+  return named.length === 1 ? named[0].name : null;
+}
+
+function diagramShowsChoices(name: string, svg: string): boolean {
+  if (name === "single") return true;
+  const labels = svg.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  if (name === "subsets") return /\binclude\b/i.test(labels) && /\bexclude\b/i.test(labels);
+  if (name === "permutations") return /\bswap\b/i.test(labels) && /\b(?:backtrack|restore)\b/i.test(labels);
+  return /\bsafe\b/i.test(labels) && /\b(?:unsafe|no)\b/i.test(labels) && /\bbacktrack\b/i.test(labels);
+}
+
 /**
  * Makes model-proposed figures agree with the accepted code/output and drops
  * redundant console captures already represented by the native Output block.
@@ -139,7 +160,15 @@ export function reconcileExecutionFigures(
 
   return result.figures
     ?.filter((figure) => {
-      const key = `${figure.section}:${figure.spec.tool}`;
+      let diagramName: string | null = null;
+      if (figure.spec.tool === "diagram") {
+        diagramName = diagramAlgorithmName(result, figure.caption, figure.spec.title);
+        if (!diagramName || !diagramShowsChoices(diagramName, figure.spec.svg)) return false;
+      }
+      if (figure.spec.tool === "vscode" && result.outputVerification?.status === "unverified" && output.trim()) {
+        return false;
+      }
+      const key = `${figure.section}:${figure.spec.tool}:${diagramName ?? ""}`;
       if (seen.has(key)) return false;
       seen.add(key);
 

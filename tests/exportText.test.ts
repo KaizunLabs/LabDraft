@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { normalizeAlgorithmLines, normalizePdfText } from "@/lib/export-text";
+import {
+  normalizeAlgorithmLines,
+  normalizeFigureCaption,
+  normalizePdfText,
+  normalizeProblemStatement,
+  practicalDisplayTitle
+} from "@/lib/export-text";
 
 describe("PDF prose normalization", () => {
   it("converts unsupported punctuation without touching ordinary text", () => {
@@ -30,5 +36,24 @@ describe("algorithm line normalization", () => {
       "1. 1.5 * n operations",
       "2. Return the result"
     ]);
+  });
+});
+
+describe("document prose normalization", () => {
+  it("removes repeated renderer-owned figure prefixes", () => {
+    expect(normalizeFigureCaption("Figure: Figure: Backtracking flowchart")).toBe("Backtracking flowchart");
+  });
+
+  it("repairs joined prose without altering ordinary words", () => {
+    expect(normalizeProblemStatement("BacktrackingSubsets. PermutationsUse swaps.")).toBe(
+      "Backtracking Subsets. Permutations Use swaps."
+    );
+  });
+
+  it("prefers a concise title and derives a legacy fallback without ellipsis", () => {
+    expect(practicalDisplayTitle("Recursive Backtracking Algorithms", "To implement three algorithms.")).toBe(
+      "Recursive Backtracking Algorithms"
+    );
+    expect(practicalDisplayTitle(undefined, "To implement a stack.")).toBe("To implement a stack.");
   });
 });

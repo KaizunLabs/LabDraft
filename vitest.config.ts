@@ -18,6 +18,11 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"]
+    include: ["tests/**/*.test.ts"],
+    // Route-level suites dynamically import the full Next.js generation
+    // pipeline. With the expanded v2.0.3 suite running in parallel, the
+    // transform can exceed Vitest's 5s default on Windows even though the
+    // assertions themselves are fast.
+    testTimeout: 15_000
   }
 });

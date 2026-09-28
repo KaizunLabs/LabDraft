@@ -8,14 +8,14 @@ import {
   type PracticalResult,
   type TerminalOs
 } from "@/lib/ai-types";
-import type { ScreenshotMap } from "@/lib/labManualPdf";
+import type { ProgrammingCombinedItem, ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
   subject: string;
   /** The resolved language name — never the raw "Other" select value; see lib/language.ts. */
   language: string;
-  items: { practicalNumber: number; result: PracticalResult }[];
+  items: readonly ProgrammingCombinedItem[];
   /** Optional cosmetic execution path drawn above every practical's Output
    *  block. Absent (toggle-off) means nothing is drawn — see labManualPdf.ts. */
   executionPath?: string;
@@ -23,6 +23,7 @@ type Props = {
   terminalOs?: TerminalOs;
   screenshots?: ScreenshotMap;
   disabled?: boolean;
+  disabledLabel?: string;
 };
 
 /** Lets one event-loop tick pass before the synchronous jsPDF build blocks
@@ -44,7 +45,8 @@ export default function DownloadCombinedLabManualButton({
   environment = "auto",
   terminalOs = "mac",
   screenshots,
-  disabled = false
+  disabled = false,
+  disabledLabel
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,9 +66,9 @@ export default function DownloadCombinedLabManualButton({
       await yieldToEventLoop();
       // Dynamically imported so jsPDF (only needed once the user actually
       // downloads) doesn't bloat the initial page bundle.
-      const { buildCombinedLabManualPdf } = await import("@/lib/labManualPdf");
+      const { buildCombinedLabManualPdfResponsive } = await import("@/lib/labManualPdf");
       const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
-      const doc = buildCombinedLabManualPdf(
+      const doc = await buildCombinedLabManualPdfResponsive(
         subject,
         language,
         items,
@@ -96,7 +98,7 @@ export default function DownloadCombinedLabManualButton({
         {busy
           ? "Generating PDF..."
           : disabled
-            ? "Preparing figures..."
+            ? disabledLabel ?? "Preparing figures..."
             : "Download Complete Lab Manual PDF"}
       </button>
       {error ? <p className="mt-2 text-sm text-ld-accent">{error}</p> : null}

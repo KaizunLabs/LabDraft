@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
 import AdmZip from "adm-zip";
 import { Packer } from "docx";
-import { buildSinglePracticalPdf, buildCombinedLabManualPdf } from "@/lib/labManualPdf";
+import {
+  buildSinglePracticalPdf,
+  buildCombinedLabManualPdf,
+  buildCombinedLabManualPdfResponsive
+} from "@/lib/labManualPdf";
 import { buildSinglePracticalDocx, buildCombinedLabManualDocx } from "@/lib/labManualDocx";
 import type { Branding } from "@/lib/branding";
 import type { PracticalResult, TerminalStep } from "@/lib/ai-types";
@@ -18,6 +22,10 @@ const branding: Branding = {
   logoFormat: "PNG",
   rollNo: "21BCE1234",
   institution: "",
+  studentName: "",
+  department: "",
+  academicYear: "",
+  submissionDate: "",
   includeCertificate: false,
   includeIndex: false
 };
@@ -54,6 +62,34 @@ describe("export pipeline with branding + partial sections", () => {
   it("builds a PDF with no branding at all (logo/roll no optional)", () => {
     const doc = buildSinglePracticalPdf("Data Structures", 1, partial, "Python");
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+  });
+
+  it("yields between practicals while preserving combined PDF ordering", async () => {
+    const yields: number[] = [];
+    const items = Array.from({ length: 10 }, (_, index) => ({
+      practicalNumber: index + 1,
+      result: { title: `Item ${index + 1}`, aim: `Aim ${index + 1}` }
+    }));
+    const doc = await buildCombinedLabManualPdfResponsive(
+      "Algorithms",
+      "Python",
+      items,
+      undefined,
+      undefined,
+      "ide",
+      undefined,
+      "mac",
+      async () => {
+        yields.push(yields.length + 1);
+      }
+    );
+
+    // Canonical pagination is two-pass: one cooperative yield after measuring
+    // each slot, then one after rendering it.
+    expect(yields).toHaveLength(20);
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(11);
+    const raw = doc.output();
+    expect(raw.indexOf("Item 1")).toBeLessThan(raw.indexOf("Item 10"));
   });
 
   it("keeps the problem heading and concise Aim distinct without duplicating legacy aims", () => {
@@ -150,6 +186,53 @@ describe("export pipeline with branding + partial sections", () => {
     const raw = doc.output();
     expect(raw).toContain("CERTIFICATE");
     expect(raw).toContain("INDEX");
+  });
+
+  it("exports analysis, edge-case counts, and honest output labels to PDF and DOCX", async () => {
+    const analyzed: PracticalResult = {
+      title: "Backtracking subsets",
+      problemStatement: "Generate distinct subsets from repeated values.",
+      aim: "To implement and test duplicate-safe backtracking.",
+      assumptions: ["Duplicate input values are allowed."],
+      complexityAnalysis: [
+        { algorithm: "Subsets", time: "O(n * 2^n)", auxiliarySpace: "O(n)", outputSpace: "O(n * 2^n)" }
+      ],
+      testCases: [
+        { scenario: "Duplicate input", input: "[1, 1, 2]", expected: "Distinct subsets", count: "6" }
+      ],
+      code: "System.out.println(6);",
+      expectedOutput: "6",
+      outputVerification: { status: "unverified", engine: "model", note: "Not run." }
+    };
+    const pdf = buildSinglePracticalPdf("Algorithms", 1, analyzed, "Java").output();
+    expect(pdf).toContain("Backtracking subsets");
+    expect(pdf).toContain("Complexity Analysis");
+    expect(pdf).toContain("Duplicate input");
+    expect(pdf).toContain("Expected Output \\(not runtime verified\\)");
+    expect(pdf).toContain("Not run.");
+
+    const docx = await Packer.toBuffer(buildSinglePracticalDocx("Algorithms", 1, analyzed, "Java"));
+    const xml = new AdmZip(Buffer.from(docx)).readAsText("word/document.xml");
+    expect(xml).toContain("Complexity Analysis");
+    expect(xml).toContain("Duplicate input");
+    expect(xml).toContain("Expected Output (not runtime verified)");
+    expect(xml).toContain("Not run.");
+  });
+
+  it("keeps an executed program's empty stdout visible as a verified no-output result", () => {
+    const doc = buildSinglePracticalPdf(
+      "Algorithms",
+      1,
+      {
+        code: "public class Main {}",
+        expectedOutput: "",
+        outputVerification: { status: "verified", engine: "sandbox", note: "Executed." }
+      },
+      "Java"
+    );
+    const raw = doc.output();
+    expect(raw).toContain("Verified Output");
+    expect(raw).toContain("\\(no console output\\)");
   });
 
   it("Index page has 5 columns (Sr. No. / Title / Page No. / Date / Remarks) and a double-border frame", () => {

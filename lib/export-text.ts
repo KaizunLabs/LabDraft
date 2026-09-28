@@ -28,6 +28,38 @@ export function normalizePdfText(text: string): string {
   return Array.from(text, (character) => PDF_TEXT_REPLACEMENTS[character] ?? character).join("");
 }
 
+/** Removes a model-authored caption prefix because renderers own the single
+ * visible "Figure:" label. Repeated prefixes are collapsed defensively. */
+export function normalizeFigureCaption(text: string): string {
+  const caption = text.trim().replace(/^(?:figure\s*:\s*)+/i, "").trim();
+  return caption || "Illustration";
+}
+
+/** Repairs prose-only word joins such as "BacktrackingSubsets" without ever
+ * touching source code. It also restores spacing after punctuation that was
+ * lost during OCR or copied prompt assembly. */
+export function normalizeProblemStatement(text: string): string {
+  return text
+    .replace(/([a-z])([A-Z][a-z])/g, "$1 $2")
+    .replace(/([.)])(?=[A-Z])/g, "$1 ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Keeps headings and index cells concise even when older saved results do not
+ * yet carry the new `title` field. No ellipsis is added: the renderer wraps
+ * the complete selected title. */
+export function practicalDisplayTitle(title: string | undefined, aim: string | undefined): string {
+  const preferred = normalizeProblemStatement(title ?? "");
+  if (preferred) return preferred;
+  const fallback = normalizeProblemStatement(aim ?? "");
+  return fallback || "Practical";
+}
+
+export function outputSectionLabel(verified: boolean | undefined): string {
+  return verified ? "Verified Output" : "Expected Output (not runtime verified)";
+}
+
 // Require whitespace (or end-of-line) after the marker. Without that guard,
 // mathematical prose such as `1.5 * n operations` is misread as a numbered
 // step and loses its `1.` prefix.

@@ -1,6 +1,6 @@
 # LabDraft — Bug Log
 
-Last Updated: 2026-09-27
+Last Updated: 2026-09-28
 
 Append new bugs; never delete resolved entries — update their Status instead.
 
@@ -643,3 +643,103 @@ Generator form grids now use an explicit `minmax(0, 1fr)` track, language-mode
 headers and lab-type tabs wrap, and configuration tabs stack below 640 px. Live
 browser measurements at 320, 375, 390, 768, 1024, and 1440 px found no element
 crossing the viewport after the fix.
+
+---
+
+## BUG-024
+
+Title: DAA practical PDF disagreed with code and omitted analysis and edge cases
+
+Severity: High
+
+Status: Fixed and re-verified locally in v2.0.3; not pushed or deployed
+
+**Description**
+The power-set screenshot order did not follow the displayed exclude-first code.
+The report called duplicate-producing permutations unique, used a generic
+flowchart without the algorithms' choices/backtracking paths, omitted complexity
+and edge-case counts, and had truncated/merged headings and incomplete
+certificate identity fields.
+
+**Cause**
+The generator accepted model-authored output without execution evidence,
+multi-algorithm diagrams were not scope-checked, the result contract lacked
+analysis/test fields, and exporters had no separate concise index title or
+certificate identity inputs.
+
+**Files involved**
+- `app/api/generate/route.ts`, `lib/piston.ts`, `lib/execution-contract.ts`
+- `lib/ai-types.ts`, `lib/export-text.ts`, `lib/branding.ts`
+- `components/ResultSections.tsx`, `components/BrandingModal.tsx`
+- `lib/labManualPdf.ts`, `lib/labManualDocx.ts`
+- `scripts/fixtures/AlgorithmLab.java`, `scripts/generate-daa-regression.ts`
+
+**Resolution**
+The revised PDF uses compiled Java with captured stdout and explicit
+normal/duplicate/empty/N-Queens counts. Generation marks output verified only
+after successful sandbox execution, otherwise labels it unverified. The review
+PDF has three algorithm-specific flowcharts, separate complexity/output-space
+analysis and test tables, and corrected headings/captions/pagination. Optional
+certificate identity fields remain blank until supplied. The retained 10-page
+PDF was rendered and visually inspected page by page. Live AI execution and
+final certificate details remain separate follow-ups; see
+`docs/releases/v2.0.3.md`.
+
+---
+
+## BUG-025
+
+Title: Partial bulk failures could remove requested practicals from the manual
+
+Severity: Critical
+
+Status: Fixed and locally verified in v2.0.3; not pushed or deployed
+
+**Description**
+When some practicals failed, the generated-result array could not represent
+the missing identities in an export. An earlier local safeguard locked export
+until every item succeeded, but that still prevented users from preserving the
+required structure and completing failed slots themselves.
+
+**Cause**
+Generated results, failures, completion counts, and document pagination were
+separate concerns. There was no permanent ordered manifest that both recovery
+UI and exporters treated as the source of truth.
+
+**Resolution**
+`lib/practicals/bulk-manifest.ts` now owns every original number/title and slot
+status. Engineering and General forms expose safe per-slot retry plus structured
+manual completion. Partial PDF/DOCX exports remain available and keep every
+requested slot; failed items render formal reserved pages without raw provider
+errors. `lib/practicals/bulk-pagination.ts` provides one bounded reservation
+policy and canonical PDF page plan, so the index and rendered pages agree and
+later numbers are recalculated after retry/manual replacement. Deterministic
+coverage includes a 10-item fixture with failures at 2 and 5 and a 3-page
+reservation replaced by a 4-page manual.
+
+---
+
+## BUG-026
+
+Title: Generated terminal evidence could overclaim security-tool success
+
+Severity: High
+
+Status: Fixed locally in v2.0.3; not pushed or deployed
+
+**Description**
+A structurally valid model response could treat separate `msfconsole` commands
+as one persistent session, use HTTP 200 as proof of command execution, pair a
+screenshot with the wrong tool, or state that exploitation/shell access
+definitely succeeded without observed runtime evidence.
+
+**Cause**
+Schema validation checked shape but not a small set of deterministic semantic
+contradictions, while terminal examples did not carry a uniform evidence label.
+
+**Resolution**
+The Engineering API now runs narrow deterministic consistency checks and allows
+one bounded complete-response repair; an unresolved candidate returns an
+explicit 502. Tool-dependent transcripts are marked simulated/unverified in
+preview, PDF, and DOCX. The validator deliberately does not claim to prove
+arbitrary procedures correct; authorized-lab review is still required.

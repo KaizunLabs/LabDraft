@@ -5,7 +5,15 @@
 
 **Current release:** v2.0.3 — Generator & Export Correctness
 
-LabDraft generates publication-ready laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports complete with formal institution headers, front-matter certificates, and terminal output skins. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
+The v2.0.3 reliability follow-up is **local and not yet deployed**. Its reviewed
+PDFs include `output/pdf/LabDraft_DAA_Practical_1_revised_v2.0.3.pdf`,
+`output/pdf/LabDraft_MFW_10_Practical_Safe_Regression_v2.0.3.pdf`, and the
+PDF/DOCX reserved-page fixture `LabDraft_Bulk_Reserved_Pages_Regression_v2.0.3`
+(all ignored by Git); the [step-by-step release record](docs/releases/v2.0.3.md)
+is versioned.
+Certificate identity fields are intentionally blank until supplied.
+
+LabDraft drafts laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports with institution headers, optional certificates, and terminal output skins. Review generated content and certificate details before submission. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
 <p align="center">
   <img src="docs/screenshots/hero-demo.gif" alt="LabDraft product preview" width="100%">
@@ -22,6 +30,8 @@ LabDraft generates publication-ready laboratory manuals and practical write-ups 
 - **Terminal Output Skins**: macOS and Windows Terminal skins for command-line practical figures, plus AI-rendered SVG diagrams and observation tables.
 - **Cloud Library & Versioning**: Supabase Auth and Postgres database for cloud-saved practicals, favourite tagging, and revision history.
 - **Code Studio Workstation**: Multi-tech single-file code generation and simulated/Piston sandbox execution.
+- **Algorithm-Practical Review Data**: When an Algorithm section is requested, Engineering results include assumptions, complexity (including stored answers), and edge-case test counts. Generated output is marked verified only after successful sandbox execution; otherwise it is explicitly unverified.
+- **Failure-Tolerant Bulk Export**: Engineering and General bulk runs preserve every requested number and original title in a permanent ordered manifest. Failed slots can be retried or completed manually, and partial PDF/DOCX exports keep them as clearly labelled reserved pages instead of silently dropping them.
 - **Command Palette & Typeahead**: `Ctrl/Cmd + K` global search with form pre-selection and subject typeahead matching abbreviations (`DAA`, `OOP`, `SEPM`).
 - **Responsive Product Experience**: Collision-free homepage, navigation, and feedback layouts from compact 320px phones through desktop workstations.
 - **Read-Only Database Health Check**: A protected daily Vercel Cron request performs one minimal Supabase read without fake accounts, sessions, or database writes.
@@ -49,7 +59,7 @@ LabDraft generates publication-ready laboratory manuals and practical write-ups 
 | **Backend & Auth** | Supabase Postgres, `@supabase/ssr` middleware, Row Level Security (RLS) |
 | **AI Gateway** | Groq SDK, Gemini API, OpenRouter API; NVIDIA adapter for manual diagnostics only |
 | **Document Exports** | `jspdf`, `docx`, `html2canvas` |
-| **Testing** | Vitest (700+ unit, integration, and database tests) |
+| **Testing** | Vitest unit/integration tests plus 143 isolated database checks; exact results are recorded per release |
 
 ---
 
@@ -73,6 +83,9 @@ User Form / API Request
         │
         ▼
    Response Normalizer ──► Comment Stripper & Schema Validator
+        │
+        └─► Optional Piston code execution for supported Engineering output
+             (capture stdout or mark model output unverified)
         │
         ▼
    React Client / Supabase DB / Client-side PDF & DOCX Exporter
@@ -120,6 +133,7 @@ Create a `.env.local` file in the root directory. Configure the following enviro
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role secret for admin tasks. |
 | `DEV_DASHBOARD_TOKEN` | Secret token required to access the `/dev` telemetry dashboard. |
 | `PISTON_URL` | Optional endpoint URL for a self-hosted Piston code execution sandbox. |
+| `PISTON_API_KEY` | Optional authorization value for a configured Piston endpoint. |
 | `UPSTASH_REDIS_REST_URL` | Optional Upstash Redis REST URL for distributed rate limiting. |
 | `UPSTASH_REDIS_REST_TOKEN` | Optional Upstash Redis REST Token. |
 
@@ -158,6 +172,22 @@ npm run test:db
 
 For full database details and RLS rules, see [`docs/DATABASE.md`](docs/DATABASE.md).
 
+### Reproducing the v2.0.3 review PDFs
+
+Install a JDK and Python with Pillow, then run `npx tsx scripts/generate-daa-regression.ts`.
+The script compiles and runs `scripts/fixtures/AlgorithmLab.java`, checks its
+20-line output, renders the three flowcharts, and writes the PDF under
+`output/pdf/`. Set `DAA_PYTHON` when the Python with Pillow is not on `PATH`.
+`output/` and `tmp/` are ignored review/build artifacts, not release assets.
+
+Run `npx tsx scripts/generate-mfw-regression.ts` to build the safe deterministic
+10-practical Metasploit-workshop regression manual. It makes no network or
+offensive-security request and labels every transcript unverified. Run
+`npx tsx scripts/generate-bulk-reservation-regression.ts` to build the 10-slot
+PDF/DOCX partial-export fixture with failed slots 2 and 5 reserved in place. Run
+`npx tsx scripts/benchmark-pdf-export.ts` for the machine-local 10-practical
+PDF responsiveness benchmark.
+
 ---
 
 ## Project Structure
@@ -170,6 +200,7 @@ LabDraft/
 ├── hooks/             # Custom React hooks (generation state machines, bulk queues, auth)
 ├── lib/               # Domain logic (AI Gateway, screenshot skins, exports, subjects)
 ├── public/            # Static branding assets, icons, and favicons
+├── scripts/           # Manual provider checks and reproducible DAA PDF fixture
 ├── supabase/          # Postgres migrations (001-014), rollbacks, and test harness
 ├── tests/             # Vitest unit and integration test suite
 └── middleware.ts      # Next.js session refresh and cache invalidation middleware
@@ -188,6 +219,7 @@ Full documentation is available in the [`docs/`](docs/) directory:
 - [`docs/BUGS.md`](docs/BUGS.md) — Historical bug log and resolutions.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Future product roadmap.
 - [`docs/README.md`](docs/README.md) — Documentation index.
+- [`docs/releases/v2.0.3.md`](docs/releases/v2.0.3.md) — Current release record and local DAA correction audit.
 
 ---
 
