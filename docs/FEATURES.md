@@ -196,7 +196,7 @@ Files involved:
 
 Resilient free-only production gateway routing model calls through three approved providers:
 
-- **Failover Chain**: **Groq (`openai/gpt-oss-120b`)** → **Gemini (`gemini-3.8-flash`)** → **OpenRouter (`meta-llama/llama-3.3-70b-instruct:free`)** → controlled temporary-capacity error.
+- **Failover Chain**: **Groq (`openai/gpt-oss-120b`)** → **Gemini (`gemini-3.8-flash`)** → **OpenRouter (`cohere/north-mini-code:free`)** → controlled temporary-capacity error.
 - **Paid Routing Guard**: Paid models are disabled by default. NVIDIA remains registered for manual diagnostics but never receives production or Fast bulk traffic.
 - **Provider Health Tracking**: Automatic failure counting, health cooldowns, and seamless fallback without user disruption.
 - **Concurrency & Rate Controls**: IP rate limits, duplicate suppression, daily spend accounting, and max 3 concurrent execution slots.

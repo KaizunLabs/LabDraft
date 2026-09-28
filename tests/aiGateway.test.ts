@@ -111,7 +111,7 @@ describe("configuration", () => {
     const { PROVIDERS } = await import("@/lib/ai/config");
     expect(PROVIDERS.groq.model()).toBe("openai/gpt-oss-120b");
     expect(PROVIDERS.gemini.model()).toBe("gemini-3.8-flash");
-    expect(PROVIDERS.openrouter.model()).toBe("meta-llama/llama-3.3-70b-instruct:free");
+    expect(PROVIDERS.openrouter.model()).toBe("cohere/north-mini-code:free");
   });
 
   it("rejects a paid model override by default without exposing its value", async () => {
@@ -259,12 +259,20 @@ describe("providers work independently", () => {
     expect((init!.headers as Record<string, string>)["x-goog-api-key"]).toBeTruthy();
   });
 
-  it("Gemini treats a safety block as permanent (never worth failing over)", async () => {
+  it("Gemini identifies a safety block as provider-specific policy", async () => {
     mockFetchByHost({ gemini: () => jsonResponse({ promptFeedback: { blockReason: "SAFETY" } }) });
     const { geminiProvider } = await import("@/lib/ai/providers/gemini");
     const result = await geminiProvider.generate(baseRequest);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.failure.kind).toBe("permanent");
+    if (!result.ok) expect(result.failure.kind).toBe("policy");
+  });
+
+  it("Gemini identifies a safety finish reason as provider-specific policy", async () => {
+    mockFetchByHost({ gemini: () => jsonResponse({ candidates: [{ finishReason: "SAFETY" }] }) });
+    const { geminiProvider } = await import("@/lib/ai/providers/gemini");
+    const result = await geminiProvider.generate(baseRequest);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure.kind).toBe("policy");
   });
 
   it("OpenRouter generates and sends its attribution headers", async () => {
@@ -319,12 +327,15 @@ describe("failure classification", () => {
     expect(classifyHttpStatus(503)).toBe("unavailable");
     expect(classifyHttpStatus(500)).toBe("transient");
     expect(classifyHttpStatus(400, "model has been retired")).toBe("unavailable");
+    expect(classifyHttpStatus(400, "content safety policy violation")).toBe("policy");
+    expect(classifyHttpStatus(403, "request blocked by content filter")).toBe("policy");
+    expect(classifyHttpStatus(422, "prompt blocked by moderation")).toBe("policy");
   });
 
   it("fails over on everything except a malformed request", async () => {
     const { shouldFailover } = await import("@/lib/ai/types");
     expect(shouldFailover("permanent")).toBe(false);
-    for (const kind of ["timeout", "rate_limit", "auth", "unavailable", "transient"] as const) {
+    for (const kind of ["timeout", "rate_limit", "auth", "unavailable", "transient", "policy"] as const) {
       expect(shouldFailover(kind), kind).toBe(true);
     }
   });
@@ -333,7 +344,7 @@ describe("failure classification", () => {
     const { isRetryableSameProvider } = await import("@/lib/ai/types");
     expect(isRetryableSameProvider("rate_limit")).toBe(false);
     expect(isRetryableSameProvider("transient")).toBe(true);
-    for (const kind of ["timeout", "rate_limit", "auth", "unavailable", "permanent"] as const) {
+    for (const kind of ["timeout", "rate_limit", "auth", "unavailable", "permanent", "policy"] as const) {
       expect(isRetryableSameProvider(kind), kind).toBe(false);
     }
   });
@@ -349,6 +360,38 @@ describe("failure classification", () => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("automatic failover", () => {
+  it("fails over after a provider-specific safety decision without cooling that provider", async () => {
+    setKeys("GEMINI_API_KEY", "OPENROUTER_API_KEY");
+    const fetchMock = mockFetchByHost({
+      gemini: () => jsonResponse({ promptFeedback: { blockReason: "SAFETY" } }),
+      openrouter: () => jsonResponse(openAiBody("from openrouter"))
+    });
+    const { generate } = await import("@/lib/ai/gateway");
+    const { getHealth, isHealthy } = await import("@/lib/ai/health");
+    const result = await generate(baseRequest, { attempt: 1 });
+    expect(result.ok && result.content).toBe("from openrouter");
+    expect(result.providerId).toBe("openrouter");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(isHealthy("gemini")).toBe(true);
+    expect(getHealth("gemini").consecutiveFailures).toBe(0);
+  });
+
+  it("returns a distinct rejection when every eligible provider refuses the prompt", async () => {
+    setKeys("GEMINI_API_KEY");
+    const fetchMock = mockFetchByHost({
+      gemini: () => jsonResponse({ promptFeedback: { blockReason: "SAFETY" } })
+    });
+    const { generateParsed } = await import("@/lib/ai/client");
+    const result = await generateParsed(
+      "harmless test prompt",
+      {},
+      (content) => content,
+      Date.now() + 30_000
+    );
+    expect(result).toMatchObject({ ok: false, timedOut: false, rejected: true, exhausted: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("uses Groq when it succeeds and never touches another provider", async () => {
     const fetchMock = mockFetchByHost({});
     groqCreate.mockResolvedValueOnce({ choices: [{ message: { content: "from groq" } }] });
@@ -514,6 +557,13 @@ describe("health monitoring", () => {
     const { recordFailure, isHealthy } = await import("@/lib/ai/health");
     for (let i = 0; i < 10; i++) recordFailure("nvidia", "permanent", 5);
     expect(isHealthy("nvidia")).toBe(true);
+  });
+
+  it("never opens the breaker for prompt-specific policy refusals", async () => {
+    const { recordFailure, isHealthy, getHealth } = await import("@/lib/ai/health");
+    for (let i = 0; i < 10; i++) recordFailure("gemini", "policy", 5);
+    expect(isHealthy("gemini")).toBe(true);
+    expect(getHealth("gemini").consecutiveFailures).toBe(0);
   });
 
   it("recovers automatically once the cooldown elapses", async () => {

@@ -35,7 +35,11 @@ export function readApiKey(id: ProviderId): string | null {
  * confusing, inconsistent failover.
  */
 export function classifyHttpStatus(status: number, message = ""): ProviderFailureKind {
-  if (status === 401 || status === 403) return "auth";
+  if (status === 401) return "auth";
+  if ([400, 403, 422].includes(status) && /content[_ -]?(?:filter|policy)|safety[_ -]?(?:filter|block)|policy[_ -]?violation|moderation[_ -]?(?:block|reject)|block(?:ed)?\s+by\s+(?:moderation|safety|content\s+filter)/i.test(message)) {
+    return "policy";
+  }
+  if (status === 403) return "auth";
   // Providers also use 400/422 for a deleted, retired, unsupported, or unknown
   // model. That is a provider/model incompatibility, not proof that the same
   // logical LabDraft request would fail elsewhere, so it remains failover-safe.

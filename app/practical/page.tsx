@@ -329,18 +329,16 @@ function PracticalGeneratorInner() {
                     }
                     doneNumbers={
                       new Set(
-                        (labType === "programming"
-                          ? bulk.bulkResults
-                          : generalBulk.bulkResults
-                        )?.map((r) => r.practicalNumber) ?? []
+                        (labType === "programming" ? bulk.batchManifest : generalBulk.batchManifest)
+                          .filter((item) => item.status === "generated" || item.status === "manual")
+                          .map((item) => item.practicalNumber)
                       )
                     }
                     failedNumbers={
                       new Set(
-                        (labType === "programming"
-                          ? bulk.failedItems
-                          : generalBulk.failedItems
-                        ).map((f) => f.number)
+                        (labType === "programming" ? bulk.batchManifest : generalBulk.batchManifest)
+                          .filter((item) => item.status === "failed")
+                          .map((item) => item.practicalNumber)
                       )
                     }
                     generating={

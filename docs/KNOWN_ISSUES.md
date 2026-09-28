@@ -26,7 +26,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
   - **Accurate Mode**: Processes practicals sequentially using a single AI provider. Ensures a uniform authorial voice and structure across an entire manual, but takes longer for large batches.
   - **Fast Mode**: Fans out generation across multiple providers simultaneously (up to 3 in flight). Significantly reduces wait time, but authorial voice and styling nuances may vary slightly between practicals within the same manual due to different underlying models.
 - **Provider Quota & Health**:
-  - Production routing is Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` → OpenRouter `meta-llama/llama-3.3-70b-instruct:free`. NVIDIA is diagnostic-only.
+  - Production routing is Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` → OpenRouter `cohere/north-mini-code:free`. NVIDIA is diagnostic-only.
   - Free-tier quotas are finite. If all three approved providers are exhausted or unavailable, generation intentionally returns a temporary-capacity error instead of selecting a paid model.
   - Groq and Gemini model IDs are available on free tiers but are not intrinsically zero-price routes on billing-enabled accounts. Production credentials must be attached to free-tier/no-billing projects (and provider-side spend controls should remain enabled); the code-level allowlist prevents paid model substitution but cannot change an account's billing plan.
   - Fallback output quality varies by provider. OpenRouter's free route may be unavailable or return malformed structured output; the gateway cools it rather than switching to the paid equivalent.

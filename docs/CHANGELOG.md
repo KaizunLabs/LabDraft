@@ -3,6 +3,23 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.5 — 2026-09-28 — Bulk State & Free AI Failover
+
+### Fixed
+
+- Engineering and General failure recovery cards now read only genuinely failed manifest slots. Pending and retried slots stay in the queue without failure actions.
+- The side queue now uses the permanent manifest, so a manually completed practical reads as done rather than queued.
+- Provider-specific content refusals can move to the next approved free provider without retrying the refusing provider or cooling it for unrelated requests. Malformed application requests remain terminal.
+- The unavailable OpenRouter free model was replaced by `cohere/north-mini-code:free`, a zero-priced model that passed repeated structured-response probes; paid-model overrides remain gated.
+- Final provider policy refusals receive a distinct generic API error instead of being misreported as exhausted free-tier capacity.
+
+### Verification
+
+- A local browser run with controlled API responses observed 10 pending Engineering slots without failure cards, then 8 generated and 2 genuine failures. Per-item retry, manual completion, and PDF/DOCX partial and complete exports preserved the original practical identities.
+- General Bulk showed the same pending/failure separation; a three-item Engineering Fast run completed with concurrent controlled responses.
+- Local direct `/api/generate` probes for a harmless stack exercise and isolated cybersecurity education both returned HTTP 200 with valid results.
+- `npm run ai:check` results and complete project gates are recorded in the [release record](releases/v2.0.5.md).
+
 ## v2.0.4 — 2026-09-28 — Bulk Generation Status Hotfix
 
 ### Fixed

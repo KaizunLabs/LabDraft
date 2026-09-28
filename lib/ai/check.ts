@@ -19,6 +19,7 @@ export type ProviderCheckFailureType =
   | "upstream_outage"
   | "malformed_request"
   | "malformed_response"
+  | "policy_rejection"
   | "successful_generation"
   | "unexpected_failure";
 
@@ -62,6 +63,7 @@ function looksLikeInvalidModel(message: string): boolean {
 }
 
 function classifyFailure(failure: ProviderFailure): { type: ProviderCheckFailureType; error: string } {
+  if (failure.kind === "policy") return { type: "policy_rejection", error: "provider declined the content" };
   if (failure.kind === "auth") return { type: "invalid_authentication", error: "authentication rejected" };
   if (failure.kind === "rate_limit") {
     return looksLikeQuota(failure.message)

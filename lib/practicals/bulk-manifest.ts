@@ -36,6 +36,12 @@ export type BulkFailedIdentity = {
   error: string;
 };
 
+export function failedBulkManifestItems<TResult>(
+  manifest: readonly BulkManifestItem<TResult>[]
+): BulkManifestItem<TResult>[] {
+  return manifest.filter((item) => item.status === "failed");
+}
+
 export function safeBulkFailureReason(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "");
   if (/cancel/i.test(message)) return "Generation was cancelled.";

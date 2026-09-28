@@ -3,10 +3,9 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.4 — Bulk Generation Status Hotfix
+**Current release:** v2.0.5 — Bulk State & Free AI Failover
 
-The v2.0.4 hotfix builds on the v2.0.3 reliability work and is released from `main` at
-[labdraft.in](https://labdraft.in). Deterministic scripts reproduce the local
+The v2.0.5 update follows the v2.0.4 bulk status hotfix. Deterministic scripts reproduce the local
 DAA, safe MFW, and reserved-page PDF/DOCX review artifacts under the ignored
 `output/` directory; the [step-by-step release record](docs/releases/v2.0.3.md)
 is versioned instead of generated binaries.
@@ -23,7 +22,7 @@ LabDraft drafts laboratory manuals and practical write-ups for university engine
 ## Features
 
 - **Engineering & Science Generators**: Single and bulk generation for 268+ global subjects across 18 engineering and natural science branches.
-- **Multi-Provider AI Gateway**: Free-only production failover across Groq, Gemini, and OpenRouter `:free`, with health cooldowns and graceful capacity exhaustion. NVIDIA remains diagnostic-only.
+- **Multi-Provider AI Gateway**: Free-only production failover across Groq, Gemini, and OpenRouter `cohere/north-mini-code:free`, with health cooldowns and graceful capacity exhaustion. NVIDIA remains diagnostic-only.
 - **Accurate vs. Fast Bulk Modes**: Sequential single-voice generation for uniform manuals, or parallel fan-out (up to 3 concurrent items) for rapid drafting.
 - **Client-Side Document Export**: In-browser PDF and DOCX generation with `Courier-Bold` monospaced code, custom institution branding, certificates, and table-of-contents front matter.
 - **Terminal Output Skins**: macOS and Windows Terminal skins for command-line practical figures, plus AI-rendered SVG diagrams and observation tables.
@@ -77,7 +76,7 @@ User Form / API Request
    lib/ai/gateway.ts ──► Free-Only Routing & Failover Chain
         ├─► Groq (openai/gpt-oss-120b) — Primary
         ├─► Gemini (gemini-3.8-flash) — Secondary
-        ├─► OpenRouter (meta-llama/llama-3.3-70b-instruct:free) — Fallback
+        ├─► OpenRouter (cohere/north-mini-code:free) — Fallback
         └─► Temporary-capacity error when all free tiers are unavailable
         │
         ▼

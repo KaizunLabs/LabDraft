@@ -27,7 +27,7 @@ export type ProductionProviderId = (typeof PRODUCTION_PROVIDER_IDS)[number];
 export const PRODUCTION_FREE_MODELS: Record<ProductionProviderId, string> = {
   groq: "openai/gpt-oss-120b",
   gemini: "gemini-3.8-flash",
-  openrouter: "meta-llama/llama-3.3-70b-instruct:free"
+  openrouter: "cohere/north-mini-code:free"
 };
 
 /**
@@ -187,9 +187,8 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     model: () => resolveProductionModel("openrouter"),
     baseUrl: "https://openrouter.ai/api/v1",
     maxTokens: 32768,
-    // Slowest and least reliable production provider (20-50s, frequently malformed
-    // JSON), so it sits last and gets a tighter leash than its latency would
-    // suggest — a slow success here is worth less than failing over.
+    // Free-model availability and JSON quality vary, so this explicit free
+    // route sits last and keeps a bounded attempt timeout.
     attemptTimeoutMs: envInt("OPENROUTER_ATTEMPT_TIMEOUT_MS", 15_000),
     supportsJSON: true,
     supportsStreaming: true,

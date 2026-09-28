@@ -16,7 +16,7 @@ import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import type { BulkGeneralPracticalGenerationState } from "@/hooks/useBulkGeneralPracticalGeneration";
 import type { BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import { GENERAL_CATEGORIES, getGeneralCategory } from "@/lib/general-practical";
-import type { ManualSectionKey } from "@/lib/practicals/bulk-manifest";
+import { failedBulkManifestItems, type ManualSectionKey } from "@/lib/practicals/bulk-manifest";
 import { bulkPanelHeading } from "@/lib/practicals/bulk-completion";
 
 const CATEGORY_OPTIONS = GENERAL_CATEGORIES.map((c) => ({ value: c.id, label: c.label }));
@@ -94,6 +94,7 @@ export default function GeneralBulkForm({
   const subjectOptions = subjects.map((s) => ({ value: s, label: s }));
   const categoryLabel = getGeneralCategory(bulkCategory)?.label ?? bulkCategory;
   const resultPanelHeading = bulkPanelHeading(bulkCompletion, bulkGenerating);
+  const recoveryItems = failedBulkManifestItems(batchManifest);
 
   return (
     <div className="space-y-6 animate-labdraft-fade-up">
@@ -307,22 +308,20 @@ export default function GeneralBulkForm({
           <p className="mt-1 text-sm text-ld-text2">
             Requested {bulkCompletion.requested} · Generated {bulkCompletion.generated} · Manual {bulkCompletion.manual} · Failed {bulkCompletion.failed} · Pending {bulkCompletion.pending}
           </p>
-          {batchManifest.some((item) => item.status === "failed") ? (
+          {recoveryItems.length > 0 ? (
             <div className="mt-4 space-y-3">
-              {batchManifest.map((item) =>
-                item.status === "failed" ? (
-                  <BulkManualCompletionCard
-                    key={item.practicalNumber}
-                    practicalNumber={item.practicalNumber}
-                    originalTitleOrAim={item.originalTitleOrAim}
-                    failureReason={item.failureReason}
-                    sections={GENERAL_MANUAL_SECTIONS}
-                    busy={bulkGenerating}
-                    onRetry={retryOne}
-                    onCompleteManually={completeManually}
-                  />
-                ) : null
-              )}
+              {recoveryItems.map((item) => (
+                <BulkManualCompletionCard
+                  key={item.practicalNumber}
+                  practicalNumber={item.practicalNumber}
+                  originalTitleOrAim={item.originalTitleOrAim}
+                  failureReason={item.failureReason}
+                  sections={GENERAL_MANUAL_SECTIONS}
+                  busy={bulkGenerating}
+                  onRetry={retryOne}
+                  onCompleteManually={completeManually}
+                />
+              ))}
             </div>
           ) : null}
           {bulkCompletion.manual > 0 ? (

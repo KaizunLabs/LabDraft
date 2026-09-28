@@ -176,7 +176,7 @@ Requirements:
 
     if (!aiResult.ok) {
       timer.done("generate_general:ai_failed");
-      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
     }
 
     // Count this generation into the signed-in user's server-side usage so the

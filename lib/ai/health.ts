@@ -147,10 +147,13 @@ export function recordFailure(
   const health = entry(id);
   const now = Date.now();
   health.failureCount += 1;
-  health.consecutiveFailures += 1;
   health.lastFailureAt = now;
   health.lastLatencyMs = latencyMs;
   health.lastFailureKind = kind;
+
+  // A content decision says nothing about availability for another prompt.
+  if (kind === "policy") return;
+  health.consecutiveFailures += 1;
 
   // A rate limit is parked immediately rather than after N failures: the
   // provider has explicitly told us to back off, and burning the remaining

@@ -70,7 +70,7 @@ export async function POST(req: Request) {
 
     if (!aiResult.ok) {
       timer.done("parse-practicals:ai_failed");
-      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
     }
 
     const parsed = aiResult.data;

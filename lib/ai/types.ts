@@ -56,6 +56,9 @@ export type TokenUsage = {
  *                   that must NOT fail over — an identical request would be
  *                   rejected by every provider, so trying more just multiplies
  *                   cost and latency for a guaranteed failure.
+ * - `policy`      — this provider declined the content. Do not retry it or
+ *                   affect its health for unrelated prompts; another approved
+ *                   provider may make a different decision.
  */
 export type ProviderFailureKind =
   | "timeout"
@@ -63,6 +66,7 @@ export type ProviderFailureKind =
   | "auth"
   | "unavailable"
   | "transient"
+  | "policy"
   | "permanent";
 
 export type ProviderFailure = {

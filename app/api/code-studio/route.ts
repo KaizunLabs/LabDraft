@@ -169,7 +169,7 @@ Task:
 
       if (!aiResult.ok) {
         timer.done("code-studio:simulate_ai_failed");
-        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
       }
 
       const output = aiResult.content.trim();
@@ -216,7 +216,7 @@ Rules:
 
     if (!aiResult.ok) {
       timer.done("code-studio:generate_ai_failed");
-      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
     }
 
     timer.done("code-studio:generate_ok");

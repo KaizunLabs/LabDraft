@@ -346,6 +346,15 @@ describe("graceful all-providers-down state", () => {
     expect(aiFailureResponse(false).status).toBe(502);
   });
 
+  it("does not misreport a final policy refusal as exhausted capacity", async () => {
+    const { aiFailureResponse } = await import("@/lib/api-security");
+    const response = aiFailureResponse(false, false, true);
+    expect(response.status).toBe(502);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toContain("could not be completed");
+    expect(body.error).not.toMatch(/temporarily unavailable|provider|policy/i);
+  });
+
   it("exposes a pool status object for diagnostics", async () => {
     const { recordFailure } = await import("@/lib/ai/health");
     recordFailure("groq", "rate_limit", 10, { message: "per day", retryAfterMs: null });

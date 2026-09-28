@@ -104,7 +104,7 @@ Client Form → lib/validation.ts → lib/api-client.ts fetch
               └─► lib/ai/gateway.ts (Free-only provider routing, failover, health tracking)
                     ├─► Groq Adapter (openai/gpt-oss-120b) — Primary
                     ├─► Gemini Adapter (gemini-3.8-flash) — Secondary
-                    ├─► OpenRouter Adapter (meta-llama/llama-3.3-70b-instruct:free) — Fallback
+                    ├─► OpenRouter Adapter (cohere/north-mini-code:free) — Fallback
                     └─► Controlled 503 when all approved free capacity is unavailable
   └─► lib/piston.ts (supported single-language Code + Output requests only)
         ├─► Successful run: replace model output with captured stdout

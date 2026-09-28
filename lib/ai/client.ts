@@ -50,7 +50,7 @@ function callTimeoutFor(deadline: Deadline): number | null {
 
 type AiResult =
   | { ok: true; content: string; providerId: ProviderId }
-  | { ok: false; timedOut: boolean; exhausted?: boolean };
+  | { ok: false; timedOut: boolean; exhausted?: boolean; rejected?: boolean; permanent?: boolean };
 
 /** Stage-boundary callback, wired to lib/timing.ts's Timer.mark by callers.
  *  Kept as a plain function type so this module has no dependency on how (or
@@ -120,12 +120,14 @@ export async function generateCompletion(
     // signal routes use to show a friendly "all models at capacity" state
     // rather than a raw 502/504. A malformed REQUEST (permanent) is excluded:
     // that is our bug, not a capacity problem.
-    const exhausted = failure.kind !== "permanent";
+    const rejected = failure.kind === "policy";
+    const exhausted = failure.kind !== "permanent" && !rejected;
     if (failure.kind === "timeout") return { ok: false, timedOut: true, exhausted };
+    if (rejected) return { ok: false, timedOut: false, rejected: true };
     if (!isRetryableSameProvider(failure.kind)) {
       // Auth / unavailable / permanent: every eligible provider has already
       // been tried by the gateway, and none of these improve on repetition.
-      return { ok: false, timedOut: false, exhausted };
+      return { ok: false, timedOut: false, exhausted, permanent: failure.kind === "permanent" };
     }
 
     if (attempt < RETRY_CONFIG.maxAttempts - 1) {
@@ -164,7 +166,7 @@ export async function generateParsed<T>(
   deadline: Deadline,
   onMark?: TimingMark,
   task: TaskType = "default"
-): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean; exhausted?: boolean }> {
+): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean; exhausted?: boolean; rejected?: boolean }> {
   // One id for the whole logical request. Generated here rather than per
   // model call so that every line in the log — across parse-retries AND
   // across failover hops — correlates back to the single user action that
@@ -172,6 +174,8 @@ export async function generateParsed<T>(
   // which made a multi-provider failure impossible to reconstruct.
   const requestId = newRequestId();
   let timedOut = false;
+  let exhausted = false;
+  let rejected = false;
   for (let attempt = 0; attempt < RETRY_CONFIG.maxAttempts; attempt++) {
     if (remainingMs(deadline) < TIMEOUT_CONFIG.minViableCallMs + TIMEOUT_CONFIG.responseMarginMs) {
       // Not enough time left for another attempt to have a real chance —
@@ -182,9 +186,11 @@ export async function generateParsed<T>(
     const result = await generateCompletion(prompt, opts, deadline, onMark, task, requestId);
     if (!result.ok) {
       timedOut = result.timedOut;
+      exhausted = Boolean(result.exhausted);
+      rejected = Boolean(result.rejected);
       // The gateway already walked every eligible provider. Repeating the
       // whole chain cannot add capacity and may re-hit auth/model failures.
-      if (timedOut || result.exhausted) break;
+      if (timedOut || exhausted || rejected || result.permanent) break;
       continue;
     }
     try {
@@ -203,18 +209,19 @@ export async function generateParsed<T>(
 
     // Cool the provider that produced unusable output BEFORE retrying.
     //
-    // This is the fix for OpenRouter's free model, which returns HTTP 200
+    // This is the fix for a free model, which can return HTTP 200
     // with unparseable JSON: previously the retry walked the same chain and
     // landed on the same provider, burning a second slow attempt for output
     // it could never parse. Cooling it means the retry starts at the next
     // healthy provider instead.
     recordMalformedOutput(result.providerId);
+    exhausted = true;
     console.error(
       `[LabDraft API] req=${requestId} malformed output from provider=${result.providerId} ` +
         `(attempt ${attempt + 1}) — cooling and failing over`
     );
   }
-  return { ok: false, timedOut, exhausted: true };
+  return { ok: false, timedOut, exhausted, rejected };
 }
 
 /**

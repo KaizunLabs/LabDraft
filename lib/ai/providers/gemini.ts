@@ -118,15 +118,14 @@ async function generate(request: ProviderRequest): Promise<ProviderResult> {
 
     const body = (await response.json()) as GeminiResponse;
 
-    // A safety block returns HTTP 200 with no candidates. Classified as
-    // `permanent` because it is a property of this prompt, not of Gemini —
-    // failing over would send the same blocked prompt to every other
-    // provider for the same outcome.
+    // A safety block is specific to this provider and prompt. Respect the
+    // refusal here, then let the gateway try another approved provider.
     const blockReason = body.promptFeedback?.blockReason;
-    if (blockReason) {
+    const finishReason = body.candidates?.[0]?.finishReason;
+    if (blockReason || finishReason === "SAFETY" || finishReason === "PROHIBITED_CONTENT") {
       return {
         ok: false,
-        failure: { kind: "permanent", message: `blocked by safety filter (${blockReason})` }
+        failure: { kind: "policy", message: `blocked by provider policy (${blockReason ?? finishReason})` }
       };
     }
 

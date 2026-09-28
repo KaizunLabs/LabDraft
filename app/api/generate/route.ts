@@ -709,7 +709,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 
       if (!aiResult.ok) {
         timer.done("generate:ai_failed");
-        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted);
+        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
       }
 
       const result = aiResult.data;

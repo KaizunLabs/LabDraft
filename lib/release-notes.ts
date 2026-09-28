@@ -41,6 +41,16 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.5",
+    title: "Bulk State & Free AI Failover",
+    date: "2026-09-28",
+    highlights: [
+      "Pending bulk slots remain in the generation queue, while recovery controls appear only for failed practicals",
+      "Provider-specific content refusals can fail over to another approved free provider without disabling the first provider for unrelated requests",
+      "OpenRouter's fallback uses a verified zero-priced free model after the previous free model became unavailable"
+    ]
+  },
+  {
     version: "2.0.4",
     title: "Bulk Generation Status Hotfix",
     date: "2026-09-28",
