@@ -80,3 +80,14 @@ export function summarizeBulkCompletion(
     pendingNumbers
   };
 }
+
+
+/**
+ * User-facing state for the bulk result panel.
+ * Pending slots are expected while a run is active; they are not failures and
+ * must not make the UI claim a partial manual is already ready for export.
+ */
+export function bulkPanelHeading(completion: BulkCompletion, generating: boolean): string {
+  if (generating) return "Generating your lab manual";
+  return completion.complete ? "Your lab manual is ready" : "Partial manual ready to export";
+}

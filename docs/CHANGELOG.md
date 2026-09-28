@@ -3,6 +3,27 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.4 — 2026-09-28 — Bulk Generation Status Hotfix
+
+### Fixed
+
+- Pending bulk manifest slots are no longer rendered through the red failed-practical recovery card while generation is still running.
+- Active Engineering and General bulk runs now show **Generating your lab manual** instead of **Partial manual ready to export**.
+- The success icon is shown only for a fully completed manifest.
+- PDF/DOCX download actions remain disabled until the active run settles; pending slots still remain in the immutable manifest for correct numbering and pagination.
+- Retry/manual-completion controls are reserved for genuinely failed items after generation settles.
+
+### AI availability check
+
+- The configured Groq primary model remains `openai/gpt-oss-120b`; no provider or paid-model migration is part of this hotfix.
+- A minimal live request to the deployed `/api/generate` endpoint returned HTTP 200 on 2026-09-28, confirming that the production AI path currently has at least one working configured provider.
+- Secret values and individual provider credentials were not exposed or read. The existing `npm run ai:check` remains the sanitized per-provider diagnostic when run in an environment with the deployment credentials.
+
+### Regression coverage
+
+- Added focused coverage for the all-pending in-flight state and its user-facing heading.
+- v2.0.3 failed-slot recovery, manual completion, reserved-page pagination, and export behavior remain unchanged.
+
 ## v2.0.3 — 2026-09-27 — Generator & Export Correctness
 
 ### Reliability and release follow-up (2026-09-28)

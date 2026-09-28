@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { summarizeBulkCompletion } from "@/lib/practicals/bulk-completion";
+import { bulkPanelHeading, summarizeBulkCompletion } from "@/lib/practicals/bulk-completion";
 
 const requested = Array.from({ length: 10 }, (_, index) => ({ number: index + 1 }));
 
@@ -21,6 +21,14 @@ describe("bulk completion invariant", () => {
       failedNumbers: [1, 2, 5, 6, 10],
       pendingNumbers: []
     });
+  });
+
+  it("does not present an in-flight pending manifest as failed or export-ready", () => {
+    const state = summarizeBulkCompletion(requested, [], []);
+
+    expect(state).toMatchObject({ requested: 10, failed: 0, pending: 10, complete: false });
+    expect(bulkPanelHeading(state, true)).toBe("Generating your lab manual");
+    expect(bulkPanelHeading(state, false)).toBe("Partial manual ready to export");
   });
 
   it("preserves identity while failed-only retry is in flight", () => {

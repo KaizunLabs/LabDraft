@@ -779,3 +779,37 @@ triggers, functions, private buckets, security-invoker view, and 18/268 catalog
 seeds. Only the 14 missing migration timestamps were then inserted into the
 history table, followed by a branch rebase. No migration SQL was rerun and no
 application row, schema object, grant, RLS policy, or Auth setting changed.
+
+
+---
+
+## BUG-028
+
+Title: Pending bulk practicals were displayed as failed before generation settled
+
+Severity: High
+
+Status: Fixed in v2.0.4
+
+**Description**
+A healthy bulk run could show `Failed 0 · Pending 10` while simultaneously
+rendering every pending practical as a red `Generation failed` recovery card.
+The same panel also said `Partial manual ready to export` even though generation
+was still in progress.
+
+**Cause**
+The v2.0.3 permanent batch manifest correctly distinguished `pending` from
+`failed`, but the Engineering and General result-panel presentation conditions
+rendered both states through the same failure-recovery component.
+
+**Files involved**
+- `components/PracticalBulkForm.tsx`
+- `components/GeneralBulkForm.tsx`
+- `lib/practicals/bulk-completion.ts`
+- `tests/bulkCompletion.test.ts`
+
+**Resolution**
+Pending identities remain in the immutable manifest for ordering and pagination,
+but only true failed slots render recovery cards. Active runs now show
+`Generating your lab manual`, the success icon appears only for a complete
+manifest, and PDF/DOCX actions remain disabled until generation settles.

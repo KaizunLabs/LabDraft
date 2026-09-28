@@ -3,9 +3,9 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.3 — Generator & Export Correctness
+**Current release:** v2.0.4 — Bulk Generation Status Hotfix
 
-The v2.0.3 reliability follow-up is committed on `main` and deployed at
+The v2.0.4 hotfix builds on the v2.0.3 reliability work and is released from `main` at
 [labdraft.in](https://labdraft.in). Deterministic scripts reproduce the local
 DAA, safe MFW, and reserved-page PDF/DOCX review artifacts under the ignored
 `output/` directory; the [step-by-step release record](docs/releases/v2.0.3.md)

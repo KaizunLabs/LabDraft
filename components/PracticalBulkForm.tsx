@@ -27,6 +27,7 @@ import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import type { ManualSectionKey } from "@/lib/practicals/bulk-manifest";
+import { bulkPanelHeading } from "@/lib/practicals/bulk-completion";
 import { isCustomLanguageSelected } from "@/lib/language";
 import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
@@ -156,6 +157,7 @@ export default function PracticalBulkForm({
       : item
   );
   const manualSections = ["aim", ...sections] as ManualSectionKey[];
+  const resultPanelHeading = bulkPanelHeading(bulkCompletion, bulkGenerating);
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
@@ -479,7 +481,7 @@ export default function PracticalBulkForm({
       {batchManifest.length > 0 ? (
         <section className="card-ld hover:!translate-y-0 animate-labdraft-fade-up">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-ld-text">
-            {failedItems.length === 0 ? (
+            {bulkCompletion.complete ? (
               <svg width="20" height="20" viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0 text-ld-accent">
                 <circle cx="8" cy="8" r="7" fill="rgb(var(--ld-accent) / 0.14)" />
                 <path
@@ -491,16 +493,16 @@ export default function PracticalBulkForm({
                 />
               </svg>
             ) : null}
-            {bulkCompletion.complete ? "Your lab manual is ready" : "Partial manual ready to export"}
+            {resultPanelHeading}
           </h2>
           <p className="mt-1 text-sm text-ld-text2">
             Requested {bulkCompletion.requested} · Generated {bulkCompletion.generated} · Manual {bulkCompletion.manual} · Failed {bulkCompletion.failed} · Pending {bulkCompletion.pending}
           </p>
 
-          {batchManifest.some((item) => item.status === "failed" || item.status === "pending") ? (
+          {batchManifest.some((item) => item.status === "failed") ? (
             <div className="mt-4 space-y-3">
               {batchManifest.map((item) =>
-                item.status === "failed" || item.status === "pending" ? (
+                item.status === "failed" ? (
                   <BulkManualCompletionCard
                     key={item.practicalNumber}
                     practicalNumber={item.practicalNumber}
@@ -568,7 +570,7 @@ export default function PracticalBulkForm({
               environment={effectiveBulkEnvironment}
               terminalOs={bulkTerminalOs}
               screenshots={screenshots}
-              disabled={!figureRenderState.ready}
+              disabled={bulkGenerating || !figureRenderState.ready}
             />
             <DownloadDocxButton
               variant="combined"
@@ -579,10 +581,10 @@ export default function PracticalBulkForm({
               terminalOs={bulkTerminalOs}
               screenshots={screenshots}
               executionPath={activeExecutionPath}
-              disabled={!figureRenderState.ready}
+              disabled={bulkGenerating || !figureRenderState.ready}
             />
           </div>
-          {!bulkCompletion.complete ? (
+          {!bulkGenerating && !bulkCompletion.complete ? (
             <p role="status" className="mt-2 text-xs text-ld-danger">
               Partial export keeps all {bulkCompletion.requested} practical numbers and titles. Failed items receive reserved pages for manual completion.
             </p>

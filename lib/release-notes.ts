@@ -41,6 +41,17 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.4",
+    title: "Bulk Generation Status Hotfix",
+    date: "2026-09-28",
+    highlights: [
+      "Pending bulk practicals are no longer displayed as generation failures while their requests are still running",
+      "The bulk result panel now reports active generation honestly and keeps PDF/DOCX actions disabled until the run settles",
+      "Retry and manual-completion controls appear only for genuinely failed slots; permanent numbering and reserved-page recovery remain unchanged",
+      "The production AI model configuration is unchanged: Groq GPT-OSS 120B remains primary with the existing free fallbacks"
+    ]
+  },
+  {
     version: "2.0.3",
     title: "Generator & Export Correctness",
     date: "2026-09-27",
