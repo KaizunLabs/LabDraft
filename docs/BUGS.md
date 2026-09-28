@@ -743,3 +743,39 @@ one bounded complete-response repair; an unresolved candidate returns an
 explicit 502. Tool-dependent transcripts are marked simulated/unverified in
 preview, PDF, and DOCX. The validator deliberately does not claim to prove
 arbitrary procedures correct; authorized-lab review is still required.
+
+---
+
+## BUG-027
+
+Title: Supabase Git preview failed because production migration history was empty
+
+Severity: High
+
+Status: Fixed and verified in v2.0.3
+
+**Description**
+The Git-connected Supabase branch failed its migration phase with
+`type "user_role" already exists` (`SQLSTATE 42710`). The repository baseline
+was being treated as unapplied even though production already contained the
+enum, tables, policies, functions, indexes, storage configuration, and subject
+catalog.
+
+**Cause**
+The live production schema predated its tracked migration metadata.
+`supabase_migrations.schema_migrations` existed but contained no rows, while
+all 14 repository migrations had already been reflected in the schema.
+
+**Files involved**
+- `supabase/migrations/`
+- `supabase/tests/verify.mjs`
+- `docs/DATABASE.md`
+
+**Resolution**
+The repository creates `public.user_role` exactly once, and a clean replay
+passed all 143 database checks. A live object-level audit confirmed five enums,
+eight forced-RLS application tables, the expected columns, indexes, policies,
+triggers, functions, private buckets, security-invoker view, and 18/268 catalog
+seeds. Only the 14 missing migration timestamps were then inserted into the
+history table, followed by a branch rebase. No migration SQL was rerun and no
+application row, schema object, grant, RLS policy, or Auth setting changed.

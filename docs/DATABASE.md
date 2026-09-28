@@ -163,6 +163,14 @@ erDiagram
 
 All migrations live in `supabase/migrations/` with exact matching rollback scripts in `supabase/migrations/rollback/`.
 
+Production project `vccygiaisrdbrzboehay` was reconciled on 2026-09-28 after
+the Git-connected branch reported `user_role already exists`. The live schema
+already matched all 14 tracked migrations, but
+`supabase_migrations.schema_migrations` was empty. After an object-level audit
+and a clean 143-check replay, only the 14 missing migration timestamps were
+marked applied and the branch was rebased. No migration SQL was rerun and no
+application row, schema object, grant, policy, or Auth setting changed.
+
 | # | Migration File | Description | Key Features & Objects |
 |---|---|---|---|
 | 001 | `20260727120000_auth_foundation.sql` | Supabase Auth integration | Identity hooks, `user_role` enum, auth triggers |
@@ -243,3 +251,6 @@ npm run test:db
 ```
 
 This executes all 14 migrations and rollbacks against a WASM PostgreSQL engine (`@electric-sql/pglite`) in an isolated environment, asserting RLS isolation, trigger execution, and rollback cleanliness.
+
+The isolated replay proves repository migration order and behavior. It does
+not replace a live-state audit before repairing production migration history.

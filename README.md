@@ -6,12 +6,10 @@
 **Current release:** v2.0.3 — Generator & Export Correctness
 
 The v2.0.3 reliability follow-up is committed on `main` and deployed at
-[labdraft.in](https://labdraft.in). Its local reviewed PDFs include
-`output/pdf/LabDraft_DAA_Practical_1_revised_v2.0.3.pdf`,
-`output/pdf/LabDraft_MFW_10_Practical_Safe_Regression_v2.0.3.pdf`, and the
-PDF/DOCX reserved-page fixture `LabDraft_Bulk_Reserved_Pages_Regression_v2.0.3`
-(all ignored by Git); the [step-by-step release record](docs/releases/v2.0.3.md)
-is versioned.
+[labdraft.in](https://labdraft.in). Deterministic scripts reproduce the local
+DAA, safe MFW, and reserved-page PDF/DOCX review artifacts under the ignored
+`output/` directory; the [step-by-step release record](docs/releases/v2.0.3.md)
+is versioned instead of generated binaries.
 Certificate identity fields are intentionally blank until supplied.
 
 LabDraft drafts laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports with institution headers, optional certificates, and terminal output skins. Review generated content and certificate details before submission. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.

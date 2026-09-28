@@ -5,7 +5,7 @@ groupings; the project has shipped continuously from `main`.
 
 ## v2.0.3 — 2026-09-27 — Generator & Export Correctness
 
-### Reliability follow-up (local, 2026-09-28)
+### Reliability and release follow-up (2026-09-28)
 
 - Engineering and General bulk runs now keep a permanent ordered manifest with
   original number/title identity. Failed slots expose safe per-item retry and
@@ -23,9 +23,13 @@ groupings; the project has shipped continuously from `main`.
   cache instead of an unbounded tab-lifetime cache.
 - Added safe reproducible DAA and 10-practical Metasploit-workshop PDF fixtures.
   The latter makes no live target or offensive-security request.
-- Verified read-only that the local configuration, connected healthy Supabase
-  project, and live Vercel CSP all use `vccygiaisrdbrzboehay`. No migration,
-  grant, RLS, auth-setting, remote-data, Git, or deployment mutation was made.
+- Confirmed the local configuration, connected healthy Supabase project, and
+  live Vercel CSP all use `vccygiaisrdbrzboehay`. The production schema matched
+  all 14 tracked migrations, so the empty migration-history table was repaired
+  by recording only those timestamps and rebasing the Git branch. No migration
+  SQL, grant, RLS policy, Auth setting, or application row changed.
+- Added concise GitHub repository metadata, release labels, two no-date
+  milestones, and six source-backed issues for genuine unresolved work.
 
 ### DAA Practical 1 correction addendum (local review)
 
@@ -39,11 +43,12 @@ groupings; the project has shipped continuously from `main`.
   execution; otherwise it remains explicitly unverified. Compiler failures
   are not exported as program output.
 - Created and page-checked a revised local PDF for approval. The detailed
-  correction and verification steps are in `docs/releases/v2.0.3.md`. This
-  addendum has not yet been pushed or deployed.
+  correction and verification steps are in `docs/releases/v2.0.3.md`; the
+  source corrections are shipped while the generated review artifact remains
+  intentionally untracked.
 - Synced the active README, architecture, feature, limitation, roadmap,
   bug-log, documentation-index, and public-changelog descriptions with this
-  local addendum; historical release/audit snapshots remain unchanged.
+  release follow-up; historical release/audit snapshots remain unchanged.
 
 ### Fixed
 

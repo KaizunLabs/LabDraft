@@ -17,9 +17,9 @@ Welcome to the LabDraft engineering and product documentation. Use the guide bel
 | [`BUGS.md`](BUGS.md) | **Bug Log & Historical Fixes**: Append-only log of reported issues, root causes, fixes, and verification status. |
 | [`ROADMAP.md`](ROADMAP.md) | **Forward Developer Backlog**: Forward-looking roadmap for remaining workstation, export, execution, and collaboration work. |
 | [`CHANGELOG.md`](CHANGELOG.md) | **Version History**: Immutable historical record of past releases and shipped updates. |
-| [`releases/v2.0.3.md`](releases/v2.0.3.md) | **Current Release Record**: Shipped v2.0.3 scope plus the local DAA/MFW reliability follow-up, Supabase/Vercel diagnosis, verification, and deployment boundary. |
+| [`releases/v2.0.3.md`](releases/v2.0.3.md) | **Current Release Record**: Shipped v2.0.3 scope, DAA/MFW reliability work, Supabase/Vercel reconciliation, full verification, and final delivery evidence. |
 | [`releases/v2.0.2.md`](releases/v2.0.2.md) | **Earlier Release Record**: Scope and verification for v2.0.2. |
-| [`archive/`](archive/) | **Historical Audits & Release Notes**: Archived audits and legacy release notes. |
+| [`archive/`](archive/) | **Historical Audits & Snapshots**: Dated audits, the 2026-08-13 state snapshot, and legacy release notes retained for provenance rather than current guidance. |
 
 ---
 

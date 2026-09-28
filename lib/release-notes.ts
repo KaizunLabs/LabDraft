@@ -50,6 +50,7 @@ export const RELEASES: readonly Release[] = [
       "Java, shell, C, and C++ execution metadata now stays consistent across prompts, previews, terminal figures, PDF, and DOCX exports",
       "Algorithm practicals now include assumptions, complexity and edge-case counts; generated output is labelled verified only after successful sandbox execution",
       "Bulk PDF and DOCX export now preserves every requested slot: failures can be retried or completed manually and receive clearly labelled reserved pages in partial exports",
+      "Supabase migration history now matches the audited 14-migration production schema, allowing Git preview reconciliation without replaying schema changes",
       "Tool-dependent terminal examples reject common evidence contradictions and remain clearly labelled as simulated or unverified until independently observed",
       "Missing or corrupt figures are omitted cleanly while PDF and DOCX text, numbering, pagination, and problem/aim structure remain coherent",
       "Engineering and General generators remain overflow-free across compact 320px phones, tablets, and desktop workstations"
