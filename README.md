@@ -5,8 +5,9 @@
 
 **Current release:** v2.0.3 — Generator & Export Correctness
 
-The v2.0.3 reliability follow-up is **local and not yet deployed**. Its reviewed
-PDFs include `output/pdf/LabDraft_DAA_Practical_1_revised_v2.0.3.pdf`,
+The v2.0.3 reliability follow-up is committed on `main` and deployed at
+[labdraft.in](https://labdraft.in). Its local reviewed PDFs include
+`output/pdf/LabDraft_DAA_Practical_1_revised_v2.0.3.pdf`,
 `output/pdf/LabDraft_MFW_10_Practical_Safe_Regression_v2.0.3.pdf`, and the
 PDF/DOCX reserved-page fixture `LabDraft_Bulk_Reserved_Pages_Regression_v2.0.3`
 (all ignored by Git); the [step-by-step release record](docs/releases/v2.0.3.md)

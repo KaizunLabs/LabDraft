@@ -57,7 +57,7 @@ Generates comprehensive practical manuals for engineering, computer science, and
 - **Diagram Scope**: Multi-algorithm subset/permutation/N-Queens practicals require matching algorithm-specific diagram labels, but the user must still review the arrows and content.
 - **Terminal Output Skins**: Output figures support explicit **macOS** and **Windows Terminal** visual styles. The current default remains macOS; an explicit user choice wins over reference/default inference.
 
-Status: ✅ Locally tested; DAA correction pending user approval and deployment
+Status: ✅ Tested and deployed; local review PDFs remain approval artifacts
 
 Files involved:
 - `app/practical/page.tsx`, `components/PracticalSingleForm.tsx`
@@ -169,7 +169,7 @@ Generates PDF and Word drafts directly inside the client browser; users should r
 - **DAA Review Presentation**: Concise index titles, a separate full problem statement, one `Figure:` caption prefix, analysis/test-case tables, three top-to-bottom algorithm flowcharts, readable code continuations, and a visible verified/unverified output note.
 - **Certificate Identity**: Student name, department, academic year, and submission date are optional PDF certificate fields; missing values are not fabricated. DOCX certificate/index front matter is still pending.
 
-Status: ✅ Existing exports working; DAA review additions locally tested, pending user approval and deployment
+Status: ✅ Export and DAA review additions tested and deployed
 
 Files involved:
 - `lib/labManualPdf.ts`, `lib/labManualDocx.ts`

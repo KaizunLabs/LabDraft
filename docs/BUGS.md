@@ -652,7 +652,7 @@ Title: DAA practical PDF disagreed with code and omitted analysis and edge cases
 
 Severity: High
 
-Status: Fixed and re-verified locally in v2.0.3; not pushed or deployed
+Status: Fixed, verified, and deployed in v2.0.3
 
 **Description**
 The power-set screenshot order did not follow the displayed exclude-first code.
@@ -693,7 +693,7 @@ Title: Partial bulk failures could remove requested practicals from the manual
 
 Severity: Critical
 
-Status: Fixed and locally verified in v2.0.3; not pushed or deployed
+Status: Fixed, verified, and deployed in v2.0.3
 
 **Description**
 When some practicals failed, the generated-result array could not represent
@@ -725,7 +725,7 @@ Title: Generated terminal evidence could overclaim security-tool success
 
 Severity: High
 
-Status: Fixed locally in v2.0.3; not pushed or deployed
+Status: Fixed, verified, and deployed in v2.0.3
 
 **Description**
 A structurally valid model response could treat separate `msfconsole` commands
