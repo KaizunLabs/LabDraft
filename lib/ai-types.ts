@@ -353,6 +353,11 @@ export const MAX_FIGURES_PER_PRACTICAL = 4;
  *  bound in lib/general-practical.ts). Same length bound as General's. */
 export const MAX_INSTRUCTIONS_LENGTH = 1000;
 
+/** A programming practical may include a full assignment specification, not
+ * just a one-line aim. Keep the same bound in the form, bulk preflight, and
+ * API so parsed multi-paragraph aims are not rejected after a batch starts. */
+export const MAX_PROGRAMMING_AIM_LENGTH = 2000;
+
 /** Sections the user can choose to generate. "aim" is always included (it is
  *  the practical's heading/title); the rest are opt-in via the SectionPicker. */
 export const PRACTICAL_SECTIONS = [

@@ -1,4 +1,4 @@
-import { MAX_INSTRUCTIONS_LENGTH, PRACTICAL_LANGUAGES } from "@/lib/ai-types";
+import { MAX_INSTRUCTIONS_LENGTH, MAX_PROGRAMMING_AIM_LENGTH, PRACTICAL_LANGUAGES } from "@/lib/ai-types";
 import {
   getGeneralCategory,
   isKnownGeneralSubject,
@@ -29,7 +29,9 @@ export function validateSubject(value: string): string | null {
 export function validateAim(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "Aim is required.";
-  if (trimmed.length > 500) return "Aim is too long (max 500 characters).";
+  if (trimmed.length > MAX_PROGRAMMING_AIM_LENGTH) {
+    return `Aim is too long (max ${MAX_PROGRAMMING_AIM_LENGTH} characters).`;
+  }
   return null;
 }
 
@@ -204,6 +206,25 @@ export function validateBulkNumbering(items: readonly { number: number }[]): str
     }
   }
   return undefined;
+}
+
+/** Check every resolved aim before the batch replaces earlier results or
+ * starts any generation requests. Paste/file parsing can bypass textarea
+ * maxLength, so single-field validation alone is not enough here. */
+export function validateBulkAims(items: readonly { number: number; aim: string }[]): string | undefined {
+  const invalid = items.filter((item) => validateAim(item.aim) !== null);
+  if (invalid.length === 0) return undefined;
+  const numbers = invalid.slice(0, 5).map((item) => `#${item.number}`).join(", ");
+  const more = invalid.length > 5 ? ` and ${invalid.length - 5} more` : "";
+  return `Review practical${invalid.length === 1 ? "" : "s"} ${numbers}${more}: each aim must contain 1 to ${MAX_PROGRAMMING_AIM_LENGTH} characters. No generation requests were sent.`;
+}
+
+export function validateBulkGeneralTitles(items: readonly { number: number; title: string }[]): string | undefined {
+  const invalid = items.filter((item) => !item.title.trim() || item.title.trim().length > MAX_GENERAL_TITLE_LENGTH);
+  if (invalid.length === 0) return undefined;
+  const numbers = invalid.slice(0, 5).map((item) => `#${item.number}`).join(", ");
+  const more = invalid.length > 5 ? ` and ${invalid.length - 5} more` : "";
+  return `Review practical${invalid.length === 1 ? "" : "s"} ${numbers}${more}: each title must contain 1 to ${MAX_GENERAL_TITLE_LENGTH} characters. No generation requests were sent.`;
 }
 
 export type BulkFormFields = {

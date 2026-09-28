@@ -331,6 +331,7 @@ describe("graceful all-providers-down state", () => {
     const { aiFailureResponse } = await import("@/lib/api-security");
     const response = aiFailureResponse(false, true);
     expect(response.status).toBe(503);
+    expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(90);
     const body = (await response.json()) as { error: string };
     expect(body.error).toContain("temporarily unavailable");
     expect(body.error).toMatch(/try again/i);
@@ -344,6 +345,15 @@ describe("graceful all-providers-down state", () => {
     const { aiFailureResponse } = await import("@/lib/api-security");
     expect(aiFailureResponse(true).status).toBe(504);
     expect(aiFailureResponse(false).status).toBe(502);
+  });
+
+  it("does not advertise capacity retry for authentication-only failures", async () => {
+    const { recordFailure } = await import("@/lib/ai/health");
+    for (const id of ["groq", "gemini", "openrouter"] as const) {
+      recordFailure(id, "auth", 10, { message: "permission denied" });
+    }
+    const { aiFailureResponse } = await import("@/lib/api-security");
+    expect(aiFailureResponse(false, true).headers.get("Retry-After")).toBeNull();
   });
 
   it("does not misreport a final policy refusal as exhausted capacity", async () => {

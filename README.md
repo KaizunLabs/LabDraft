@@ -3,10 +3,12 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.5 — Bulk State & Free AI Failover
+**Current release:** v2.0.6 — Bulk Input & Capacity Recovery
 
-The v2.0.5 update follows the v2.0.4 bulk status hotfix. Deterministic scripts reproduce the local
-DAA, safe MFW, and reserved-page PDF/DOCX review artifacts under the ignored
+The v2.0.6 update aligns multi-paragraph Engineering aim limits across the form and API,
+checks a whole batch before generation, and adds bounded automatic recovery for short
+free-provider cooldowns. Deterministic scripts reproduce the local DAA, safe MFW, and
+reserved-page PDF/DOCX review artifacts under the ignored
 `output/` directory; the [step-by-step release record](docs/releases/v2.0.3.md)
 is versioned instead of generated binaries.
 Certificate identity fields are intentionally blank until supplied.

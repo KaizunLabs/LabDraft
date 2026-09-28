@@ -104,7 +104,9 @@ export default function BulkQueue({
 
       {progress && (
         <p className="mt-3 font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdFaint">
-          {progress.phase === "pausing"
+          {progress.phase === "waiting"
+            ? "Some practicals are waiting for free AI capacity before retrying"
+            : progress.phase === "pausing"
             ? `Pausing before ${progress.current} of ${progress.total}`
             : progress.phase === "retrying"
               ? `Retrying ${progress.current} of ${progress.total}`

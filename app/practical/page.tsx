@@ -133,10 +133,7 @@ function PracticalGeneratorInner() {
   // which is exactly what the single flow was fixed for.
   //
   const activeBulk = labType === "programming" ? bulk : generalBulk;
-  const bulkQueueVisible =
-    activeBulk.bulkGenerating ||
-    activeBulk.failedItems.length > 0 ||
-    (activeBulk.bulkResults?.length ?? 0) > 0;
+  const bulkQueueVisible = activeBulk.bulkGenerating || activeBulk.batchManifest.length > 0;
 
   const bulkFormRef = useRef<HTMLDivElement>(null);
   useFlipShift(bulkFormRef, bulkQueueVisible);
@@ -315,14 +312,12 @@ function PracticalGeneratorInner() {
                   <BulkQueue
                     items={
                       labType === "programming"
-                        ? bulk.bulkPracticalsList.map((p) => ({
-                            number: p.number,
-                            label: p.aim
-                          }))
-                        : generalBulk.bulkPracticalsList.map((p) => ({
-                            number: p.number,
-                            label: p.title
-                          }))
+                        ? bulk.batchManifest.length > 0
+                          ? bulk.batchManifest.map((p) => ({ number: p.practicalNumber, label: p.originalTitleOrAim }))
+                          : bulk.bulkPracticalsList.map((p) => ({ number: p.number, label: p.aim }))
+                        : generalBulk.batchManifest.length > 0
+                          ? generalBulk.batchManifest.map((p) => ({ number: p.practicalNumber, label: p.originalTitleOrAim }))
+                          : generalBulk.bulkPracticalsList.map((p) => ({ number: p.number, label: p.title }))
                     }
                     progress={
                       labType === "programming" ? bulk.bulkProgress : generalBulk.bulkProgress

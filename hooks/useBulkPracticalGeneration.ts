@@ -13,13 +13,13 @@ import {
   type TerminalOs
 } from "@/lib/ai-types";
 import { loadSectionPrefs, saveSectionPrefs, toRequestSections } from "@/lib/sectionPrefs";
-import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
-import { validateBulkForm, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
+import { CLIENT_FETCH_TIMEOUT_MS, capacityRetryDelayMs, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
+import { validateAim, validateBulkAims, validateBulkForm, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import { resolveLanguage } from "@/lib/language";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
-import { DEFAULT_BULK_MODE, type BulkMode } from "@/lib/bulk-limits";
-import { runBulkJob, type BulkChunk, type RunAttemptContext } from "@/lib/practicals/bulk-runner";
+import { DEFAULT_BULK_MODE, MAX_CHUNK_REASSIGNMENTS, type BulkMode } from "@/lib/bulk-limits";
+import { BulkRequestError, isNonRetryableBulkRequestError, runBulkJob, type BulkChunk, type RunAttemptContext } from "@/lib/practicals/bulk-runner";
 import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { useAutoFigures, type PendingFigure } from "@/hooks/useAutoFigures";
 import type { ReferenceProfile } from "@/lib/reference-profile";
@@ -44,7 +44,7 @@ export type BulkRow = { id: string; practicalNumber: number; aim: string };
 export type BulkProgressState = {
   current: number;
   total: number;
-  phase: "generating" | "pausing" | "retrying";
+  phase: "generating" | "pausing" | "waiting" | "retrying";
 } | null;
 
 export type BulkItem = { number: number; aim: string };
@@ -55,6 +55,8 @@ export type FailedBulkItem = { number: number; aim: string; error: string };
  *  as a backstop: the runner's pacer keeps the job under the per-minute limit,
  *  but another tab (or a shared IP) can consume the same budget. */
 const RATE_LIMIT_BACKOFFS_MS = [10_000, 20_000];
+const MAX_CAPACITY_RETRIES = 6;
+const MAX_CAPACITY_RECOVERY_MS = 4 * 60_000;
 
 function newId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -99,6 +101,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   // has nothing to fan out — so the toggle is bulk-only and this state never
   // reaches the single-practical form.
   const [bulkMode, setBulkMode] = useState<BulkMode>(DEFAULT_BULK_MODE);
+  const [autoRecover, setAutoRecover] = useState(true);
 
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
@@ -320,10 +323,23 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
        *  large manual across providers' separate quotas instead of draining
        *  one, and so a practical that already failed starts somewhere else.
        *  Purely advisory — none of it can widen any server-side limit. */
-      bulk?: { index: number; total: number; mode: BulkMode; attempt: number }
+      bulk?: { index: number; total: number; mode: BulkMode; attempt: number },
+      onWait?: (waiting: boolean) => void
     ): Promise<BulkResultItem> => {
-      // Retry with backoff when the server rate-limits us mid-run.
-      for (let attempt = 0; ; attempt++) {
+      const startedAt = Date.now();
+      let rateLimitRetries = 0;
+      let capacityRetries = 0;
+      const wait = async (ms: number) => {
+        onWait?.(true);
+        try {
+          await sleep(ms, signal);
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+        } finally {
+          onWait?.(false);
+        }
+      };
+
+      for (;;) {
         const res = await fetch("/api/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -350,17 +366,26 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
           // own cancel/discard signal or a hung response, whichever is first.
           signal: withTimeout(signal, CLIENT_FETCH_TIMEOUT_MS)
         });
-        if (res.status === 429 && attempt < RATE_LIMIT_BACKOFFS_MS.length) {
-          await sleep(RATE_LIMIT_BACKOFFS_MS[attempt], signal);
-          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+        if (autoRecover && res.status === 429 && rateLimitRetries < RATE_LIMIT_BACKOFFS_MS.length) {
+          await wait(RATE_LIMIT_BACKOFFS_MS[rateLimitRetries++]);
+          continue;
+        }
+        const capacityDelay = autoRecover ? capacityRetryDelayMs(res) : null;
+        if (
+          capacityDelay !== null &&
+          capacityRetries < MAX_CAPACITY_RETRIES &&
+          Date.now() - startedAt + capacityDelay < MAX_CAPACITY_RECOVERY_MS
+        ) {
+          capacityRetries++;
+          await wait(capacityDelay);
           continue;
         }
         const result = await readApiResponse<PracticalResult>(res);
-        if (!result.ok) throw new Error(result.error);
+        if (!result.ok) throw new BulkRequestError(result.error, result.status);
         return { practicalNumber: p.number, result: result.data };
       }
     },
-    [bulkSubject, effectiveBulkLanguage, sections, bulkEnvironment, bulkTerminalOs, referenceProfile, additionalInstructions]
+    [additionalInstructions, autoRecover, bulkEnvironment, bulkSubject, bulkTerminalOs, effectiveBulkLanguage, referenceProfile, sections]
   );
 
   const commitResults = useCallback(
@@ -391,6 +416,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       const controller = new AbortController();
       abortRef.current = controller;
       setBulkGenerating(true);
+      setBulkProgress({ current: 1, total: list.length, phase: "generating" });
       setBulkError(null);
       setResultContext(context);
 
@@ -400,24 +426,35 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       // whatever order the providers respond, so ordering can no longer be a
       // side effect of the loop the way it was when this ran sequentially.
       const chunks: BulkChunk<BulkItem>[] = list.map((item, index) => ({ index, item }));
+      let waitingRequests = 0;
 
       const summary = await runBulkJob<BulkItem, BulkResultItem>({
         chunks,
         mode: bulkMode,
+        maxReassignments: autoRecover ? MAX_CHUNK_REASSIGNMENTS : 0,
         signal: controller.signal,
-        // A whole-run cancellation must not burn the reassignment budget:
-        // there is nothing to reassign to. A per-request TIMEOUT also surfaces
-        // as an AbortError but leaves controller.signal unaborted, and that
-        // one IS worth reassigning — same distinction the old loop drew.
+        // Cancellation and malformed client requests cannot improve through
+        // reassignment. A per-request timeout can, and leaves this controller
+        // unaborted, so it remains retryable.
         isFatal: (e) =>
-          e instanceof DOMException && e.name === "AbortError" && controller.signal.aborted,
+          (e instanceof DOMException && e.name === "AbortError" && controller.signal.aborted) ||
+          isNonRetryableBulkRequestError(e),
         runOne: (item, context: RunAttemptContext) =>
-          fetchOnePractical(item, controller.signal, {
-            index: context.index,
-            total: context.total,
-            mode: context.mode,
-            attempt: context.attempt
-          }),
+          fetchOnePractical(
+            item,
+            controller.signal,
+            {
+              index: context.index,
+              total: context.total,
+              mode: context.mode,
+              attempt: context.attempt
+            },
+            (waiting) => {
+              if (isStale()) return;
+              waitingRequests += waiting ? 1 : -1;
+              setBulkProgress((prev) => prev ? { ...prev, phase: waitingRequests > 0 ? "waiting" : "generating" } : prev);
+            }
+          ),
         onResult: (ordered) => {
           if (isStale()) return;
           // Commit on every success. `ordered` is already sorted by original
@@ -430,7 +467,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
           setBulkProgress({
             current: Math.min(completed + 1, total),
             total,
-            phase: "generating"
+            phase: waitingRequests > 0 ? "waiting" : "generating"
           });
         },
         // The pacer replaced the old fixed inter-request sleep, so it is now
@@ -439,7 +476,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
         onPacing: (waiting) => {
           if (isStale()) return;
           setBulkProgress((prev) =>
-            prev ? { ...prev, phase: waiting ? "pausing" : "generating" } : prev
+            prev ? { ...prev, phase: waitingRequests > 0 ? "waiting" : waiting ? "pausing" : "generating" } : prev
           );
         }
       });
@@ -486,7 +523,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       setBulkGenerating(false);
       setBulkProgress(null);
     },
-    [bulkMode, commitResults, fetchOnePractical]
+    [autoRecover, bulkMode, commitResults, fetchOnePractical]
   );
 
   async function handleGenerateAll() {
@@ -587,6 +624,14 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
         return;
       }
 
+      const aimError = validateBulkAims(list);
+      if (aimError) {
+        setBulkGenerating(false);
+        setBulkProgress(null);
+        setBulkError(aimError);
+        return;
+      }
+
       list.sort((a, b) => a.number - b.number);
 
       // Every input is valid and a run is definitely starting — only now is
@@ -615,6 +660,11 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     inFlightRef.current = true;
     try {
       const list = [...failedItems].sort((a, b) => a.number - b.number);
+      const aimError = validateBulkAims(list);
+      if (aimError) {
+        setBulkError(aimError);
+        return;
+      }
       setFailedItems([]);
       // Merging into the existing results: retried successes are committed
       // incrementally alongside them, and retried failures leave them intact.
@@ -747,6 +797,11 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     if (inFlightRef.current || bulkGenerating || resultContext !== currentResultContext) return;
     const target = failedItems.find((item) => item.number === practicalNumber);
     if (!target) return;
+    const aimError = validateAim(target.aim);
+    if (aimError) {
+      setBulkError(`Practical #${target.number}: ${aimError}`);
+      return;
+    }
     inFlightRef.current = true;
     try {
       const preserved = failedItems.filter((item) => item.number !== practicalNumber);
@@ -818,6 +873,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setGenerationMode("single");
     setStack([]);
     setBulkMode(DEFAULT_BULK_MODE);
+    setAutoRecover(true);
     setBulkEnvironment("auto");
     setBulkTerminalOsState(loadTerminalOsPreference());
     setShowExecutionPath(false);
@@ -867,6 +923,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setStack,
     bulkMode,
     setBulkMode,
+    autoRecover,
+    setAutoRecover,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,

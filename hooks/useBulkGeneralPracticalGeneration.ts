@@ -11,7 +11,7 @@ import {
   type GeneralPracticalResult
 } from "@/lib/general-practical";
 import { CLIENT_FETCH_TIMEOUT_MS, friendlyFetchErrorMessage, readApiResponse } from "@/lib/api-client";
-import { validateBulkGeneralForm, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
+import { validateBulkGeneralForm, validateBulkGeneralTitles, validateBulkNumbering, type FieldErrors } from "@/lib/validation";
 import { withTimeout } from "@/lib/utils";
 import type { ReferenceProfile } from "@/lib/reference-profile";
 import { generationResultFingerprint } from "@/lib/generation-result-context";
@@ -406,6 +406,14 @@ export function useBulkGeneralPracticalGeneration(
         return;
       }
 
+      const titleError = validateBulkGeneralTitles(list);
+      if (titleError) {
+        setBulkGenerating(false);
+        setBulkProgress(null);
+        setBulkError(titleError);
+        return;
+      }
+
       list.sort((a, b) => a.number - b.number);
 
       const context = currentResultContext;
@@ -431,6 +439,11 @@ export function useBulkGeneralPracticalGeneration(
     inFlightRef.current = true;
     try {
       const list = [...failedItems].sort((a, b) => a.number - b.number);
+      const titleError = validateBulkGeneralTitles(list);
+      if (titleError) {
+        setBulkError(titleError);
+        return;
+      }
       setFailedItems([]);
       await runGeneration(list, bulkResults ?? [], currentResultContext);
     } finally {
@@ -542,6 +555,11 @@ export function useBulkGeneralPracticalGeneration(
     if (inFlightRef.current || bulkGenerating || resultContext !== currentResultContext) return;
     const target = failedItems.find((item) => item.number === practicalNumber);
     if (!target) return;
+    const titleError = validateBulkGeneralTitles([target]);
+    if (titleError) {
+      setBulkError(titleError);
+      return;
+    }
     inFlightRef.current = true;
     try {
       const preserved = failedItems.filter((item) => item.number !== practicalNumber);

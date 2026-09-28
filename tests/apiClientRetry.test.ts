@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { postWithRateLimitRetry } from "@/lib/api-client";
+import { capacityRetryDelayMs, postWithRateLimitRetry } from "@/lib/api-client";
 
 function jsonResponse(status: number, body: unknown = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -87,5 +87,18 @@ describe("postWithRateLimitRetry", () => {
     setTimeout(() => controller.abort(), 50);
     await expect(promise).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("capacityRetryDelayMs", () => {
+  it("honours a short capacity cooldown and clears the duplicate-request window", () => {
+    expect(capacityRetryDelayMs(new Response(null, { status: 503, headers: { "Retry-After": "21" } }))).toBe(21_000);
+    expect(capacityRetryDelayMs(new Response(null, { status: 503, headers: { "Retry-After": "1" } }))).toBe(4_000);
+  });
+
+  it("does not automatically retry ordinary failures or daily quota resets", () => {
+    expect(capacityRetryDelayMs(new Response(null, { status: 503 }))).toBeNull();
+    expect(capacityRetryDelayMs(new Response(null, { status: 400, headers: { "Retry-After": "5" } }))).toBeNull();
+    expect(capacityRetryDelayMs(new Response(null, { status: 503, headers: { "Retry-After": "1200" } }))).toBeNull();
   });
 });

@@ -27,7 +27,7 @@ import ConfigurationPanel from "@/components/ui/ConfigurationPanel";
 import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import type { SinglePracticalFormState } from "@/hooks/useSinglePracticalForm";
-import type { PracticalLanguage } from "@/lib/ai-types";
+import { MAX_PROGRAMMING_AIM_LENGTH, type PracticalLanguage } from "@/lib/ai-types";
 import { isCustomLanguageSelected } from "@/lib/language";
 import { stripFigures } from "@/lib/screenshots";
 import { MAX_STACK_SIZE, MIN_STACK_SIZE, TECHNOLOGIES } from "@/lib/technologies";
@@ -247,7 +247,7 @@ export default function PracticalSingleForm({
                   />
                 </div>
               </div>
-              <CharCounter value={aim} max={500} />
+              <CharCounter value={aim} max={MAX_PROGRAMMING_AIM_LENGTH} />
             </div>
             {showFieldError("practicalNumber") ? (
               <p id="single-practicalnumber-error" className="mb-1 text-xs text-ld-accent">
@@ -258,7 +258,7 @@ export default function PracticalSingleForm({
               value={aim}
               onChange={(e) => setAim(e.target.value)}
               className={`input-ld min-h-[160px] md:min-h-[180px] resize-y${showFieldError("aim") ? " input-ld-invalid" : ""}`}
-              maxLength={500}
+              maxLength={MAX_PROGRAMMING_AIM_LENGTH}
               placeholder="Describe what you want to achieve in this practical..."
               aria-invalid={showFieldError("aim")}
               aria-describedby={showFieldError("aim") ? "single-aim-error" : undefined}

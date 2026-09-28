@@ -11,6 +11,7 @@ import ReferencePdfField from "@/components/ReferencePdfField";
 import ConfigurationPanel from "@/components/ui/ConfigurationPanel";
 import { GeneralLab as IconFlask } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
+import { MAX_GENERAL_TITLE_LENGTH } from "@/lib/general-practical";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import type { BulkGeneralPracticalGenerationState } from "@/hooks/useBulkGeneralPracticalGeneration";
@@ -163,6 +164,7 @@ export default function GeneralBulkForm({
           <div className="mt-2">
             {bulkMethod === "onebyone" ? (
               <PracticalBulkOneByOneEditor
+                maxAimLength={MAX_GENERAL_TITLE_LENGTH}
                 bulkRows={bulkRows}
                 onAddRow={addBulkRow}
                 onRemoveRow={removeBulkRow}

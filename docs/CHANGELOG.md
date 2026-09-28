@@ -3,6 +3,23 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.6 — 2026-09-28 — Bulk Input & Capacity Recovery
+
+### Fixed
+
+- Engineering aims up to 2,000 characters now pass the same limit in single and bulk forms, bulk preflight, and `/api/generate`. Parsed or uploaded batches check every item before replacing existing results or sending any generation request.
+- Permanent client errors are not reassigned to other providers. Short provider capacity cooldowns return a bounded retry delay; Automatic recovery waits and retries while the practical stays pending. Exhausted capacity still settles visibly as a real failure.
+- The side queue now displays the permanent parsed manifest after a pasted batch starts, including every original practical identity.
+- General Bulk keeps its 200-character title limit in the shared editor and checks all resolved titles before generating.
+
+### Verification
+
+- The supplied seven-item PDF showed six descriptions over the previous 500-character API limit; production logs for that incident showed six HTTP 400 responses without provider attempts and one generated item.
+- Direct local `/api/generate` requests for the first two original long DSA aims returned valid results. A later request hit a real Groq free-tier tokens-per-minute limit, demonstrating the separate capacity failure.
+- A local browser Engineering run showed 3 pending without failure cards, waited through a real 503 capacity response, and completed 3/3. Its PDF and DOCX downloaded; the PDF had no reserved pages and the DOCX archive validated.
+- A local browser General run showed 2 pending without failure cards and completed 2/2.
+- The local provider diagnostic passed Groq and OpenRouter structured requests. Gemini returned HTTP 403 for the configured project; NVIDIA remains diagnostic-only.
+
 ## v2.0.5 — 2026-09-28 — Bulk State & Free AI Failover
 
 ### Fixed

@@ -52,6 +52,19 @@ export type BulkRunSummary<R> = {
   cancelled: boolean;
 };
 
+/** Preserve an API failure's status so the runner does not send an invalid
+ * request to another provider after the server has already rejected it. */
+export class BulkRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+export function isNonRetryableBulkRequestError(error: unknown): boolean {
+  return error instanceof BulkRequestError &&
+    ((error.status >= 400 && error.status < 500 && error.status !== 429) || error.status === 503);
+}
+
 /** What `runOne` is told about this particular try. */
 export type RunAttemptContext = {
   index: number;

@@ -44,6 +44,7 @@ export function failedBulkManifestItems<TResult>(
 
 export function safeBulkFailureReason(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/^Aim is too long \(max \d+ characters\)\.$/.test(message)) return message;
   if (/cancel/i.test(message)) return "Generation was cancelled.";
   if (/timed?\s*out|timeout|abort/i.test(message)) return "Request timed out.";
   if (/validat|consisten|correctness|schema|could not be verified/i.test(message)) {

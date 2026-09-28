@@ -90,6 +90,21 @@ export async function readApiResponse<T = unknown>(
  *  spin forever. */
 export const CLIENT_FETCH_TIMEOUT_MS = 60_000;
 
+/** Only the AI-capacity 503 carries this header. A bounded delay lets bulk
+ * jobs wait for free-tier recovery without looping on generic server errors. */
+export function capacityRetryDelayMs(response: Response): number | null {
+  if (response.status !== 503) return null;
+  const raw = response.headers.get("retry-after");
+  if (!raw || !/^\d+$/.test(raw.trim())) return null;
+  const seconds = Number(raw);
+  // A long daily-quota reset is not a useful automatic retry for one open
+  // browser job. Leave that failure visible so the user can return later.
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 90) return null;
+  // The server also suppresses identical requests inside a three-second
+  // window. A near-expired cooldown must wait past that window as well.
+  return Math.max(seconds * 1000, 4_000);
+}
+
 /**
  * Turns a fetch()/AbortController-site catch(e) into a friendly, specific
  * message instead of surfacing a raw browser error string. Fetch throws a

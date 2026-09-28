@@ -79,6 +79,8 @@ export default function PracticalBulkForm({
     setStack,
     bulkMode,
     setBulkMode,
+    autoRecover,
+    setAutoRecover,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
@@ -324,6 +326,22 @@ export default function PracticalBulkForm({
                       <p className="mt-2 text-xs text-ld-text2">{BULK_MODE_COPY[bulkMode]}</p>
                     </div>
 
+                    <label className="flex items-start gap-3 rounded-xl bg-ld-inset-bg p-4">
+                      <input
+                        type="checkbox"
+                        checked={autoRecover}
+                        onChange={(event) => setAutoRecover(event.target.checked)}
+                        disabled={bulkGenerating}
+                        className="mt-1 accent-ld-accent"
+                      />
+                      <span>
+                        <span className="block text-sm font-medium text-ld-text">Automatic recovery</span>
+                        <span className="mt-1 block text-xs text-ld-text2">
+                          Retry short free-tier cooldowns for up to 4 minutes per practical. Invalid inputs are never retried.
+                        </span>
+                      </span>
+                    </label>
+
                     {effectiveBulkLanguage !== "Not applicable" ? (
                       <div className="block">
                         <EnvironmentField
@@ -412,9 +430,11 @@ export default function PracticalBulkForm({
           <div className="mt-6">
             <div className="mb-2 flex items-center justify-between gap-2 text-sm">
               <span className="font-medium text-ld-text2">
-                {bulkProgress.phase === "pausing"
-                  ? `Generating practical ${bulkProgress.current} of ${bulkProgress.total}... (pausing briefly between requests)`
-                  : `Generating practical ${bulkProgress.current} of ${bulkProgress.total}...`}
+                {bulkProgress.phase === "waiting"
+                  ? "Some practicals are waiting for free AI capacity before retrying..."
+                  : bulkProgress.phase === "pausing"
+                    ? `Generating practical ${bulkProgress.current} of ${bulkProgress.total}... (pausing briefly between requests)`
+                    : `Generating practical ${bulkProgress.current} of ${bulkProgress.total}...`}
               </span>
               <span className="shrink-0 font-semibold text-ld-accent">
                 {Math.round((Math.max(0, bulkProgress.current - 1) / bulkProgress.total) * 100)}%

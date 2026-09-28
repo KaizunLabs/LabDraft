@@ -3,12 +3,13 @@ import {
   PROVIDER_PRIORITY,
   RETRY_CONFIG,
   TIMEOUT_CONFIG,
+  isProductionProvider,
   type ProviderId,
   type TaskType
 } from "@/lib/ai/config";
 import { generate as gatewayGenerate } from "@/lib/ai/gateway";
 import { pickDistributedProvider, pickReassignedProvider } from "@/lib/ai/distribution";
-import { recordMalformedOutput, recordParsedSuccess, soonestRecoveryMs } from "@/lib/ai/health";
+import { getAllHealth, recordMalformedOutput, recordParsedSuccess, soonestRecoveryMs } from "@/lib/ai/health";
 import { isRetryableSameProvider, type AiCallOptions } from "@/lib/ai/types";
 import { remainingMs, type Deadline } from "@/lib/deadline";
 
@@ -229,7 +230,16 @@ export async function generateParsed<T>(
  * when the first one returns. Routes use this to render the friendly
  * "temporarily unavailable" state; it is never derived from a raw HTTP code.
  */
-export function providerPoolExhausted(): { exhausted: boolean; retryAfterMs: number | null } {
+export function providerPoolExhausted(): { exhausted: boolean; retryAfterMs: number | null; rateLimitRetryAfterMs: number | null } {
   const retryAfterMs = soonestRecoveryMs();
-  return { exhausted: retryAfterMs !== null, retryAfterMs };
+  const now = Date.now();
+  const rateLimitRecovery = getAllHealth()
+    .filter((provider) => isProductionProvider(provider.id) && provider.lastFailureKind === "rate_limit" && provider.cooldownUntil !== null)
+    .map((provider) => provider.cooldownUntil! - now)
+    .filter((remaining) => remaining > 0);
+  return {
+    exhausted: retryAfterMs !== null,
+    retryAfterMs,
+    rateLimitRetryAfterMs: rateLimitRecovery.length > 0 ? Math.min(...rateLimitRecovery) : null
+  };
 }

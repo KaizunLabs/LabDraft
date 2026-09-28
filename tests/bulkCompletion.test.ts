@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { bulkPanelHeading, summarizeBulkCompletion } from "@/lib/practicals/bulk-completion";
-import { buildBulkManifest, failedBulkManifestItems } from "@/lib/practicals/bulk-manifest";
+import { buildBulkManifest, failedBulkManifestItems, safeBulkFailureReason } from "@/lib/practicals/bulk-manifest";
 
 const requested = Array.from({ length: 10 }, (_, index) => ({ number: index + 1 }));
 const manifest = (generated: number[], failed: number[], manual: number[] = []) =>
@@ -15,6 +15,9 @@ const manifest = (generated: number[], failed: number[], manual: number[] = []) 
   });
 
 describe("bulk completion invariant", () => {
+  it("keeps the actionable server-side aim-length error", () => {
+    expect(safeBulkFailureReason(new Error("Aim is too long (max 2000 characters)."))).toBe("Aim is too long (max 2000 characters).");
+  });
   it("reports a partial manifest when only practicals 3, 4, 7, 8, and 9 succeeded", () => {
     const results = [3, 4, 7, 8, 9].map((practicalNumber) => ({ practicalNumber }));
     const failures = [1, 2, 5, 6, 10].map((number) => ({ number }));

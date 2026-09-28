@@ -3,7 +3,7 @@ import { validateAiEnvironment } from "@/lib/ai/env";
 import { getAllHealth, recordFailure, recordSuccess, soonestRecoveryMs } from "@/lib/ai/health";
 import { recordAttempt } from "@/lib/ai/metrics";
 import "@/lib/ai/providers";
-import { getProviderMetadata, registeredProviderIds, resolveChain } from "@/lib/ai/registry";
+import { getConfiguredProviders, getProviderMetadata, registeredProviderIds, resolveChain } from "@/lib/ai/registry";
 import { sanitizeMessage } from "@/lib/ai/providers/base";
 import {
   shouldFailover,
@@ -180,13 +180,15 @@ export async function generate(
   }
 
   if (chain.length === 0) {
+    const cooling = getConfiguredProviders().length > 0 && soonestRecoveryMs() !== null;
+    const message = cooling ? "all configured AI providers are cooling down" : "no AI provider is configured";
     const failure: ProviderFailure = {
       kind: "unavailable",
-      message: "no AI provider is configured"
+      message
     };
     console.error(
       `[LabDraft AI] req=${requestId} task=${task} status=error kind=unavailable ` +
-        `message="no AI provider is configured"`
+        `message="${message}"`
     );
     return { ok: false, failure, providerId: "none", model: "none", fallbackCount: 0, requestId };
   }

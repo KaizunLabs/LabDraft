@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   validateAim,
+  validateBulkAims,
+  validateBulkGeneralTitles,
   validateBulkForm,
   validateGeneralForm,
   validateLanguage,
@@ -11,6 +13,7 @@ import {
 } from "@/lib/validation";
 import { GENERAL_CATEGORIES } from "@/lib/general-practical";
 import { validateCustomLanguageName } from "@/lib/language";
+import { MAX_PROGRAMMING_AIM_LENGTH } from "@/lib/ai-types";
 
 describe("validateSubject", () => {
   it("rejects empty and whitespace-only", () => {
@@ -35,9 +38,34 @@ describe("validateAim", () => {
   it("accepts a valid value", () => {
     expect(validateAim("Implement bubble sort.")).toBeNull();
   });
-  it("rejects over the 500-char cap", () => {
-    expect(validateAim("a".repeat(501))).toMatch(/too long/i);
-    expect(validateAim("a".repeat(500))).toBeNull();
+  it("accepts a detailed assignment and rejects input beyond the shared cap", () => {
+    expect(validateAim("a".repeat(900))).toBeNull();
+    expect(validateAim("a".repeat(MAX_PROGRAMMING_AIM_LENGTH))).toBeNull();
+    expect(validateAim("a".repeat(MAX_PROGRAMMING_AIM_LENGTH + 1))).toMatch(/too long/i);
+  });
+});
+
+describe("validateBulkAims", () => {
+  it("accepts seven detailed aims including the previously rejected lengths", () => {
+    const aims = Array.from({ length: 7 }, (_, index) => ({ number: index + 1, aim: "a".repeat(550 + index * 55) }));
+    expect(validateBulkAims(aims)).toBeUndefined();
+  });
+
+  it("identifies every invalid practical before any generation request", () => {
+    const error = validateBulkAims([
+      { number: 1, aim: "Valid aim" },
+      { number: 2, aim: "a".repeat(MAX_PROGRAMMING_AIM_LENGTH + 1) },
+      { number: 3, aim: " " }
+    ]);
+    expect(error).toContain("#2, #3");
+    expect(error).toMatch(/No generation requests were sent/);
+  });
+});
+
+describe("validateBulkGeneralTitles", () => {
+  it("catches parsed titles longer than the General API accepts", () => {
+    expect(validateBulkGeneralTitles([{ number: 1, title: "a".repeat(201) }])).toContain("#1");
+    expect(validateBulkGeneralTitles([{ number: 1, title: "a".repeat(200) }])).toBeUndefined();
   });
 });
 

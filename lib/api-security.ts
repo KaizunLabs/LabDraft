@@ -1,6 +1,7 @@
 import {
   isTerminalOs,
   MAX_INSTRUCTIONS_LENGTH,
+  MAX_PROGRAMMING_AIM_LENGTH,
   normalizeSections,
   PRACTICAL_ENVIRONMENTS,
   type PracticalEnvironment,
@@ -337,13 +338,19 @@ export function aiFailureResponse(timedOut: boolean, exhausted = false, rejected
     return jsonError("AI generation could not be completed for this request.", 502);
   }
   if (exhausted) {
-    const { retryAfterMs } = providerPoolExhausted();
+    const { retryAfterMs, rateLimitRetryAfterMs } = providerPoolExhausted();
     const minutes = retryAfterMs === null ? null : Math.max(1, Math.round(retryAfterMs / 60_000));
     const when = minutes === null ? "shortly" : `in about ${minutes} minute${minutes === 1 ? "" : "s"}`;
-    return jsonError(
+    const response = jsonError(
       `AI generation is temporarily unavailable — all models are at capacity right now. Please try again ${when}.`,
       503
     );
+    // Only advertise automatic retry when a provider is rate-limited. Auth
+    // failures and retired models will not recover by waiting in this batch.
+    if (rateLimitRetryAfterMs !== null && rateLimitRetryAfterMs !== undefined) {
+      response.headers.set("Retry-After", String(Math.max(1, Math.ceil((rateLimitRetryAfterMs + 1000) / 1000))));
+    }
+    return response;
   }
   if (timedOut) {
     return jsonError("Request timed out. Please try again.", 504);
@@ -398,8 +405,11 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
     return { ok: false, status: 400, error: "Invalid input provided." };
   }
   const aim = raw.aim.trim();
-  if (!aim || aim.length > 500) {
+  if (!aim) {
     return { ok: false, status: 400, error: "Invalid input provided." };
+  }
+  if (aim.length > MAX_PROGRAMMING_AIM_LENGTH) {
+    return { ok: false, status: 400, error: `Aim is too long (max ${MAX_PROGRAMMING_AIM_LENGTH} characters).` };
   }
 
   if (typeof raw.language !== "string") {

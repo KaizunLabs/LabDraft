@@ -41,6 +41,17 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.6",
+    title: "Bulk Input & Capacity Recovery",
+    date: "2026-09-28",
+    highlights: [
+      "Multi-paragraph Engineering aims now use a consistent 2,000-character limit across forms, batch preflight, and the generation API",
+      "Bulk batches check every resolved aim before sending requests, with clear feedback for invalid items",
+      "An optional Automatic recovery setting waits through short free-provider cooldowns and retries while keeping pending items out of failure recovery",
+      "The bulk side queue follows the permanent parsed manifest, including pasted practicals"
+    ]
+  },
+  {
     version: "2.0.5",
     title: "Bulk State & Free AI Failover",
     date: "2026-09-28",

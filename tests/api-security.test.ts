@@ -6,6 +6,7 @@ import {
   validateGenerateInput,
   validateParsePracticalsInput
 } from "@/lib/api-security";
+import { MAX_PROGRAMMING_AIM_LENGTH } from "@/lib/ai-types";
 
 describe("validateGenerateInput", () => {
   const valid = {
@@ -46,7 +47,11 @@ describe("validateGenerateInput", () => {
   });
 
   it("rejects overlong aims and subjects", () => {
-    expect(validateGenerateInput({ ...valid, aim: "x".repeat(501) }).ok).toBe(false);
+    expect(validateGenerateInput({ ...valid, aim: "x".repeat(900) }).ok).toBe(true);
+    expect(validateGenerateInput({ ...valid, aim: "x".repeat(MAX_PROGRAMMING_AIM_LENGTH) }).ok).toBe(true);
+    const tooLong = validateGenerateInput({ ...valid, aim: "x".repeat(MAX_PROGRAMMING_AIM_LENGTH + 1) });
+    expect(tooLong.ok).toBe(false);
+    if (!tooLong.ok) expect(tooLong.error).toMatch(/Aim is too long/);
     expect(validateGenerateInput({ ...valid, subject: "x".repeat(101) }).ok).toBe(false);
   });
 

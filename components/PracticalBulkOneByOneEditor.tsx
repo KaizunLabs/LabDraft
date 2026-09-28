@@ -1,6 +1,7 @@
 "use client";
 
 import CharCounter from "@/components/CharCounter";
+import { MAX_PROGRAMMING_AIM_LENGTH } from "@/lib/ai-types";
 import type { BulkRow } from "@/hooks/useBulkPracticalGeneration";
 
 export default function PracticalBulkOneByOneEditor({
@@ -8,7 +9,8 @@ export default function PracticalBulkOneByOneEditor({
   onAddRow,
   onRemoveRow,
   onUpdateRow,
-  highlightEmptyAims = false
+  highlightEmptyAims = false,
+  maxAimLength = MAX_PROGRAMMING_AIM_LENGTH
 }: {
   bulkRows: BulkRow[];
   onAddRow: () => void;
@@ -18,6 +20,7 @@ export default function PracticalBulkOneByOneEditor({
    *  aim filled in — highlights every currently-empty row so it's obvious
    *  which ones need attention. */
   highlightEmptyAims?: boolean;
+  maxAimLength?: number;
 }) {
   return (
     <div className="mt-6 space-y-3">
@@ -38,14 +41,14 @@ export default function PracticalBulkOneByOneEditor({
             <label className="block min-w-0 flex-1">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-xs font-medium text-ld-text2">Aim</span>
-                <CharCounter value={row.aim} max={500} />
+                <CharCounter value={row.aim} max={maxAimLength} />
               </div>
               <textarea
                 value={row.aim}
                 onChange={(e) => onUpdateRow(row.id, { aim: e.target.value })}
                 rows={2}
                 className={`input-ld min-h-[96px] resize-y py-2 text-sm${invalid ? " input-ld-invalid" : ""}`}
-                maxLength={500}
+                maxLength={maxAimLength}
                 placeholder="Aim for this practical..."
                 aria-invalid={invalid}
               />

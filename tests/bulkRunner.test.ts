@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRatePacer, runBulkJob, type BulkChunk } from "@/lib/practicals/bulk-runner";
+import { BulkRequestError, createRatePacer, isNonRetryableBulkRequestError, runBulkJob, type BulkChunk } from "@/lib/practicals/bulk-runner";
 import { MAX_CHUNK_REASSIGNMENTS, MAX_CONCURRENT_REQUESTS, MINUTE_LIMIT } from "@/lib/bulk-limits";
 
 /**
@@ -192,6 +192,29 @@ describe("chunk reassignment", () => {
     // Nothing to reassign to when the user has walked away.
     expect(tries).toBe(1);
     expect(summary.failures).toHaveLength(1);
+  });
+
+  it("does not reassign rejected aims or exhausted capacity, but retries a temporary rate limit", async () => {
+    const attempts = [0, 0, 0];
+    const summary = await runBulkJob<number, number>({
+      chunks: chunksOf(3),
+      mode: "accurate",
+      sleep: fastSleep,
+      isFatal: isNonRetryableBulkRequestError,
+      runOne: async (item) => {
+        attempts[item]++;
+        if (item === 0) throw new BulkRequestError("Aim is too long", 400);
+        if (item === 2) throw new BulkRequestError("Free providers are at capacity", 503);
+        if (attempts[item] === 1) throw new BulkRequestError("Please wait", 429);
+        return item;
+      }
+    });
+    expect(attempts).toEqual([1, 2, 1]);
+    expect(summary.failures).toEqual([
+      { index: 0, error: "Aim is too long" },
+      { index: 2, error: "Free providers are at capacity" }
+    ]);
+    expect(summary.results).toEqual([{ index: 1, value: 1 }]);
   });
 });
 
