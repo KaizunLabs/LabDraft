@@ -210,3 +210,79 @@ describe("POST /api/generate — terminal environment steps", () => {
     expect(body.expectedOutput).toBe("Pushed: 10\nPushed: 20\nPopped: 20");
   });
 });
+
+
+describe("silent terminal output regression", () => {
+  it("accepts explicit empty stdin/stdout in terminal analysis without accepting missing fields", async () => {
+    const { POST } = await import("@/app/api/generate/route");
+    const analysis = {
+      aim: "Document a safe local directory workflow.",
+      algorithm: "1. Create a local directory.\n2. List the directory contents.",
+      steps: [{ command: "mkdir lab_notes", observation: "" }],
+      assumptions: ["Local writable workspace."],
+      complexityAnalysis: [{ algorithm: "Directory creation", time: "O(1)", auxiliarySpace: "O(1)", outputSpace: "O(1)" }],
+      testCases: [
+        { scenario: "Silent success", input: "mkdir lab_notes", expected: "" },
+        { scenario: "No stdin", input: "", expected: "lab_notes" },
+        { scenario: "Missing parent", input: "mkdir missing/lab_notes", expected: "No such file or directory" }
+      ]
+    };
+    vi.mocked(generateParsed).mockImplementationOnce(async (_prompt, _options, parse) => {
+      const parsed = parse(JSON.stringify(analysis));
+      expect(parsed).not.toBeNull();
+      expect(parse(JSON.stringify({ ...analysis, testCases: analysis.testCases.map((row) => ({ ...row, expected: null })) }))).toBeNull();
+      return parsed ? { ok: true, data: parsed } : { ok: false, timedOut: false };
+    });
+    const response = await POST(new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-real-ip": "198.51.100.240" },
+      body: JSON.stringify({ subject: "Kali Linux", language: "Bash / Shell", environment: "kali", practicalNumber: 1, aim: analysis.aim, sections: ["aim", "algorithm", "output"] })
+    }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.testCases[0].expected).toBe("");
+    expect(result.testCases[1].input).toBe("");
+    expect(result.outputVerification.status).toBe("unverified");
+  });
+
+  it.each([
+    ["Kali Linux", "Bash / Shell", "auto"],
+    ["Linux Operating Systems", "Shell", "auto"],
+    ["Bash Scripting", "Bash / Shell", "auto"],
+    ["Linux", "Bash / Shell", "linux"],
+    ["Kali Linux", "Bash / Shell", "kali"],
+    ["Bash", "Bash / Shell", "bash"],
+    ["PowerShell", "PowerShell", "powershell"],
+    ["CMD", "CMD", "cmd"]
+  ])("accepts silent commands for %s / %s / %s", async (subject, language, environment) => {
+    const { POST } = await import("@/app/api/generate/route");
+    vi.mocked(generateParsed).mockImplementationOnce(async (_prompt, _options, parse) => {
+      const parsed = parse(JSON.stringify({ aim: "Create a directory locally.", steps: [{ command: "mkdir lab_notes", observation: "" }] }));
+      expect(parsed).not.toBeNull();
+      return parsed ? { ok: true, data: parsed } : { ok: false, timedOut: false };
+    });
+    const response = await POST(new Request("http://localhost/api/generate", { method: "POST", headers: { "content-type": "application/json", "x-real-ip": `198.51.100.${environment === "auto" ? subject.length : environment.length}` }, body: JSON.stringify({ subject, language, environment, practicalNumber: 1, aim: `Create a directory locally in ${subject}.`, sections: ["aim", "output"] }) }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.steps[0].observation).toBe("");
+    expect(body.execution).toBeUndefined();
+    expect(body.outputVerification.status).toBe("unverified");
+  });
+
+  it.each(["accurate", "fast"] as const)("generates five silent-command items in %s mode", async (mode) => {
+    const { POST } = await import("@/app/api/generate/route");
+    const { runBulkJob } = await import("@/lib/practicals/bulk-runner");
+    vi.mocked(generateParsed).mockImplementation(async (_prompt, _options, parse) => {
+      const parsed = parse(JSON.stringify({ aim: "Create a directory locally.", steps: [{ command: "mkdir lab_notes", observation: "" }, { command: "ls", observation: "lab_notes" }] }));
+      return parsed ? { ok: true, data: parsed } : { ok: false, timedOut: false };
+    });
+    const summary = await runBulkJob({ mode, chunks: Array.from({ length: 5 }, (_, index) => ({ index, item: index })), sleep: async () => {}, runOne: async (index) => {
+      const response = await POST(new Request("http://localhost/api/generate", { method: "POST", headers: { "content-type": "application/json", "x-real-ip": `192.0.2.${index + (mode === "fast" ? 100 : 110)}` }, body: JSON.stringify({ subject: "Linux", language: "Bash", environment: "linux", practicalNumber: index + 1, aim: "Create a directory locally.", sections: ["aim", "output"], bulkIndex: index, bulkTotal: 5, bulkMode: mode }) }));
+      expect(response.status).toBe(200);
+      return response.json();
+    } });
+    expect(summary.failures).toEqual([]);
+    expect(summary.results.map((item) => item.index)).toEqual([0, 1, 2, 3, 4]);
+    vi.mocked(generateParsed).mockReset();
+  });
+});

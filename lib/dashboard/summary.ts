@@ -10,6 +10,8 @@ import {
 import { getUsageToday } from "@/lib/auth/viewer";
 import { createClient } from "@/lib/supabase/server";
 import { getOptionalUser } from "@/lib/supabase/session";
+import { isAdminClientConfigured } from "@/lib/supabase/admin";
+import { utcMonthRange, sumGenerations } from "@/lib/auth/usage-period";
 
 /**
  * Dashboard data.
@@ -21,7 +23,7 @@ import { getOptionalUser } from "@/lib/supabase/session";
  *      from Server Components, so the ~68 kB client library that
  *      lib/supabase/client.ts pulls in is never part of this route's bundle.
  *      The dashboard ships almost no JavaScript at all.
- *   2. **No request waterfall.** The six queries below run concurrently
+ *   2. **No request waterfall.** The summary queries below run concurrently
  *      rather than each component fetching for itself, which would serialise
  *      them and make the page as slow as the sum of its parts.
  *
@@ -67,6 +69,8 @@ export type DashboardSummary = {
     memberSince: string | null;
   };
   usage: UsageToday;
+  usageAvailable: boolean;
+  generationsThisMonth: number | null;
   quota: {
     generationsLimit: number | null;
     generationsRemaining: number | null;
@@ -94,7 +98,9 @@ export type DashboardSummary = {
  */
 async function safe<T>(promise: PromiseLike<T>, fallback: T): Promise<[T, boolean]> {
   try {
-    return [await promise, false];
+    const result = await promise;
+    if (result && typeof result === "object" && "error" in result && result.error) return [fallback, true];
+    return [result, false];
   } catch (err) {
     console.error("[LabDraft Dashboard] query failed:", err);
     return [fallback, true];
@@ -104,8 +110,12 @@ async function safe<T>(promise: PromiseLike<T>, fallback: T): Promise<[T, boolea
 export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSummary> {
   const supabase = createClient();
   const userId = viewer.userId!;
+  const month = utcMonthRange();
+  let usageFailed = !isAdminClientConfigured();
+  const monthlyQuery = supabase.from("usage_counters").select("generations")
+    .eq("user_id", userId).gte("usage_date", month.start).lt("usage_date", month.end);
 
-  // All six issued together. The awaits below resolve an already-running set,
+  // Queries are issued together. The awaits below resolve an already-running set,
   // so total latency is the slowest query rather than the sum.
   const profileQuery = supabase
     .from("profiles")
@@ -154,6 +164,7 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     [recentRes, recentFailed],
     [favRes, favFailed],
     [activityRes, activityFailed],
+    [monthRes, monthFailed],
     usage,
     authUser
   ] = await Promise.all([
@@ -163,7 +174,8 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     safe(recentQuery, { data: [] } as { data: unknown[] | null }),
     safe(favoritesQuery, { data: [] } as { data: unknown[] | null }),
     safe(activityQuery, { data: [] } as { data: unknown[] | null }),
-    getUsageToday(viewer),
+    safe<{ data: { generations: number }[] | null }>(monthlyQuery, { data: [] }),
+    getUsageToday(viewer, () => { usageFailed = true; }),
     getOptionalUser()
   ]);
 
@@ -193,6 +205,8 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
       memberSince: authUser?.created_at ?? (profileRow.created_at as string) ?? null
     },
     usage,
+    usageAvailable: !usageFailed,
+    generationsThisMonth: usageFailed || monthFailed ? null : sumGenerations(monthRes.data ?? []),
     quota: {
       generationsLimit: quotas.generationsPerDay,
       generationsRemaining: remainingGenerations(viewer, usage),
@@ -212,6 +226,6 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
       favCountFailed ||
       recentFailed ||
       favFailed ||
-      activityFailed
+      activityFailed || usageFailed || monthFailed
   };
 }

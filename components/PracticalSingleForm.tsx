@@ -1,5 +1,7 @@
 "use client";
 
+import SavePracticalControl from "@/components/SavePracticalControl";
+
 import { useState } from "react";
 import ReferencePdfField from "@/components/ReferencePdfField";
 import type { ReferenceProfile } from "@/lib/reference-profile";
@@ -403,7 +405,7 @@ export default function PracticalSingleForm({
                 executionPath={activeExecutionPath}
                 practicalNumber={practicalNumber}
                 language={effectiveLanguage}
-                environment={effectiveEnvironment === "kali" ? "kali" : "linux"}
+                environment={effectiveEnvironment === "ide" ? "terminal" : effectiveEnvironment}
                 terminalOs={terminalOs}
                 screenshots={screenshots}
                 onAttachScreenshot={attachScreenshot}
@@ -415,6 +417,15 @@ export default function PracticalSingleForm({
 
               <ScreenshotToggle checked={includeScreenshots} onChange={setIncludeScreenshots} />
 
+              <SavePracticalControl items={[{
+                result,
+                labType: "programming",
+                title: result.title || result.problemStatement || "Lab practical",
+                subject: form.saveContext?.subject || subject,
+                language: form.saveContext?.language || effectiveLanguage,
+                prompt: form.saveContext?.prompt || result.problemStatement || aim,
+                metadata: form.saveContext?.metadata || {}
+              }]} />
               <DownloadPdfButton
                 subject={subject}
                 practicalNumber={practicalNumber}

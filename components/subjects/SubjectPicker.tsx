@@ -80,7 +80,7 @@ export default function SubjectPicker({
   }, [value, open]);
 
   const groups = useMemo(
-    () => groupSubjects(searchSubjects(options, open ? query : ""), labType),
+    () => groupSubjects(searchSubjects(options, open ? query : ""), labType, open && Boolean(query.trim())),
     [options, query, open, labType]
   );
   const flat = useMemo(() => flattenGroups(groups), [groups]);

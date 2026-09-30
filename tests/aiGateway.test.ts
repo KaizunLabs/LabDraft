@@ -708,3 +708,28 @@ describe("logging", () => {
     expect(sanitizeMessage("line one\nline two\n\tindented")).toBe("line one line two indented");
   });
 });
+
+
+describe("request-scoped output rejection", () => {
+  it("fails over after schema rejection without cooling a healthy provider for another prompt", async () => {
+    setKeys("GROQ_API_KEY", "OPENROUTER_API_KEY");
+    groqCreate.mockResolvedValueOnce(openAiBody('{"wrong":"shape"}')).mockResolvedValueOnce(openAiBody('{"aim":"next prompt"}'));
+    mockFetchByHost({ openrouter: () => jsonResponse(openAiBody('{"aim":"fallback"}')) });
+    const { generateParsed } = await import("@/lib/ai/client");
+    const { isHealthy } = await import("@/lib/ai/health");
+    const parse = (content: string) => { const value = JSON.parse(content) as { aim?: string }; return value.aim ? value : null; };
+    expect(await generateParsed("first", {}, parse, Date.now() + 30_000)).toMatchObject({ ok: true, data: { aim: "fallback" } });
+    expect(isHealthy("groq")).toBe(true);
+    expect(await generateParsed("second", {}, parse, Date.now() + 30_000)).toMatchObject({ ok: true, data: { aim: "next prompt" } });
+    expect(groqCreate).toHaveBeenCalledTimes(2);
+  });
+  it("still cools syntactically malformed JSON", async () => {
+    setKeys("GROQ_API_KEY", "OPENROUTER_API_KEY");
+    groqCreate.mockResolvedValueOnce(openAiBody("{"));
+    mockFetchByHost({ openrouter: () => jsonResponse(openAiBody('{"aim":"fallback"}')) });
+    const { generateParsed } = await import("@/lib/ai/client");
+    const { isHealthy } = await import("@/lib/ai/health");
+    expect(await generateParsed("first", {}, JSON.parse, Date.now() + 30_000)).toMatchObject({ ok: true });
+    expect(isHealthy("groq")).toBe(false);
+  });
+});

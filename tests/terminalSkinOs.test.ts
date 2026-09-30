@@ -7,7 +7,7 @@ import {
   resolveStepScreenshotSpec,
   withTerminalOs
 } from "@/lib/screenshots/spec";
-import { DEFAULT_TERMINAL_OS, type ScreenshotSpec, type TerminalStep } from "@/lib/ai-types";
+import { DEFAULT_TERMINAL_OS, ENVIRONMENT_LABELS, type ScreenshotSpec, type TerminalStep } from "@/lib/ai-types";
 
 /**
  * The terminal figure can imitate either desktop. These pin the two things
@@ -83,6 +83,19 @@ describe("terminal skin: macOS vs Windows chrome", () => {
 });
 
 describe("the choice flows from the form to the rendered HTML", () => {
+  it.each(["kali", "linux", "bash", "powershell", "cmd"] as const)("keeps the %s PDF title independent of Windows chrome", (environment) => {
+    const pdf = buildSinglePracticalPdf(
+      "Local shell lab", 1,
+      {
+        aim: "Inspect the workspace",
+        steps: [{ command: "echo sample", observation: "sample", screenshotHint: "Terminal output" }]
+      },
+      "Bash / Shell", undefined, undefined, environment, undefined, "windows"
+    ).output();
+    expect(pdf).toContain(ENVIRONMENT_LABELS[environment]);
+    expect(pdf).not.toContain("Windows PowerShell");
+  });
+
   it("resolveStepScreenshotSpec carries os onto the derived spec", () => {
     const spec = resolveStepScreenshotSpec(step(), "linux", "windows");
     expect(spec).not.toBeNull();
@@ -130,7 +143,8 @@ describe("the choice flows from the form to the rendered HTML", () => {
   it("reaches buildSkinHtml, so the captured PNG differs per choice", () => {
     const win = buildSkinHtml(deriveTerminalSpec(step(), "linux", "windows"));
     const mac = buildSkinHtml(deriveTerminalSpec(step(), "linux", "mac"));
-    expect(win?.html).toContain("Windows PowerShell");
+    expect(win?.html).toContain("user@host");
+    expect(win?.html).not.toContain("Windows PowerShell");
     expect(mac?.html).toContain("#ff5f57");
     expect(win?.html).not.toBe(mac?.html);
   });

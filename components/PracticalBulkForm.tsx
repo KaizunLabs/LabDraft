@@ -1,5 +1,7 @@
 "use client";
 
+import SavePracticalControl from "@/components/SavePracticalControl";
+
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
@@ -560,7 +562,7 @@ export default function PracticalBulkForm({
                         executionPath={activeExecutionPath}
                         practicalNumber={item.practicalNumber}
                         language={effectiveBulkLanguage}
-                        environment={effectiveBulkEnvironment === "kali" ? "kali" : "linux"}
+                        environment={effectiveBulkEnvironment === "ide" ? "terminal" : effectiveBulkEnvironment}
                         terminalOs={bulkTerminalOs}
                         screenshots={screenshots}
                         onAttachScreenshot={attachScreenshot}
@@ -580,6 +582,28 @@ export default function PracticalBulkForm({
             <ScreenshotToggle checked={includeScreenshots} onChange={setIncludeScreenshots} />
           </div>
 
+          <SavePracticalControl
+            disabled={bulkGenerating}
+            items={batchManifest.flatMap((item) =>
+              item.result && (item.status === "generated" || item.status === "manual")
+                ? [{
+                    result: item.result,
+                    labType: "programming" as const,
+                    title: item.result.title || item.originalTitleOrAim,
+                    subject: bulkSubject,
+                    language: effectiveBulkLanguage,
+                    prompt: item.originalTitleOrAim,
+                    metadata: {
+                      practicalNumber: item.practicalNumber,
+                      environment: effectiveBulkEnvironment,
+                      terminalOs: bulkTerminalOs,
+                      sections: item.reservation.sections,
+                      source: item.status
+                    }
+                  }]
+                : []
+            )}
+          />
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadCombinedLabManualButton
               subject={bulkSubject}

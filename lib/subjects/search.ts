@@ -114,8 +114,10 @@ export function searchSubjects(options: SubjectOption[], rawQuery: string): Subj
  */
 export function groupSubjects(
   subjects: SubjectOption[],
-  labType: PracticalLabType
+  labType: PracticalLabType,
+  ranked = false
 ): SubjectGroup[] {
+  if (ranked) return subjects.length ? [{ branchId: "__matches", label: "Matching subjects", subjects }] : [];
   const groups: SubjectGroup[] = [];
 
   const custom = subjects.filter((s) => s.source === "custom");

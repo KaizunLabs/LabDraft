@@ -3,6 +3,15 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## Unreleased — v2.0.7 candidate
+
+- Terminal response parsing accepts explicit silent stdout and absent stdin while retaining required field types, scenarios, section validation, and educational evidence boundaries.
+- Shell execution descriptors, screenshot specs, previews, and PDF terminal titles preserve the effective Kali/Linux/Bash/PowerShell/CMD environment independently of window chrome.
+- Subject search keeps relevance ranking when displaying branch groups, including AI, DSA, DAA, and DBMS matches.
+- Signed-in generation routes check account quota and await one best-effort atomic usage increment per successful logical practical. Dashboard adds a UTC calendar-month total and displays unavailable usage honestly.
+- Explicit Save actions expose the existing RLS-protected Library for Engineering and General single/bulk results. Stable save IDs prevent duplicate network retries; saved results retain structured sections and export controls.
+- Local verification and release blockers are recorded in [the candidate record](releases/v2.0.7.md). This candidate has not been deployed or tagged.
+
 ## v2.0.6 — 2026-09-28 — Bulk Input & Capacity Recovery
 
 ### Fixed

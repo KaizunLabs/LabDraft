@@ -1,3 +1,4 @@
+import SavedPracticalResult from "@/components/dashboard/SavedPracticalResult";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -218,7 +219,9 @@ export default async function PracticalDetailPage({
           {/* ── Current revision content ──────────────────────────────── */}
           <div className="grid gap-6 lg:col-span-2">
             <Panel title={`Current revision — v${String(current.version_number)}`}>
-              {sections.length === 0 ? (
+              {(current.lab_type === "programming" || current.lab_type === "general") ? (
+                <SavedPracticalResult raw={result} metadata={(current.metadata ?? {}) as Record<string, unknown>} labType={String(current.lab_type)} subject={String(current.subject ?? "")} language={String(current.language ?? "")} title={String(current.title)} />
+              ) : sections.length === 0 ? (
                 <p className="py-4 text-sm text-ld-text2">
                   This revision has no readable sections.
                 </p>

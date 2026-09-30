@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { ENVIRONMENT_LABELS } from "@/lib/ai-types";
 import type {
   PracticalFigure,
   PracticalResult,
@@ -501,7 +502,8 @@ function drawTerminalBlock(
   ctx: LayoutCtx,
   session: string,
   y: number,
-  terminalOs: TerminalOs = "mac"
+  terminalOs: TerminalOs = "mac",
+  environment: ResolvedPracticalEnvironment = "ide"
 ): number {
   const padX = 10;
   const padY = 10;
@@ -509,6 +511,9 @@ function drawTerminalBlock(
   const monoSize = 8.5;
   const lineH = 10.5;
   const topBarColor: [number, number, number] = [45, 45, 48];
+  const terminalTitle = environment === "ide"
+    ? terminalOs === "windows" ? "Windows PowerShell" : "Terminal"
+    : ENVIRONMENT_LABELS[environment];
 
   const maxTextW = ctx.box.innerWidth - padX * 2;
   const lines = wrapTerminalVisualLines(ctx.doc, session, maxTextW, monoSize);
@@ -552,9 +557,9 @@ function drawTerminalBlock(
         ctx.doc.circle(dx, dotY, 2.8, "F");
         dx += 11;
       }
-      ctx.doc.text("Terminal", ctx.box.innerLeft + 52, y + barH - 5);
+      ctx.doc.text(terminalTitle, ctx.box.innerLeft + 52, y + barH - 5);
     } else {
-      ctx.doc.text("Windows PowerShell", ctx.box.innerLeft + 10, y + barH - 5);
+      ctx.doc.text(terminalTitle, ctx.box.innerLeft + 10, y + barH - 5);
       ctx.doc.setFont(FONT_MONO, "normal");
       ctx.doc.text("-   []   x", ctx.box.innerRight - 54, y + barH - 5);
     }
@@ -688,7 +693,7 @@ function drawStepsBlock(
       (step.screenshotHint && asset ? measureScreenshotSlotHeight(asset, ctx.box.innerWidth) : 0);
     y = ensureSectionFits(ctx, y, stepHeight);
 
-    y = drawTerminalBlock(ctx, sessionText, y, terminalOs);
+    y = drawTerminalBlock(ctx, sessionText, y, terminalOs, environment);
     if (step.screenshotHint && asset) {
       y = drawScreenshotSlot(ctx, step.screenshotHint, asset, y);
     }
@@ -913,7 +918,7 @@ function drawPracticalBody(
         13
       ) + 4;
     }
-    y = drawTerminalBlock(ctx, terminalText, y, terminalOs);
+    y = drawTerminalBlock(ctx, terminalText, y, terminalOs, environment);
     y = drawFiguresForSection(ctx, result.figures, "output", practicalNumber, screenshots, y);
   }
 

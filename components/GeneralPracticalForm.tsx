@@ -1,5 +1,7 @@
 "use client";
 
+import SavePracticalControl from "@/components/SavePracticalControl";
+
 import BrandingButton from "@/components/BrandingButton";
 import CharCounter from "@/components/CharCounter";
 import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
@@ -289,6 +291,14 @@ export default function GeneralPracticalForm({
                 onRemoveScreenshot={removeScreenshot}
               />
 
+              <SavePracticalControl items={[{
+                result,
+                labType: "general",
+                title: form.saveContext?.title || title,
+                subject: form.saveContext?.subject || subject,
+                prompt: form.saveContext?.prompt || aim || title,
+                metadata: form.saveContext?.metadata || {}
+              }]} />
               <DownloadGeneralPdfButton
                 subject={subject}
                 practicalNumber={practicalNumber}

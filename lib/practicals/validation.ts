@@ -72,6 +72,7 @@ function optionalString(value: unknown, max: number): string | null | undefined 
 // ─────────────────────────────────────────────────────────────────────────
 
 export type SavePracticalInput = {
+  id?: string;
   labType: SavedLabType;
   title: string;
   subject: string | null;
@@ -90,6 +91,8 @@ export function validateSaveInput(
   body: unknown
 ): { ok: true; data: SavePracticalInput } | ValidationDeny {
   if (!isPlainObject(body)) return deny();
+
+  if (body.id !== undefined && (typeof body.id !== "string" || !isUuid(body.id))) return deny();
 
   if (typeof body.labType !== "string" || !(SAVED_LAB_TYPES as readonly string[]).includes(body.labType)) {
     return deny();
@@ -133,6 +136,7 @@ export function validateSaveInput(
     ok: true,
     data: {
       labType: body.labType as SavedLabType,
+      ...(typeof body.id === "string" ? { id: body.id } : {}),
       title,
       subject,
       language,

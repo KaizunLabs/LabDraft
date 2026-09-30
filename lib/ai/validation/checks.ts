@@ -39,7 +39,7 @@ const PLACEHOLDER_PATTERNS: { label: string; re: RegExp }[] = [
   { label: "bracketed placeholder", re: /\[(?:insert|placeholder|todo|your\b[^\]]*|\.\.\.)\]/i },
   { label: "angle-bracket placeholder", re: /<(?:insert|placeholder|your[_\s-][^>]*)>/i },
   { label: "ellipsis stub", re: /(?:^|\n)\s*\.\.\.\s*(?:\n|$)/ },
-  { label: "generic placeholder word", re: /\bplaceholder\b/i },
+  { label: "placeholder stub", re: /(?:^|\n)\s*placeholder\s*[.:]?\s*(?:\n|$)/i },
   { label: "coming-soon stub", re: /\b(?:to be (?:added|filled|completed|determined)|tbd|coming soon)\b/i }
 ];
 

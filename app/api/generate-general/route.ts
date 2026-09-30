@@ -12,7 +12,7 @@ import { wrapUserInput } from "@/lib/utils";
 import { parseScreenshotSpec } from "@/lib/screenshots/spec";
 import { generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
-import { recordSignedInUsage } from "@/lib/auth/usage";
+import { prepareGenerationUsage } from "@/lib/auth/generation";
 import { startTimer } from "@/lib/timing";
 import {
   acquireSpendAndConcurrency,
@@ -111,6 +111,9 @@ export async function POST(req: Request) {
     return jsonError(validated.error, validated.status);
   }
 
+  const usage = await prepareGenerationUsage(req);
+  if (usage.denial) return usage.denial;
+
   const spend = await acquireSpendAndConcurrency(ip);
   timer.mark("preflight_spend");
   if (!spend.ok) {
@@ -176,12 +179,12 @@ Requirements:
 
     if (!aiResult.ok) {
       timer.done("generate_general:ai_failed");
-      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected, aiResult.invalidOutput);
     }
 
     // Count this generation into the signed-in user's server-side usage so the
     // dashboard reflects real activity — see the same call in /api/generate.
-    void recordSignedInUsage(req, { generations: 1 });
+    await usage.complete();
     timer.done("generate_general:ok");
     return apiJson(aiResult.data, 200);
   } catch (err) {

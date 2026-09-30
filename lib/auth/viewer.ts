@@ -93,7 +93,7 @@ export async function getViewer(): Promise<Viewer> {
 /** Today's usage for a signed-in viewer. Guests are tracked separately — see
  *  the rate-limit subject in lib/api-security.ts — so they always read zero
  *  here and their quota is enforced against that store instead. */
-export async function getUsageToday(viewer: Viewer): Promise<UsageToday> {
+export async function getUsageToday(viewer: Viewer, onError?: () => void): Promise<UsageToday> {
   if (!viewer.userId) return EMPTY_USAGE;
 
   try {
@@ -107,13 +107,18 @@ export async function getUsageToday(viewer: Viewer): Promise<UsageToday> {
       .eq("usage_date", today)
       .maybeSingle();
 
-    if (error || !data) return EMPTY_USAGE;
+    if (error) {
+      onError?.();
+      return EMPTY_USAGE;
+    }
+    if (!data) return EMPTY_USAGE;
 
     return {
       generations: Number(data.generations) || 0,
       codeStudioRuns: Number(data.code_studio_runs) || 0
     };
   } catch {
+    onError?.();
     // Fail open — see the module note above.
     return EMPTY_USAGE;
   }

@@ -1,10 +1,10 @@
 import Eyebrow from "@/components/ui/Eyebrow";
 
 /**
- * The dashboard's four-stat row.
+ * The dashboard's responsive stat row.
  *
  * The reference separates these with hairline rules rather than boxing each
- * one, so the row reads as a single band of figures instead of four competing
+ * one, so the row reads as a single band of figures instead of competing
  * cards. Dividers are drawn as left borders on every item except the first,
  * which keeps them out of the outer edges automatically.
  *
@@ -25,7 +25,7 @@ export type Stat = {
 
 export default function StatRow({ stats }: { stats: readonly Stat[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-y-6 border-y border-ld-border py-6 sm:grid-cols-4 sm:gap-y-0">
+    <dl className={`grid grid-cols-2 gap-y-6 border-y border-ld-border py-6 ${stats.length > 4 ? "sm:grid-cols-3 lg:grid-cols-5 lg:gap-y-0" : "sm:grid-cols-4 sm:gap-y-0"}`}>
       {stats.map((stat, i) => (
         <div
           key={stat.label}

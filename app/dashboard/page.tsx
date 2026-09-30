@@ -140,7 +140,7 @@ export default async function DashboardPage() {
             stats={[
               {
                 label: "Generations today",
-                value: summary.usage.generations,
+                value: summary.usageAvailable ? summary.usage.generations : "—",
                 hint:
                   generationsLimit === null
                     ? "Unlimited on your plan"
@@ -148,17 +148,22 @@ export default async function DashboardPage() {
               },
               {
                 label: "Remaining today",
-                value: generationsRemaining === null ? "Unlimited" : generationsRemaining,
+                value: !summary.usageAvailable ? "—" : generationsRemaining === null ? "Unlimited" : generationsRemaining,
                 hint: generationsRemaining === null ? undefined : "Resets at midnight UTC",
                 accent: true
               },
               {
                 label: "Code Studio runs",
-                value: summary.usage.codeStudioRuns,
+                value: summary.usageAvailable ? summary.usage.codeStudioRuns : "—",
                 hint:
                   codeStudioLimit === null
                     ? "Unlimited on your plan"
                     : `of ${codeStudioLimit} per day`
+              },
+              {
+                label: "Generations this month",
+                value: summary.generationsThisMonth ?? "—",
+                hint: summary.usageAvailable ? "Calendar month · UTC" : "Usage tracking unavailable"
               },
               {
                 label: "Saved practicals",
@@ -173,13 +178,13 @@ export default async function DashboardPage() {
         <div className="mt-10 grid gap-10 lg:grid-cols-3 lg:gap-12">
           <div className="grid gap-10 lg:col-span-2">
             <Section
-              title="Recent practicals"
+              title="Recent saved practicals"
               action={{ href: "/dashboard/practicals", label: "View all" }}
             >
               <PracticalList
                 items={summary.recent}
-                emptyTitle="Cloud library coming soon"
-                emptyHint="Saving practicals to your account is in active development, so nothing appears here yet. Generating, Code Studio and PDF/Word exports all work today without saving."
+                emptyTitle="No saved practicals yet"
+                emptyHint="Generate a practical, then choose Save to library to keep it across sessions."
                 emptyAction={{ href: "/practical", label: "Generate a practical" }}
               />
             </Section>
@@ -190,8 +195,8 @@ export default async function DashboardPage() {
             >
               <PracticalList
                 items={summary.favorites}
-                emptyTitle="Favourites coming soon"
-                emptyHint="Once cloud saving lands you'll be able to star practicals and pin them here."
+                emptyTitle="No favourites yet"
+                emptyHint="Save a practical to your library, then mark it as a favourite."
               />
             </Section>
           </div>

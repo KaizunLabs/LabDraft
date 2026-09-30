@@ -283,7 +283,7 @@ export default function EnvironmentField({
             ariaLabel="Terminal figure style"
           />
           <p className="mt-1.5 text-xs text-ld-text2">
-            Visual window skin (macOS chrome vs. Windows PowerShell chrome) applied to generated terminal
+            Visual window skin (macOS or Windows chrome) applied to generated terminal
             figures in the preview, PDF, and DOCX exports.
           </p>
         </div>

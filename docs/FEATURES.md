@@ -1,8 +1,14 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-09-28
+Last Updated: 2026-09-30
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
+
+### v2.0.7 candidate boundary
+
+The local candidate exposes explicit Save for completed Engineering/General single and bulk practicals. Generation and downloads do not automatically save. Dashboard Recent Saved Practicals and Favorites read the existing private Library; saved viewers preserve structured content and reuse PDF/DOCX exporters. Cloud saving, favorites, reload, and sign-out/sign-in persistence were verified locally against the existing Supabase project with disposable records, which were moved to recoverable Trash afterward.
+
+The candidate adds a UTC monthly generation total and awaits successful generation accounting. Live usage increments remain unverified until the server usage credential is configured. These changes are not yet production-deployed; see [candidate verification](releases/v2.0.7.md).
 
 ---
 

@@ -280,9 +280,15 @@ export async function savePractical(
   userId: string,
   input: SavePracticalInput
 ) {
+  if (input.id) {
+    const existing = await supabase.from("saved_practicals").select("*").eq("id", input.id).eq("user_id", userId).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) return { ...existing.data, newlyCreated: false };
+  }
   const { data, error } = await supabase
     .from("saved_practicals")
     .insert({
+      ...(input.id ? { id: input.id } : {}),
       user_id: userId,
       lab_type: input.labType,
       title: input.title,
@@ -303,8 +309,16 @@ export async function savePractical(
     .select("*")
     .single();
 
-  if (error) throw error;
-  return data;
+  if (error) {
+    // A concurrent duplicate may win between the read and insert. RLS plus
+    // the owner filter prevent a conflicting foreign id from being disclosed.
+    if (error.code === "23505" && input.id) {
+      const existing = await supabase.from("saved_practicals").select("*").eq("id", input.id).eq("user_id", userId).maybeSingle();
+      if (!existing.error && existing.data) return { ...existing.data, newlyCreated: false };
+    }
+    throw error;
+  }
+  return { ...data, newlyCreated: true };
 }
 
 /**

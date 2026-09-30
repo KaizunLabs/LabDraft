@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-09-28
+Last Updated: 2026-09-30
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -49,7 +49,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
 - Certificate and Index front matter are implemented for PDF only, not DOCX.
 - The local DAA review PDF has blank student, department, academic-year, and submission-date fields until the user supplies them. These fields are optional in the app and are stored with local branding; they are not a Supabase schema change.
 - PDF generation is fully client-side (`jspdf`). Combined Engineering export yields after each slot in both measurement and render passes and the reusable raster cache is capped, but very large manuals and their required screenshot map can still be memory-heavy on low-end devices.
-- Temporary screenshot uploads are session-only and are lost on page reload unless the practical is saved to the user's Supabase library.
+- Temporary screenshot uploads are session-only and are lost on page reload. Saving a practical preserves its structured result and figure specs, not uploaded screenshot files.
 - Automatic figure rendering can fail on browsers that block or exhaust canvas resources. The UI reports the failed count; PDF/DOCX omit those figures instead of inserting unfinished placeholders.
 - Failed bulk practicals use a deterministic 1–5 page reservation based on requested sections, environment/figures, and the successful items' typical PDF footprint. It preserves structure but cannot predict the exact length of a later manual or retried result; rebuilding the export recalculates all later PDF index page numbers. DOCX preserves the ordered slots and reserved page breaks but still lacks PDF-style index/front-matter parity.
 
@@ -61,6 +61,7 @@ Not bugs — accepted constraints of the current design. These stay listed until
 - Custom user subjects created without an account are stored in `localStorage` only; account sync for custom subjects remains planned for a future release.
 - Completed bulk-generation output is deliberately session-only and is not restored after a page reload. This prevents an unrelated previous run from appearing as current output; form input restoration is handled separately.
 - Usage counters on the homepage are per-browser local statistics, not platform-wide metrics.
+- Durable account accounting requires the server-only `SUPABASE_SERVICE_ROLE_KEY`. It was absent from the inspected local and Vercel environments during v2.0.7 verification. The candidate displays unavailable account usage instead of presenting an unverified zero; live before/after accounting remains a release prerequisite.
 
 ---
 

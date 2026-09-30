@@ -49,6 +49,7 @@ export type GatewayCallContext = {
    *  separate quotas; the rest of the chain still follows as failover, so a
    *  pinned provider failing costs that ONE item, not the job. */
   preferProvider?: ProviderId;
+  excludeProviders?: readonly ProviderId[];
 };
 
 export type GatewayResult = ProviderResult & {
@@ -169,7 +170,7 @@ export async function generate(
   const task = context.task ?? "default";
   const requestId = context.requestId ?? newRequestId();
   const estimatedTokens = estimateTokens(request.prompt);
-  let chain = resolveChain(task);
+  let chain = resolveChain(task).filter((provider) => !context.excludeProviders?.includes(provider.id));
 
   // Move a pinned provider to the front, keeping the remainder as failover.
   // Silently ignored when that provider is unconfigured or cooling — a pin is

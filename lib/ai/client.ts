@@ -72,7 +72,8 @@ export async function generateCompletion(
   task: TaskType = "default",
   /** Supplied by generateParsed so its parse-retries share one id. Generated
    *  here when this function is the top-level entry point. */
-  requestId: string = newRequestId()
+  requestId: string = newRequestId(),
+  excludeProviders: readonly ProviderId[] = []
 ): Promise<AiResult> {
 
   // Each iteration is one full pass over the failover chain. Only failures
@@ -98,6 +99,7 @@ export async function generateCompletion(
         task,
         requestId,
         deadline,
+        excludeProviders,
         // Undefined for single generation and for small jobs — those keep
         // the plain priority-order chain untouched.
         //
@@ -167,7 +169,7 @@ export async function generateParsed<T>(
   deadline: Deadline,
   onMark?: TimingMark,
   task: TaskType = "default"
-): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean; exhausted?: boolean; rejected?: boolean }> {
+): Promise<{ ok: true; data: T } | { ok: false; timedOut: boolean; exhausted?: boolean; rejected?: boolean; invalidOutput?: boolean }> {
   // One id for the whole logical request. Generated here rather than per
   // model call so that every line in the log — across parse-retries AND
   // across failover hops — correlates back to the single user action that
@@ -177,6 +179,8 @@ export async function generateParsed<T>(
   let timedOut = false;
   let exhausted = false;
   let rejected = false;
+  const excluded: ProviderId[] = [];
+  let invalidOutput = false;
   for (let attempt = 0; attempt < RETRY_CONFIG.maxAttempts; attempt++) {
     if (remainingMs(deadline) < TIMEOUT_CONFIG.minViableCallMs + TIMEOUT_CONFIG.responseMarginMs) {
       // Not enough time left for another attempt to have a real chance —
@@ -184,16 +188,17 @@ export async function generateParsed<T>(
       timedOut = true;
       break;
     }
-    const result = await generateCompletion(prompt, opts, deadline, onMark, task, requestId);
+    const result = await generateCompletion(prompt, opts, deadline, onMark, task, requestId, excluded);
     if (!result.ok) {
       timedOut = result.timedOut;
-      exhausted = Boolean(result.exhausted);
+      exhausted = !invalidOutput && Boolean(result.exhausted);
       rejected = Boolean(result.rejected);
       // The gateway already walked every eligible provider. Repeating the
       // whole chain cannot add capacity and may re-hit auth/model failures.
       if (timedOut || exhausted || rejected || result.permanent) break;
       continue;
     }
+    let malformedJson = false;
     try {
       const parsed = parse(result.content);
       onMark?.("parsing");
@@ -203,26 +208,24 @@ export async function generateParsed<T>(
         recordParsedSuccess(result.providerId);
         return { ok: true, data: parsed };
       }
-    } catch {
-      // Malformed model output — fall through to retry.
+    } catch (error) {
+      malformedJson = error instanceof SyntaxError;
       onMark?.("parsing");
     }
 
-    // Cool the provider that produced unusable output BEFORE retrying.
-    //
-    // This is the fix for a free model, which can return HTTP 200
-    // with unparseable JSON: previously the retry walked the same chain and
-    // landed on the same provider, burning a second slow attempt for output
-    // it could never parse. Cooling it means the retry starts at the next
-    // healthy provider instead.
-    recordMalformedOutput(result.providerId);
-    exhausted = true;
+    // JSON syntax failures indicate a broken transport contract. A valid JSON
+    // response rejected by a route validator is only excluded for this request:
+    // it must not park an otherwise healthy provider for unrelated practicals.
+    excluded.push(result.providerId);
+    invalidOutput = true;
+    if (malformedJson) recordMalformedOutput(result.providerId);
+    exhausted = false;
     console.error(
-      `[LabDraft API] req=${requestId} malformed output from provider=${result.providerId} ` +
-        `(attempt ${attempt + 1}) — cooling and failing over`
+      `[LabDraft API] req=${requestId} invalid output from provider=${result.providerId} ` +
+        `kind=${malformedJson ? "json" : "contract"} attempt=${attempt + 1} — failing over`
     );
   }
-  return { ok: false, timedOut, exhausted, rejected };
+  return { ok: false, timedOut, exhausted, rejected, ...(invalidOutput ? { invalidOutput: true } : {}) };
 }
 
 /**

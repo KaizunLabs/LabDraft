@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  // Next preserves JSX for its own compiler; component regression tests need
+  // the same React runtime transform inside Vitest.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: {
       "@": rootDir,

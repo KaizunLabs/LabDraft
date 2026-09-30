@@ -78,7 +78,13 @@ export const ENVIRONMENT_OPTIONS: readonly EnvironmentOption[] = [
     value: "bash",
     label: "Bash / Shell",
     description: "Unix / Linux / macOS shell environment",
-    aliases: ["bash", "sh", "zsh", "unix", "shell", "mac", "linux"]
+    aliases: ["bash", "sh", "zsh", "unix", "shell", "mac"]
+  },
+  {
+    value: "linux",
+    label: "Linux Shell",
+    description: "Linux command-line environment",
+    aliases: ["linux", "ubuntu", "debian"]
   },
   {
     value: "powershell",
@@ -210,8 +216,8 @@ export type WiresharkPacket = {
  *
  * Separate from `variant` (which shell/distro) because the two are orthogonal
  * questions that happen to be answered together: `variant` decides the prompt
- * for a Linux window, `os` decides the window chrome and, for "windows",
- * swaps the session to PowerShell. The default is macOS unless a user,
+ * for a Linux window, while `os` decides the window chrome. An explicit
+ * shell environment always wins over the desktop styling. The default is macOS unless a user,
  * reference profile, or explicit environment supplies a stronger choice.
  */
 export const TERMINAL_OS_OPTIONS = ["mac", "windows"] as const;
@@ -247,6 +253,7 @@ export type ScreenshotSpec =
   | {
       tool: "terminal";
       variant: "kali" | "linux";
+      environment?: Exclude<ResolvedPracticalEnvironment, "ide">;
       command: string;
       stdout: string;
       os?: TerminalOs;

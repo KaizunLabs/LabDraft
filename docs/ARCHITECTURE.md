@@ -1,6 +1,14 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-09-28
+Last Updated: 2026-09-30
+
+## v2.0.7 candidate changes (not deployed)
+
+- `lib/auth/generation.ts` prepares signed-in capability/quota checks for Engineering, General, and Code Studio requests. After a valid result, its memoized completion awaits a bounded atomic `increment_usage` call. Internal provider retries share that completion; manual completion does not call generation APIs.
+- `lib/dashboard/summary.ts` reads daily usage and sums owner-filtered daily rows in a half-open UTC month range, alongside bounded concurrent summary queries. Missing accounting configuration or failed usage reads produce unavailable statistics.
+- `SavePracticalControl` snapshots a completed result and metadata with a stable UUID for explicit-save retries. `/api/v1/practicals` uses the existing authenticated RLS client and counts only a new insert. No automatic saving or new history table is introduced.
+- Structured saved-result normalization admits typed renderable fields and sanitizes figure specs. The saved viewer supplies its own branding context and reuses existing result/export components.
+- Shell environment and window chrome are separate. Silent output remains explicit empty text; route validation failures exclude a provider for that logical request without globally cooling an otherwise healthy provider. JSON syntax failures retain the existing health cooldown.
 
 ## Tech Stack
 

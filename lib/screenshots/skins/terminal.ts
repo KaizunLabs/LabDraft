@@ -6,6 +6,8 @@
  * without richer tool-native data.
  */
 import { esc, MONO_STACK, windowFrame, type WindowChrome } from "./shared";
+import { ENVIRONMENT_LABELS, type ResolvedPracticalEnvironment } from "@/lib/ai-types";
+import { stepPromptLines } from "@/lib/terminalPrompt";
 
 const TERM_BG = "#14141f";
 const KALI_PROMPT = "#5aa9e6";
@@ -68,64 +70,32 @@ function linuxPrompt(command: string): string {
   );
 }
 
-/**
- * Renders a terminal window for one command + its stdout.
- *
- * `os` selects the window chrome AND the shell being imitated, because the two
- * always travel together — a Windows caption bar over a Kali zsh prompt would
- * be incoherent. On "windows" the frame is squared with caption buttons right
- * (see windowFrame) and the session is PowerShell; otherwise it is the
- * existing macOS-framed Kali/Linux window, unchanged.
- */
+/** Window chrome is independent from the resolved shell. Old specs retain their original skin. */
 export function renderTerminalSkin(opts: {
   variant: "kali" | "linux";
+  environment?: Exclude<ResolvedPracticalEnvironment, "ide">;
   command: string;
   stdout: string;
   width?: number;
   os?: WindowChrome;
 }): { html: string; width: number } {
   const width = opts.width ?? 720;
-  const os: WindowChrome = opts.os ?? "mac";
-
-  if (os === "windows") {
-    const body = `<div style="font-family:${MONO_STACK};font-size:13px;line-height:1.5;color:${WIN.out};padding:12px 14px;min-height:120px;">
-    ${windowsPromptLine(opts.command)}
-    <div style="white-space:pre-wrap;word-break:break-word;color:${WIN.out};margin-top:2px;">${esc(opts.stdout)}</div>
-    <div style="margin-top:2px;"><span style="color:${WIN.prompt}">PS </span><span style="color:${WIN.path}">C:\\Users\\Student</span><span style="color:${WIN.prompt}">&gt;</span> <span style="display:inline-block;width:8px;height:15px;background:${WIN.out};vertical-align:text-bottom;"></span></div>
-  </div>`;
-
-    return {
-      html: windowFrame({
-        title: "Windows PowerShell",
-        titlebarBg: WIN.titlebarBg,
-        titlebarFg: WIN.titlebarFg,
-        bodyBg: WIN.bg,
-        width,
-        body,
-        chrome: "windows"
-      }),
-      width
-    };
-  }
-
-  const prompt = opts.variant === "kali" ? kaliPrompt(opts.command) : linuxPrompt(opts.command);
-  const title = opts.variant === "kali" ? "kali@kali: ~" : "user@host: ~";
-
-  const body = `<div style="font-family:${MONO_STACK};font-size:13px;line-height:1.55;color:${OUT_FG};padding:14px 16px;min-height:120px;">
+  const os = opts.os ?? "mac";
+  const environment = opts.environment ?? (os === "windows" ? "powershell" : opts.variant);
+  const prompt = environment === "kali" ? kaliPrompt(opts.command)
+    : environment === "linux" ? linuxPrompt(opts.command)
+    : environment === "powershell" ? windowsPromptLine(opts.command)
+    : `<div style="white-space:pre-wrap;word-break:break-word;color:#ffffff">${esc(stepPromptLines(opts.command, environment, false, undefined, os).join("\n"))}</div>`;
+  const cursor = stepPromptLines("", environment, false, undefined, os).at(-1) ?? "$ ";
+  const fg = os === "windows" ? WIN.out : OUT_FG;
+  const body = `<div style="font-family:${MONO_STACK};font-size:13px;line-height:1.55;color:${fg};padding:14px 16px;min-height:120px;">
     ${prompt}
-    <div style="white-space:pre-wrap;word-break:break-word;color:${OUT_FG};margin-top:2px;">${esc(opts.stdout)}</div>
-    <div style="margin-top:2px;">${opts.variant === "kali" ? `<span style="color:${KALI_PROMPT}">└─</span><span style="color:${KALI_PROMPT};font-weight:700">$</span> ` : `<span style="color:${LINUX_USER};font-weight:700">user@host</span><span style="color:#fff">:</span><span style="color:${LINUX_PATH};font-weight:700">~</span><span style="color:#fff">$</span> `}<span style="display:inline-block;width:8px;height:15px;background:${OUT_FG};vertical-align:text-bottom;"></span></div>
+    <div style="white-space:pre-wrap;word-break:break-word;margin-top:2px;">${esc(opts.stdout)}</div>
+    <div style="margin-top:2px;color:${LINUX_USER}">${esc(cursor)}<span style="display:inline-block;width:8px;height:15px;background:${fg};vertical-align:text-bottom;"></span></div>
   </div>`;
-
+  const title = environment === "kali" ? "kali@kali: ~" : environment === "linux" ? "user@host: ~" : environment === "powershell" ? "Windows PowerShell" : ENVIRONMENT_LABELS[environment];
   return {
-    html: windowFrame({
-      title,
-      titlebarBg: "#2b2b3a",
-      titlebarFg: "#d7d7e0",
-      bodyBg: TERM_BG,
-      width,
-      body
-    }),
+    html: windowFrame({ title, titlebarBg: os === "windows" ? WIN.titlebarBg : "#2b2b3a", titlebarFg: os === "windows" ? WIN.titlebarFg : "#d7d7e0", bodyBg: os === "windows" ? WIN.bg : TERM_BG, width, body, chrome: os }),
     width
   };
 }

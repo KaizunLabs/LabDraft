@@ -333,9 +333,12 @@ export function extractJson(text: string): string {
  * Provider names and upstream error text are deliberately NOT included —
  * those stay in the server logs (see the gateway's `status=exhausted` line).
  */
-export function aiFailureResponse(timedOut: boolean, exhausted = false, rejected = false): Response {
+export function aiFailureResponse(timedOut: boolean, exhausted = false, rejected = false, invalidOutput = false): Response {
   if (rejected) {
     return jsonError("AI generation could not be completed for this request.", 502);
+  }
+  if (invalidOutput) {
+    return jsonError("AI returned an incomplete or invalid practical. Please retry generation.", 502);
   }
   if (exhausted) {
     const { retryAfterMs, rateLimitRetryAfterMs } = providerPoolExhausted();

@@ -28,7 +28,7 @@ import { createDeadline, remainingMs } from "@/lib/deadline";
 import { executeInSandbox } from "@/lib/piston";
 import { practicalDisplayTitle } from "@/lib/export-text";
 import { qualityRepairInstructions, validateToolDependentPractical } from "@/lib/practical-quality";
-import { recordSignedInUsage } from "@/lib/auth/usage";
+import { prepareGenerationUsage } from "@/lib/auth/generation";
 import { startTimer } from "@/lib/timing";
 import {
   acquireSpendAndConcurrency,
@@ -84,7 +84,7 @@ const FIELD_SCHEMA_HINT: Record<
  *  The optional per-step `screenshot` carries tool-native structured data so
  *  a faithful replica of that tool's window can be rendered for the figure. */
 const STEPS_SCHEMA_HINT =
-  'array of 3-8 objects, each: { "command": string (the exact shell command, no prompt prefix), "observation": string (the realistic tool output that command would produce), "screenshotHint": string | null (a short label like "nmap scan summary" ONLY when a real screenshot would meaningfully help, else null), "screenshot": object | null (REQUIRED whenever screenshotHint is set; tool-native structured data matching ONE of these shapes: {"tool":"terminal","variant":"kali"|"linux","command":string,"stdout":string} | {"tool":"nmap","target":string,"startedAt":string,"elapsed":string,"ports":[{"port":number,"state":string,"service":string,"version":string}]} | {"tool":"jadx","className":string,"packageTree":[string],"decompiledJava":string} | {"tool":"wireshark","filter":string,"packets":[{"no":number,"time":string,"src":string,"dst":string,"proto":string,"length":number,"info":string}]} | {"tool":"metasploit","command":string,"output":string} | {"tool":"burp","host":string,"method":string,"path":string,"requestRaw":string,"responseRaw":string}) }';
+  'array of 3-8 objects, each: { "command": string (the exact shell command, no prompt prefix), "observation": string (the realistic tool output that command would produce; empty string for commands that succeed silently), "screenshotHint": string | null (a short label like "nmap scan summary" ONLY when a real screenshot would meaningfully help, else null), "screenshot": object | null (REQUIRED whenever screenshotHint is set; tool-native structured data matching ONE of these shapes: {"tool":"terminal","variant":"kali"|"linux","command":string,"stdout":string} | {"tool":"nmap","target":string,"startedAt":string,"elapsed":string,"ports":[{"port":number,"state":string,"service":string,"version":string}]} | {"tool":"jadx","className":string,"packageTree":[string],"decompiledJava":string} | {"tool":"wireshark","filter":string,"packets":[{"no":number,"time":string,"src":string,"dst":string,"proto":string,"length":number,"info":string}]} | {"tool":"metasploit","command":string,"output":string} | {"tool":"burp","host":string,"method":string,"path":string,"requestRaw":string,"responseRaw":string}) }';
 
 /** Schema entry for section-anchored figures — the mechanism that lets a
  *  practical in ANY environment carry generated figures, not just linux/kali
@@ -180,13 +180,14 @@ function parseComplexityRows(value: unknown): ComplexityRow[] | null {
   return rows;
 }
 
-function parseTestCases(value: unknown): PracticalTestCase[] | null {
+function parseTestCases(value: unknown, terminal = false): PracticalTestCase[] | null {
   if (!Array.isArray(value) || value.length < 3) return null;
   const rows: PracticalTestCase[] = [];
   for (const item of value.slice(0, 12)) {
     if (!item || typeof item !== "object") return null;
     const row = item as Record<string, unknown>;
-    if ([row.scenario, row.input, row.expected].some((v) => typeof v !== "string" || !v.trim())) return null;
+    if (typeof row.scenario !== "string" || !row.scenario.trim()) return null;
+    if ([row.input, row.expected].some((v) => typeof v !== "string" || (!terminal && !v.trim()))) return null;
     rows.push({
       scenario: (row.scenario as string).trim(),
       input: (row.input as string).trim(),
@@ -209,7 +210,8 @@ function parseTerminalSteps(value: unknown): TerminalStep[] | null {
     if (typeof command !== "string" || typeof observation !== "string") return null;
     const cleanCommand = command.trim();
     const cleanObservation = observation.trim();
-    if (!cleanCommand || !cleanObservation) return null;
+    // Successful shell commands such as mkdir and chmod may produce no stdout.
+    if (!cleanCommand) return null;
     const hint = typeof screenshotHint === "string" && screenshotHint.trim() ? screenshotHint.trim() : null;
     // Structured screenshot data is optional and lenient: an absent or
     // malformed `screenshot` leaves the field null, and the renderer falls
@@ -319,7 +321,10 @@ function makeParser(
     for (const field of fields) {
       if (field === "expectedOutput" && useSteps) {
         const steps = parseTerminalSteps(parsed.steps);
-        if (steps === null) return null;
+        if (steps === null) {
+          console.warn("[LabDraft validation] invalid terminal steps");
+          return null;
+        }
         result.steps = steps;
         continue;
       }
@@ -329,15 +334,22 @@ function makeParser(
         result.codeBlocks = blocks;
         continue;
       }
-      if (typeof parsed[field] !== "string") return null;
+      if (typeof parsed[field] !== "string") {
+        console.warn(`[LabDraft validation] missing or invalid field=${field}`);
+        return null;
+      }
       const value = parsed[field] as string;
       (result[field] as string) = field === "code" ? safeNormalizeCode(value, language) : value;
     }
     if (includeAnalysis) {
       const assumptions = parseStringArray(parsed.assumptions);
       const complexityAnalysis = parseComplexityRows(parsed.complexityAnalysis);
-      const testCases = parseTestCases(parsed.testCases);
-      if (assumptions === null || complexityAnalysis === null || testCases === null) return null;
+      // Terminal workflows can need no stdin and can succeed without stdout.
+      const testCases = parseTestCases(parsed.testCases, isTerminalEnvironment(options.environment));
+      if (assumptions === null || complexityAnalysis === null || testCases === null) {
+        console.warn(`[LabDraft validation] invalid analysis assumptions=${assumptions !== null} complexity=${complexityAnalysis !== null} testCases=${testCases !== null}`);
+        return null;
+      }
       result.assumptions = assumptions;
       result.complexityAnalysis = complexityAnalysis;
       result.testCases = testCases;
@@ -347,7 +359,12 @@ function makeParser(
     // the Output section itself and so must parse or retry). Anchors to
     // sections the user didn't ask for are dropped — the section they point
     // at won't be rendered, so the figure would have nowhere to live.
-    const figures = parseFigures(parsed.figures).filter((f) => requestedSections.includes(f.section));
+    const figures = parseFigures(parsed.figures).filter((f) => requestedSections.includes(f.section)).map((figure) => ({
+      ...figure,
+      spec: figure.spec.tool === "terminal" && options.environment !== "ide"
+        ? { ...figure.spec, environment: options.environment, os: options.terminalOs }
+        : figure.spec
+    }));
     if (figures.length > 0) result.figures = figures;
 
     result.problemStatement = options.problemStatement.trim();
@@ -360,17 +377,23 @@ function makeParser(
       environment: options.environment,
       terminalOs: options.terminalOs
     });
-    result.execution = execution;
-    const reconciledFigures = reconcileExecutionFigures(result, language, execution);
-    if (reconciledFigures?.length) result.figures = reconciledFigures;
-    else delete result.figures;
+    // Command-only practicals have no script file to compile or run.
+    if (code?.trim()) {
+      result.execution = execution;
+      const reconciledFigures = reconcileExecutionFigures(result, language, execution);
+      if (reconciledFigures?.length) result.figures = reconciledFigures;
+      else delete result.figures;
+    }
 
     const validation = validateProgrammingLab(result, {
       language,
       sections: requestedSections,
       programInputs: options.programInputs
     });
-    if (!validation.passed) return null;
+    if (!validation.passed) {
+      console.warn("[LabDraft validation] rejected sections:", validation.issues.map((issue) => `${issue.section ?? "result"}:${issue.code}`).join(","));
+      return null;
+    }
     return result;
   };
 }
@@ -406,6 +429,9 @@ export async function POST(req: Request) {
     timer.done("generate:denied");
     return jsonError(validated.error, validated.status);
   }
+
+  const usage = await prepareGenerationUsage(req);
+  if (usage.denial) return usage.denial;
 
   const spend = await acquireSpendAndConcurrency(ip);
   timer.mark("preflight_spend");
@@ -544,6 +570,8 @@ export async function POST(req: Request) {
       );
     }
     if (wantsOutput && useSteps) {
+      requirements.push('Commands that succeed silently must use an empty string for observation. Do not invent printed success messages. Keep commands and outputs separate.');
+      if (includeAnalysis) requirements.push('For terminal procedures, describe the command workflow in algorithm, state applicable input/file assumptions and procedure resource costs without inventing a programming algorithm, and test normal, empty/missing-path and permissions cases. Use explicit no-standard-output expectations for silent commands.');
       const promptStyleHint = {
         kali: 'a real Kali Linux terminal session (the tools mentioned run on Kali by default: nmap, jadx, msfconsole/Metasploit, aircrack-ng, wireshark CLI (tshark), burpsuite, hydra, john, etc.)',
         linux: "a real Linux terminal session (generic Debian/Ubuntu-style tools and paths)",
@@ -709,7 +737,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 
       if (!aiResult.ok) {
         timer.done("generate:ai_failed");
-        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
+        return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected, aiResult.invalidOutput);
       }
 
       const result = aiResult.data;
@@ -784,12 +812,9 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       else delete generated.figures;
     }
 
-    // Count this generation into the signed-in user's server-side usage so the
-    // dashboard reflects real activity (guests are counted in the shared store
-    // by the security preflight above). Fire-and-forget and guest-cheap — see
-    // recordSignedInUsage. Bulk generation calls this route once per practical,
-    // so each one is counted.
-    void recordSignedInUsage(req, { generations: 1 });
+    // One successful logical request consumes one account generation unit,
+    // including each bulk item; internal provider attempts do not add units.
+    await usage.complete();
     timer.done("generate:ok");
     return apiJson(generated, 200);
   } catch (err) {

@@ -1,5 +1,7 @@
 "use client";
 
+import SavePracticalControl from "@/components/SavePracticalControl";
+
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import BrandingButton from "@/components/BrandingButton";
 import DownloadGeneralDocxButton from "@/components/DownloadGeneralDocxButton";
@@ -333,6 +335,21 @@ export default function GeneralBulkForm({
               {" "}Manually supplied output is not runtime verified.
             </p>
           ) : null}
+          <SavePracticalControl
+            disabled={bulkGenerating}
+            items={batchManifest.flatMap((item) =>
+              item.result && (item.status === "generated" || item.status === "manual")
+                ? [{
+                    result: item.result,
+                    labType: "general" as const,
+                    title: item.originalTitleOrAim,
+                    subject: bulkSubject,
+                    prompt: item.originalTitleOrAim,
+                    metadata: { practicalNumber: item.practicalNumber, category: bulkCategory, source: item.status }
+                  }]
+                : []
+            )}
+          />
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
             <DownloadGeneralPdfButton
               variant="combined"

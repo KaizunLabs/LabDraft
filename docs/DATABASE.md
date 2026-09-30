@@ -1,6 +1,6 @@
 # LabDraft — Database Schema
 
-Last Updated: 2026-09-21
+Last Updated: 2026-09-30
 
 Supabase Postgres. Eight primary tables in `public`, three Storage buckets, 14 migrations, and Row Level Security (RLS) forced throughout.
 
@@ -8,6 +8,15 @@ The guiding rule: **the database is the access boundary, not the application.**
 Every table denies by default, and each policy re-opens exactly one operation for exactly one subject. A bug in a route handler cannot read another user's rows, because Postgres refuses.
 
 Production activity is maintained by a daily, protected Vercel Cron request that performs one minimal read through the existing anonymous/RLS client. It creates no users or sessions, writes no rows, and does not require the service-role key.
+
+## v2.0.7 candidate accounting and save contract
+
+No schema, migration, RLS, grants, or storage changes are required. Existing `usage_counters`, `increment_usage`, `saved_practicals`, and `latest_practicals` support the candidate.
+
+- Each successful Engineering/General logical request counts one generation, including each successful bulk item. Invalid requests, failed responses, and manual completion do not increment it. A successful user-initiated retry counts as a new logical request; internal provider retry/failover does not double-count. Code Studio counts its successful runs separately.
+- Writes use the server-only service-role client and the existing atomic RPC, with a 2.5-second bound. Accounting is best-effort: an unavailable writer must not discard a generated result. Live accounting requires secure credential configuration and before/after verification; historical unrecorded generation counts cannot be reconstructed from saved items.
+- Monthly generations sum authenticated daily rows from the first UTC date of this calendar month up to, excluding, the first date of the next month.
+- Explicit saves use the authenticated RLS client. A client-generated UUID is stable across network retries; an existing ID is returned only when owned by the caller. A new result snapshot receives a new identity. Generation does not imply saving.
 
 ---
 

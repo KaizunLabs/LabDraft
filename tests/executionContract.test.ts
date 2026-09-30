@@ -131,3 +131,13 @@ describe("execution contract", () => {
     expect(reconcileExecutionFigures(result, "Python", execution)).toEqual([]);
   });
 });
+
+
+describe("shell execution identity", () => {
+  it.each(["Bash", "Shell", "Bash / Shell", "Terminal/Bash", "Linux Commands"])("uses a real shell command for %s", (language) => {
+    expect(buildExecutionDescriptor({ practicalNumber: 2, language, environment: "kali", terminalOs: "windows" })).toMatchObject({ filename: "practical2.sh", command: "bash practical2.sh" });
+  });
+  it("does not let Windows visual chrome change POSIX chaining", () => {
+    expect(buildExecutionDescriptor({ practicalNumber: 2, language: "C", environment: "linux", terminalOs: "windows" }).command).toBe("gcc practical2.c -o practical2 && ./practical2");
+  });
+});

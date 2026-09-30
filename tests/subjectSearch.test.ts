@@ -194,3 +194,19 @@ describe("scoring guards", () => {
     );
   });
 });
+
+
+describe("picker display order", () => {
+  it.each(["AI", "ai", "artificial", "artificial intelligence", "DSA", "DAA", "DBMS", "AI Lab"])("preserves relevance through display and keyboard flattening for %s", (query) => {
+    const ranked = searchSubjects(ENG, query);
+    const displayed = flattenGroups(groupSubjects(ranked, "programming", true));
+    expect(displayed).toEqual(ranked);
+    expect(displayed[0]?.name).toBe(query.match(/^(?:AI|artificial)/i) ? "Artificial Intelligence" : top(query));
+  });
+  it("ranks a weaker custom match below an exact catalog abbreviation", () => {
+    const custom: SubjectOption = { ...ENG[0], name: "AI exercises", abbreviation: null, aliases: [], source: "custom" };
+    const displayed = flattenGroups(groupSubjects(searchSubjects([custom, ...ENG], "AI"), "programming", true));
+    expect(displayed[0].name).toBe("Artificial Intelligence");
+    expect(displayed.some((item) => item.source === "custom")).toBe(true);
+  });
+});

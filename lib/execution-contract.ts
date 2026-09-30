@@ -48,7 +48,7 @@ function commandSeparator(
   terminalOs: TerminalOs | undefined
 ): string {
   if (environment === "cmd") return " && ";
-  return environment === "powershell" || terminalOs === "windows" ? "; " : " && ";
+  return usesWindowsCommands(environment, terminalOs) ? "; " : " && ";
 }
 
 export function buildExecutionDescriptor({
@@ -64,6 +64,19 @@ export function buildExecutionDescriptor({
   const separator = commandSeparator(environment, terminalOs);
 
   switch (language.trim().toLowerCase()) {
+    case "bash":
+    case "shell":
+    case "bash / shell":
+    case "terminal/bash":
+    case "linux commands":
+    case "sh":
+    case "zsh":
+      return { filename: `${base}.sh`, command: `bash ${base}.sh`, inputLines: programInputs };
+    case "powershell":
+      return { filename: `${base}.ps1`, command: `pwsh -File ${base}.ps1`, inputLines: programInputs };
+    case "cmd":
+    case "batch":
+      return { filename: `${base}.cmd`, command: `cmd /c ${base}.cmd`, inputLines: programInputs };
     case "python":
       return { filename: `${base}.py`, command: `python ${base}.py`, inputLines: programInputs };
     case "c": {

@@ -1,8 +1,10 @@
 # LabDraft — Bug Log
 
-Last Updated: 2026-09-28
+Last Updated: 2026-09-30
 
 Append new bugs; never delete resolved entries — update their Status instead.
+
+Current local investigation: the [v2.0.7 candidate record](releases/v2.0.7.md) documents silent-terminal validation, environment rendering, subject ranking, and account-history causes and regression coverage. Production remains v2.0.6; account usage configuration and release verification are still pending.
 
 Template:
 

@@ -116,6 +116,7 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PracticalResult | null>(null);
+  const [saveContext, setSaveContext] = useState<{ subject: string; language: string; prompt: string; metadata: Record<string, unknown> } | null>(null);
 
   // Revealed once the user has tried to submit an invalid form — not on
   // every keystroke, which would flag an empty required field the instant
@@ -205,6 +206,7 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
       if (!result.ok) throw new Error(result.error);
 
       setResult(result.data);
+      setSaveContext({ subject: subject.trim(), language: effectiveLanguage, prompt: aim.trim(), metadata: { practicalNumber, environment: effectiveEnvironment, terminalOs, sections: toRequestSections(sections), source: "generated" } });
       incrementPracticals(1);
     } catch (e) {
       setError(friendlyFetchErrorMessage(e, "Generation failed. Please try again."));
@@ -266,6 +268,7 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
     loading,
     error,
     result,
+    saveContext,
     canGenerate,
     fieldErrors,
     submitAttempted,

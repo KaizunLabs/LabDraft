@@ -1,6 +1,6 @@
 import { generateCompletion, generateParsed } from "@/lib/ai/client";
 import { createDeadline } from "@/lib/deadline";
-import { recordSignedInUsage } from "@/lib/auth/usage";
+import { prepareGenerationUsage } from "@/lib/auth/generation";
 import { startTimer } from "@/lib/timing";
 import {
   acquireSpendAndConcurrency,
@@ -100,6 +100,9 @@ export async function POST(req: Request) {
     return jsonError(validated.error, validated.status);
   }
 
+  const usage = await prepareGenerationUsage(req, true);
+  if (usage.denial) return usage.denial;
+
   const spend = await acquireSpendAndConcurrency(ip);
   timer.mark("preflight_spend");
   if (!spend.ok) {
@@ -118,7 +121,7 @@ export async function POST(req: Request) {
         const sandboxResult = await runInSandbox(language, code ?? "", programInputs ?? "");
         timer.mark("sandbox");
         if (sandboxResult.ok) {
-          void recordSignedInUsage(req, { codeStudioRuns: 1 });
+          await usage.complete();
           timer.done("code-studio:sandbox_ok");
           return apiJson({ output: sandboxResult.output, engine: "sandbox" }, 200);
         }
@@ -174,7 +177,7 @@ Task:
 
       const output = aiResult.content.trim();
       timer.done("code-studio:simulate_ai_ok");
-      void recordSignedInUsage(req, { codeStudioRuns: 1 });
+      await usage.complete();
       return apiJson({ output, engine: "ai" }, 200);
     }
 
@@ -216,11 +219,11 @@ Rules:
 
     if (!aiResult.ok) {
       timer.done("code-studio:generate_ai_failed");
-      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected);
+      return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected, aiResult.invalidOutput);
     }
 
     timer.done("code-studio:generate_ok");
-    void recordSignedInUsage(req, { codeStudioRuns: 1 });
+    await usage.complete();
     return apiJson(aiResult.data, 200);
   } catch (err) {
     timer.done("code-studio:error");

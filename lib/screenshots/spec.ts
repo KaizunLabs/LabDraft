@@ -8,6 +8,7 @@
  */
 import {
   GUI_APPS,
+  isTerminalEnvironment,
   isTerminalOs,
   MAX_FIGURES_PER_PRACTICAL,
   PRACTICAL_SECTIONS,
@@ -156,7 +157,9 @@ export function parseScreenshotSpec(raw: unknown): ScreenshotSpec | null {
       // historical macOS chrome. The USER's choice is applied downstream by
       // withTerminalOs, so it wins over whatever the model happened to say.
       const os = isTerminalOs(r.os) ? r.os : undefined;
-      return { tool: "terminal", variant, command, stdout: str(r.stdout) ?? "", os };
+      const environment = isTerminalEnvironment(r.environment as ResolvedPracticalEnvironment)
+        ? r.environment as Exclude<ResolvedPracticalEnvironment, "ide"> : undefined;
+      return { tool: "terminal", variant, command, stdout: str(r.stdout) ?? "", os, ...(environment ? { environment } : {}) };
     }
     case "nmap": {
       const target = reqStr(r.target);
@@ -285,6 +288,7 @@ export function deriveTerminalSpec(
   return {
     tool: "terminal",
     variant: environment === "kali" ? "kali" : "linux",
+    environment,
     command: step.command,
     stdout: step.observation,
     os
@@ -317,5 +321,6 @@ export function resolveStepScreenshotSpec(
   os?: TerminalOs
 ): ScreenshotSpec | null {
   if (!step.screenshotHint) return null;
-  return withTerminalOs(step.screenshot ?? deriveTerminalSpec(step, environment, os), os);
+  const spec = step.screenshot ?? deriveTerminalSpec(step, environment, os);
+  return withTerminalOs(spec.tool === "terminal" ? { ...spec, environment } : spec, os);
 }

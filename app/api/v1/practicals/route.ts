@@ -65,18 +65,19 @@ export async function POST(req: Request) {
     const supabase = createClient();
     const saved = await savePractical(supabase, auth.viewer.userId!, validated.data);
 
-    // Bookkeeping is deliberately after the write and never awaited: a failure
-    // to record usage or an audit line must not fail a save the user already
-    // completed.
-    void recordUsage(auth.viewer, auth.subject, { saves: 1 });
-    recordAuditEventAsync("practical_saved", {
-      ...auditContextFromRequest(req),
-      userId: auth.viewer.userId,
-      targetId: String(saved.id),
-      metadata: { lab_type: validated.data.labType, title: validated.data.title }
-    });
+    // Await bounded, best-effort accounting after a new write. A repeated
+    // save returns the original record without charging another save unit.
+    if (saved.newlyCreated) {
+      await recordUsage(auth.viewer, auth.subject, { saves: 1 });
+      recordAuditEventAsync("practical_saved", {
+        ...auditContextFromRequest(req),
+        userId: auth.viewer.userId,
+        targetId: String(saved.id),
+        metadata: { lab_type: validated.data.labType, title: validated.data.title }
+      });
+    }
 
-    return apiSuccess(saved, undefined, 201);
+    return apiSuccess(saved, undefined, saved.newlyCreated ? 201 : 200);
   } catch (err) {
     console.error("[LabDraft API] practical save failed:", err);
     return apiError("Could not save that practical. Please try again.", 500, "save_failed");

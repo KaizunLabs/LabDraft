@@ -56,6 +56,7 @@ export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GeneralPracticalResult | null>(null);
+  const [saveContext, setSaveContext] = useState<{ title: string; subject: string; prompt: string; metadata: Record<string, unknown> } | null>(null);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [referenceProfile, setReferenceProfile] = useState<ReferenceProfile | undefined>(undefined);
 
@@ -106,6 +107,7 @@ export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
       if (!parsed.ok) throw new Error(parsed.error);
 
       setResult(parsed.data);
+      setSaveContext({ title: title.trim(), subject, prompt: aim.trim() || title.trim(), metadata: { practicalNumber, category, source: "generated" } });
       incrementPracticals(1);
     } catch (e) {
       setError(friendlyFetchErrorMessage(e, "Generation failed. Please try again."));
@@ -139,6 +141,7 @@ export function useGeneralPracticalForm(initial?: GeneralPracticalFormInitial) {
     loading,
     error,
     result,
+    saveContext,
     canGenerate,
     fieldErrors,
     submitAttempted,
