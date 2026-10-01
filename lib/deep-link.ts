@@ -19,6 +19,7 @@ import {
 import type { PracticalLabType } from "./lab-types";
 import { isKnownTechnology } from "./technologies";
 import { CODE_STUDIO_PARAMS, PRACTICAL_PARAMS, type PracticalEntryMode } from "./search-index";
+import { CATALOG_SUBJECTS } from "./subjects/catalog";
 
 /** Minimal shape shared by `URLSearchParams` and Next's
  *  `ReadonlyURLSearchParams`, so this module needs neither. */
@@ -31,6 +32,7 @@ export type PracticalDeepLink = {
   mode: PracticalEntryMode | null;
   /** Only a built-in language; "Other" and unknown values are dropped. */
   language: PracticalLanguage | null;
+  programmingSubject: string | null;
   general: GeneralSelection | null;
 };
 
@@ -42,6 +44,13 @@ function readLanguage(value: string | null): PracticalLanguage | null {
   if (!value) return null;
   const match = (PRACTICAL_LANGUAGES as readonly string[]).find((l) => l !== "Other" && l === value);
   return (match as PracticalLanguage | undefined) ?? null;
+}
+
+function readProgrammingSubject(value: string | null): string | null {
+  if (!value) return null;
+  return CATALOG_SUBJECTS.some((subject) => subject.labType === "programming" && subject.name === value)
+    ? value
+    : null;
 }
 
 /** Resolves category+subject, tolerating a subject supplied without its
@@ -76,6 +85,7 @@ export function readPracticalDeepLink(params: ParamReader): PracticalDeepLink {
     labType: typeParam === "general" ? "general" : typeParam === "programming" ? "programming" : null,
     mode: readMode(params.get(PRACTICAL_PARAMS.mode)),
     language: readLanguage(params.get(PRACTICAL_PARAMS.language)),
+    programmingSubject: readProgrammingSubject(params.get(PRACTICAL_PARAMS.subject)),
     general: resolveGeneralSelection(
       params.get(PRACTICAL_PARAMS.category),
       params.get(PRACTICAL_PARAMS.subject)

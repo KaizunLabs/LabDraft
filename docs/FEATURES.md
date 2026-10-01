@@ -1,14 +1,14 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-09-30
+Last Updated: 2026-10-01
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
 
-### v2.0.7 candidate boundary
+### v2.0.7 release boundary
 
 The local candidate exposes explicit Save for completed Engineering/General single and bulk practicals. Generation and downloads do not automatically save. Dashboard Recent Saved Practicals and Favorites read the existing private Library; saved viewers preserve structured content and reuse PDF/DOCX exporters. Cloud saving, favorites, reload, and sign-out/sign-in persistence were verified locally against the existing Supabase project with disposable records, which were moved to recoverable Trash afterward.
 
-The candidate adds a UTC monthly generation total and awaits successful generation accounting. Live usage increments remain unverified until the server usage credential is configured. These changes are not yet production-deployed; see [candidate verification](releases/v2.0.7.md).
+v2.0.7 also expands search and subjects, adds interactive-program input controls and validation, improves progress truthfulness, and refreshes the homepage Library/preview behavior. Live usage increments remain unavailable until the server usage credential is configured; see [release verification](releases/v2.0.7.md).
 
 ---
 
@@ -59,6 +59,7 @@ Generates comprehensive practical manuals for engineering, computer science, and
 - **Execution Contract**: Accepted code, filename, Java public class, compile/run command, represented stdin, preview, and exports share one canonical descriptor.
 - **Algorithm Analysis**: Selecting Algorithm requests assumptions, time and space complexity (auxiliary versus stored answers), and normal/edge-case test counts. Preview, PDF, and DOCX preserve these optional fields.
 - **Output Verification**: For supported single-language Code + Output requests, a configured Piston sandbox replaces model output with captured stdout after successful execution. An unavailable executor leaves expected output explicitly unverified; compiler/runtime failures do not become program output.
+- **Program Input Behavior**: Auto mode requires runtime input for app-like aims such as calculators and menus while preserving self-contained algorithm demonstrations. User input and Fixed sample modes let the student override that choice. Interactive candidates that hard-code the example are rejected before export.
 - **Tool/Evidence Consistency**: Terminal practicals reject split Metasploit state, HTTP status presented as exploit proof, absolute fabricated success claims, and tool/command screenshot mismatches. One bounded regeneration is allowed; unresolved candidates fail explicitly.
 - **Diagram Scope**: Multi-algorithm subset/permutation/N-Queens practicals require matching algorithm-specific diagram labels, but the user must still review the arrows and content.
 - **Terminal Output Skins**: Output figures support explicit **macOS** and **Windows Terminal** visual styles. The current default remains macOS; an explicit user choice wins over reference/default inference.
@@ -76,7 +77,8 @@ Files involved:
 
 A fast typeahead selector for Engineering Lab Manual generation:
 
-- **Catalog Index**: Searches 268 global subjects across 18 branches (`lib/subjects/catalog.ts`).
+- **Catalog Index**: Searches 278 global subjects across 18 branches (`lib/subjects/catalog.ts`).
+- **Language Suggestions**: Committing an unambiguous catalog subject can suggest C, C++, Java, Python or SQL. Manual language changes remain authoritative.
 - **Smart Matching**: Matches on exact subject names, standard abbreviations (e.g. `DAA`, `OOP`, `SEPM`, `DSA`), and hidden search aliases.
 - **Custom User Subjects**: Users can create custom subjects saved locally in `localStorage` or synced to their account via Supabase.
 - **Commit Semantics**: Pointer/touch selection commits and closes immediately without a focus-triggered reopen; Arrow keys, Enter, Escape, and later focus remain usable.

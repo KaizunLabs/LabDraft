@@ -87,6 +87,20 @@ describe("validateGenerateInput", () => {
     expect(withoutInputs.ok).toBe(true);
     if (withoutInputs.ok) expect(withoutInputs.data.programInputs).toBeUndefined();
   });
+
+  it("accepts input behavior settings and defaults unknown values to auto", () => {
+    const interactive = validateGenerateInput({ ...valid, programInputMode: "interactive" });
+    expect(interactive.ok).toBe(true);
+    if (interactive.ok) expect(interactive.data.programInputMode).toBe("interactive");
+
+    const fixed = validateGenerateInput({ ...valid, programInputMode: "fixed" });
+    expect(fixed.ok).toBe(true);
+    if (fixed.ok) expect(fixed.data.programInputMode).toBe("fixed");
+
+    const fallback = validateGenerateInput({ ...valid, programInputMode: "unsafe-value" });
+    expect(fallback.ok).toBe(true);
+    if (fallback.ok) expect(fallback.data.programInputMode).toBe("auto");
+  });
 });
 
 describe("validateCodeStudioInput", () => {

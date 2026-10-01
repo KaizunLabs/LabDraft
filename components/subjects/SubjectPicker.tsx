@@ -33,6 +33,7 @@ export default function SubjectPicker({
   labType,
   value,
   onChange,
+  onSelect,
   customSubjects = [],
   onAdd,
   invalid = false,
@@ -43,6 +44,8 @@ export default function SubjectPicker({
   labType: PracticalLabType;
   value: string;
   onChange: (next: string) => void;
+  /** Called only when a catalog/custom row is committed, not on free typing. */
+  onSelect?: (subject: SubjectOption) => void;
   /** The user's own subjects — from their account, or localStorage when signed out. */
   customSubjects?: SubjectOption[];
   /** When provided, an unmatched query offers to become a new custom subject. */
@@ -114,27 +117,31 @@ export default function SubjectPicker({
   }, [activeIndex, open, groups]);
 
   const commit = useCallback(
-    (next: string) => {
-      onChange(next);
-      setQuery(next);
+    (subject: SubjectOption) => {
+      onChange(subject.name);
+      onSelect?.(subject);
+      setQuery(subject.name);
       setOpen(false);
       refocusAfterCommit();
     },
-    [onChange, refocusAfterCommit]
+    [onChange, onSelect, refocusAfterCommit]
   );
 
   const add = useCallback(
     (name: string) => {
       onAdd?.(name);
-      commit(name);
+      onChange(name);
+      setQuery(name);
+      setOpen(false);
+      refocusAfterCommit();
     },
-    [onAdd, commit]
+    [onAdd, onChange, refocusAfterCommit]
   );
 
   const selectIndex = useCallback(
     (index: number) => {
       if (index === addIndex) add(trimmed);
-      else if (flat[index]) commit(flat[index].name);
+      else if (flat[index]) commit(flat[index]);
     },
     [addIndex, add, trimmed, flat, commit]
   );
@@ -187,7 +194,7 @@ export default function SubjectPicker({
       // Tab commits the highlighted row and moves on, which is what a user
       // expects from an autocomplete; it must not leave the list open behind
       // them.
-      if (rowCount > 0 && activeIndex < flat.length) commit(flat[activeIndex].name);
+      if (rowCount > 0 && activeIndex < flat.length) commit(flat[activeIndex]);
       setOpen(false);
     }
   }

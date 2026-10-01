@@ -9,6 +9,8 @@ import {
   type TerminalOs
 } from "./ai-types";
 import { isReferenceProfile, type ReferenceProfile } from "./reference-profile";
+import { isProgramInputMode } from "./program-input";
+import type { ProgramInputMode } from "./ai-types";
 import {
   isKnownGeneralSubject,
   getGeneralCategory,
@@ -373,6 +375,7 @@ export type GenerateInput = {
   language: string;
   sections: PracticalSection[];
   programInputs?: string;
+  programInputMode: ProgramInputMode;
   additionalInstructions?: string;
   environment: PracticalEnvironment;
   terminalOs?: TerminalOs;
@@ -480,6 +483,10 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
     programInputs = raw.programInputs;
   }
 
+  const programInputMode: ProgramInputMode = isProgramInputMode(raw.programInputMode)
+    ? raw.programInputMode
+    : "auto";
+
   let additionalInstructions: string | undefined;
   if (raw.additionalInstructions !== undefined) {
     if (
@@ -512,6 +519,7 @@ export function validateGenerateInput(body: unknown): { ok: true; data: Generate
       language,
       sections,
       programInputs,
+      programInputMode,
       additionalInstructions,
       environment,
       terminalOs,

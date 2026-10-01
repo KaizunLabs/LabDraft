@@ -17,6 +17,7 @@ import { MAX_GENERAL_TITLE_LENGTH } from "@/lib/general-practical";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
 import type { BulkGeneralPracticalGenerationState } from "@/hooks/useBulkGeneralPracticalGeneration";
+import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import type { BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
 import { GENERAL_CATEGORIES, getGeneralCategory } from "@/lib/general-practical";
 import { failedBulkManifestItems, type ManualSectionKey } from "@/lib/practicals/bulk-manifest";
@@ -97,6 +98,7 @@ export default function GeneralBulkForm({
   const subjectOptions = subjects.map((s) => ({ value: s, label: s }));
   const categoryLabel = getGeneralCategory(bulkCategory)?.label ?? bulkCategory;
   const resultPanelHeading = bulkPanelHeading(bulkCompletion, bulkGenerating);
+  const elapsedSeconds = useElapsedSeconds(bulkGenerating);
   const recoveryItems = failedBulkManifestItems(batchManifest);
 
   return (
@@ -241,7 +243,8 @@ export default function GeneralBulkForm({
               <span className="font-medium text-ld-text2">
                 {bulkProgress.phase === "pausing"
                   ? `Generating practical ${bulkProgress.current} of ${bulkProgress.total}... (pausing briefly between requests)`
-                  : `Generating practical ${bulkProgress.current} of ${bulkProgress.total}...`}
+                  : `Generating practical ${bulkProgress.current} of ${bulkProgress.total}...`}{" "}
+              <span className="font-normal">({elapsedSeconds}s elapsed)</span>
               </span>
               <span className="shrink-0 font-semibold text-ld-accent">
                 {Math.round((Math.max(0, bulkProgress.current - 1) / bulkProgress.total) * 100)}%

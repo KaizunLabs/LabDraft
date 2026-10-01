@@ -27,6 +27,9 @@ import { generateParsed } from "@/lib/ai/client";
 import { createDeadline, remainingMs } from "@/lib/deadline";
 import { executeInSandbox } from "@/lib/piston";
 import { practicalDisplayTitle } from "@/lib/export-text";
+import {
+  resolveProgramInputBehavior
+} from "@/lib/program-input";
 import { qualityRepairInstructions, validateToolDependentPractical } from "@/lib/practical-quality";
 import { prepareGenerationUsage } from "@/lib/auth/generation";
 import { startTimer } from "@/lib/timing";
@@ -46,6 +49,12 @@ import {
 } from "@/lib/api-security";
 
 export const maxDuration = 60;
+
+type GeneratedPractical = PracticalResult & {
+  /** Private model-supplied stdin used for sandbox verification, removed
+   * before the response is returned to the browser. */
+  verificationInput?: string;
+};
 
 /** Descriptions injected into the schema per section, keyed by the JSON field
  *  name. Excludes `steps` — it's never a direct section->field target (see
@@ -121,7 +130,8 @@ function buildResponseSchema(
   useFigures: boolean,
   /** Non-null only for a multi-technology practical that requested Code. */
   codeTechnologies: string[] | null,
-  includeAnalysis: boolean
+  includeAnalysis: boolean,
+  includeVerificationInput: boolean
 ): string {
   const lines = ['  "title": string (concise practical title, 3-10 words, no numbering)'];
   lines.push(...fields.map((f) => {
@@ -147,6 +157,11 @@ function buildResponseSchema(
     lines.push('  "assumptions": array of 0-6 concise strings');
     lines.push(`  "complexityAnalysis": ${COMPLEXITY_SCHEMA_HINT}`);
     lines.push(`  "testCases": ${TEST_CASES_SCHEMA_HINT}`);
+  }
+  if (includeVerificationInput) {
+    lines.push(
+      '  "verificationInput": string (newline-separated stdin values that exercise the interactive program; no labels or commentary)'
+    );
   }
   if (useFigures) lines.push(`  "figures": ${FIGURES_SCHEMA_HINT}`);
   return `{\n${lines.join(",\n")}\n}`;
@@ -307,14 +322,16 @@ function makeParser(
     practicalNumber: number;
     problemStatement: string;
     programInputs: string[];
+    requireInteractiveInput: boolean;
+    needsVerificationInput: boolean;
     environment: ReturnType<typeof resolveEffectiveEnvironment>;
     terminalOs?: import("@/lib/ai-types").TerminalOs;
   }
 ) {
-  return function parsePracticalResult(content: string): PracticalResult | null {
+  return function parsePracticalResult(content: string): GeneratedPractical | null {
     const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
-    const result: PracticalResult = {};
+    const result: GeneratedPractical = {};
     result.title = typeof parsed.title === "string" && parsed.title.trim()
       ? parsed.title.trim().replace(/^\d+[.)]\s*/, "").slice(0, 100)
       : practicalDisplayTitle(undefined, typeof parsed.aim === "string" ? parsed.aim : options.problemStatement);
@@ -354,6 +371,17 @@ function makeParser(
       result.complexityAnalysis = complexityAnalysis;
       result.testCases = testCases;
     }
+    if (options.needsVerificationInput) {
+      if (
+        typeof parsed.verificationInput !== "string" ||
+        !parsed.verificationInput.trim() ||
+        parsed.verificationInput.length > 1000
+      ) {
+        console.warn("[LabDraft validation] missing or invalid verification input");
+        return null;
+      }
+      result.verificationInput = parsed.verificationInput.trim();
+    }
     // Figures are strictly additive: a malformed or absent `figures` array
     // costs the figures only, never the practical (unlike `steps`, which is
     // the Output section itself and so must parse or retry). Anchors to
@@ -369,11 +397,14 @@ function makeParser(
 
     result.problemStatement = options.problemStatement.trim();
     const code = result.code ?? result.codeBlocks?.map((block) => block.code).join("\n\n");
+    const verificationInputs = options.programInputs.length > 0
+      ? options.programInputs
+      : parseProgramInputLines(result.verificationInput);
     const execution = buildExecutionDescriptor({
       practicalNumber: options.practicalNumber,
       language,
       code,
-      programInputs: options.programInputs,
+      programInputs: verificationInputs,
       environment: options.environment,
       terminalOs: options.terminalOs
     });
@@ -388,7 +419,8 @@ function makeParser(
     const validation = validateProgrammingLab(result, {
       language,
       sections: requestedSections,
-      programInputs: options.programInputs
+      programInputs: options.requireInteractiveInput ? verificationInputs : options.programInputs,
+      requireInteractiveInput: options.requireInteractiveInput
     });
     if (!validation.passed) {
       console.warn("[LabDraft validation] rejected sections:", validation.issues.map((issue) => `${issue.section ?? "result"}:${issue.code}`).join(","));
@@ -448,6 +480,7 @@ export async function POST(req: Request) {
       language,
       sections,
       programInputs,
+      programInputMode,
       additionalInstructions,
       environment,
       terminalOs,
@@ -463,6 +496,12 @@ export async function POST(req: Request) {
 
     const resolvedEnvironment = resolveEffectiveEnvironment(environment, language, subject);
     const useSteps = wantsOutput && isTerminalEnvironment(resolvedEnvironment);
+    const programInputBehavior = inputLines.length > 0
+      ? "interactive"
+      : resolveProgramInputBehavior(programInputMode, aim);
+    const requireInteractiveInput =
+      wantsCode && !isTerminalEnvironment(resolvedEnvironment) && programInputBehavior === "interactive";
+    const needsVerificationInput = requireInteractiveInput && inputLines.length === 0;
     // Figures are offered in every environment. In a terminal practical the
     // per-step screenshots already carry the tool windows, so figures there
     // are for the things steps can't express (a summary table, a topology
@@ -478,7 +517,8 @@ export async function POST(req: Request) {
       useSteps,
       useFigures,
       codeTechnologies,
-      includeAnalysis
+      includeAnalysis,
+      needsVerificationInput
     );
 
     const WRITING_PERSPECTIVES = [
@@ -554,6 +594,19 @@ export async function POST(req: Request) {
     }
     if (wantsCode) {
       requirements.push("The code must compile/run as appropriate for the chosen language.");
+      if (requireInteractiveInput) {
+        requirements.push(
+          "This is an interactive program. Read the user's operation-specific values at runtime using the chosen language's standard input APIs; validate invalid input and keep prompts, calculations, and output internally consistent. Do not replace user input with hard-coded operands or a one-off arithmetic demonstration."
+        );
+        requirements.push(
+          "For calculator, converter, menu, banking, booking, inventory, quiz, game, or management-system tasks, implement the requested workflow rather than a single fixed example. Include meaningful choices, ordinary validation, and a repeat/exit path when the task naturally represents a reusable application."
+        );
+        if (needsVerificationInput) {
+          requirements.push(
+            'The "verificationInput" value is private newline-separated stdin for the generated program. Supply enough values to complete one meaningful operation and exit cleanly. The code must read those values. If Output was requested, "expectedOutput" must match that exact run, including prompts.'
+          );
+        }
+      }
       requirements.push(
         "Do not rely on unstated input-domain assumptions. Either enforce important constraints in code or state them clearly in a requested prose section; handle ordinary edge cases such as empty input and equal endpoints when they are valid for the problem."
       );
@@ -611,6 +664,9 @@ export async function POST(req: Request) {
         requirements.push(
           'Use the provided Program Inputs, in order, as the runtime input values the code/task reads (e.g. via input() or a scanner). The "expectedOutput" must reflect what would actually happen with those exact values — include any prompts and echoed input if the language/task would normally show them.'
         );
+      } else if (requireInteractiveInput) {
+        // The interactive requirements above already define the private
+        // verification input and its relationship to expectedOutput.
       } else if (wantsCode) {
         requirements.push(
           "No Program Inputs were supplied. Generate a deterministic, self-contained sample that does not block waiting for stdin; embed representative sample values in the program and make expectedOutput match them exactly."
@@ -715,11 +771,13 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       practicalNumber,
       problemStatement: aim,
       programInputs: inputLines,
+      requireInteractiveInput,
+      needsVerificationInput,
       environment: resolvedEnvironment,
       terminalOs
     });
     let activePrompt = prompt;
-    let generated: PracticalResult | null = null;
+    let generated: GeneratedPractical | null = null;
 
     // A valid JSON response is not automatically a valid program. Supported
     // code is executed after parsing; one failed candidate may be regenerated
@@ -760,7 +818,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       const executionResult = await executeInSandbox(
         language,
         result.code,
-        inputLines.join("\n"),
+        (inputLines.length > 0 ? inputLines.join("\n") : result.verificationInput ?? ""),
         result.execution?.filename
       );
       timer.mark("sandbox_verification");
@@ -811,6 +869,7 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
       if (figures?.length) generated.figures = figures;
       else delete generated.figures;
     }
+    delete generated.verificationInput;
 
     // One successful logical request consumes one account generation unit,
     // including each bulk item; internal provider attempts do not add units.

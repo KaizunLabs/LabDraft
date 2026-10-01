@@ -1,17 +1,17 @@
 # LabDraft — Database Schema
 
-Last Updated: 2026-09-30
+Last Updated: 2026-10-01
 
-Supabase Postgres. Eight primary tables in `public`, three Storage buckets, 14 migrations, and Row Level Security (RLS) forced throughout.
+Supabase Postgres. Eight primary tables in `public`, three Storage buckets, 15 migrations, and Row Level Security (RLS) forced throughout.
 
 The guiding rule: **the database is the access boundary, not the application.**
 Every table denies by default, and each policy re-opens exactly one operation for exactly one subject. A bug in a route handler cannot read another user's rows, because Postgres refuses.
 
 Production activity is maintained by a daily, protected Vercel Cron request that performs one minimal read through the existing anonymous/RLS client. It creates no users or sessions, writes no rows, and does not require the service-role key.
 
-## v2.0.7 candidate accounting and save contract
+## v2.0.7 database changes
 
-No schema, migration, RLS, grants, or storage changes are required. Existing `usage_counters`, `increment_usage`, `saved_practicals`, and `latest_practicals` support the candidate.
+The accounting and save work continues to use the existing `usage_counters`, `increment_usage`, `saved_practicals`, and `latest_practicals` objects. Migration 015 is an additive catalog-data migration: it inserts ten global subject rows and does not alter tables, RLS, grants, functions, storage, or existing rows.
 
 - Each successful Engineering/General logical request counts one generation, including each successful bulk item. Invalid requests, failed responses, and manual completion do not increment it. A successful user-initiated retry counts as a new logical request; internal provider retry/failover does not double-count. Code Studio counts its successful runs separately.
 - Writes use the server-only service-role client and the existing atomic RPC, with a 2.5-second bound. Accounting is best-effort: an unavailable writer must not discard a generated result. Live accounting requires secure credential configuration and before/after verification; historical unrecorded generation counts cannot be reconstructed from saved items.
@@ -168,7 +168,7 @@ erDiagram
 
 ---
 
-## Migration History (14 Migrations)
+## Migration History (15 Migrations)
 
 All migrations live in `supabase/migrations/` with exact matching rollback scripts in `supabase/migrations/rollback/`.
 
@@ -196,18 +196,19 @@ application row, schema object, grant, policy, or Auth setting changed.
 | 012 | `20260727150000_revision_support.sql` | Revision history & diff | Lineage lookup function, revision recovery helpers |
 | 013 | `20260727160000_library_support.sql` | Library UX helpers | Favourites toggling, `last_opened_at` tracking |
 | 014 | `20260807120000_subject_catalog.sql` | Subject Catalog & custom subjects | `subject_branches` (18 branches), `subjects` (268 global rows), custom subject ownership model, RLS rules |
+| 015 | `20261001053733_expand_subject_catalog.sql` | Subject catalog expansion | 10 additive global rows for image processing, Python OOP, cybersecurity, privacy, cloud, IoT, and AI security |
 
 ---
 
-## Detailed Breakdown: Subject Catalog (Migration 014)
+## Detailed Breakdown: Subject Catalog (Migrations 014–015)
 
-Migration 014 establishes the global catalog and user-custom subject model:
+Migration 014 establishes the global catalog and user-custom subject model. Migration 015 adds ten global subjects without changing that model:
 
 1. **`subject_branches`**:
    - 18 core branches (e.g. Computer Science, Information Technology, Electrical & Electronics, Mechanical, Applied Sciences, Life Sciences).
    - Global read access for all authenticated and anonymous users (`user_id` not applicable).
 2. **`subjects`**:
-   - Stores 268 global verified subjects seeded with official codes, search aliases (e.g. `DAA`, `OOP`, `SEPM`, `DSA`), and recommended section sets.
+   - Stores 278 global verified subjects seeded with official codes, search aliases (e.g. `DAA`, `OOP`, `SEPM`, `DSA`), and recommended section sets.
    - **Nullable Ownership Model**:
      - Global rows have `user_id IS NULL` and `is_custom = false`.
      - User custom subjects have `user_id = auth.uid()` and `is_custom = true`.

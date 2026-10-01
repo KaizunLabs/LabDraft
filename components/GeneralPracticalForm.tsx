@@ -64,7 +64,7 @@ export default function GeneralPracticalForm({
   } = form;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
-  const { stages, showStages } = useGenerationProgress(phase, "general-practical");
+  const { stages, showStages, elapsedSeconds } = useGenerationProgress(phase, "general-practical");
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   const subjects = getGeneralCategory(category)?.subjects ?? [];
@@ -271,7 +271,11 @@ export default function GeneralPracticalForm({
 
         <div className="mt-6">
           {showStages ? (
-            <GenerationProgress stages={stages} phase={phase === "success" ? "success" : "loading"} />
+            <GenerationProgress
+              stages={stages}
+              phase={phase === "success" ? "success" : "loading"}
+              note={elapsedSeconds + "s elapsed"}
+            />
           ) : null}
 
           {phase === "error" && error ? (

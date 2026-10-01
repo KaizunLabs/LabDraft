@@ -1,6 +1,6 @@
 # LabDraft Documentation Index
 
-Last Updated: 2026-09-30
+Last Updated: 2026-10-01
 
 Welcome to the LabDraft engineering and product documentation. Use the guide below to find the specific documentation file for your task:
 
@@ -11,14 +11,14 @@ Welcome to the LabDraft engineering and product documentation. Use the guide bel
 | File | Canonical Domain & Purpose |
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | **System Architecture & Design**: Tech stack, folder tree, main React components, AI Gateway pipeline, bulk modes, Supabase Auth architecture, API endpoints table, and PDF/DOCX export flows. |
-| [`DATABASE.md`](DATABASE.md) | **Database & Security Schema**: Supabase Postgres ER diagram, 14 SQL migrations breakdown, subject catalog, Row Level Security (RLS) rules, column security guards, and test harness (`npm run test:db`). |
+| [`DATABASE.md`](DATABASE.md) | **Database & Security Schema**: Supabase Postgres ER diagram, 15 SQL migrations breakdown, subject catalog, Row Level Security (RLS) rules, column security guards, and test harness (`npm run test:db`). |
 | [`FEATURES.md`](FEATURES.md) | **Product Feature Specifications**: Current source-backed capabilities, including v2.0.3 permanent bulk manifests, failure recovery, evidence validation, and reserved-page export behavior. |
 | [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) | **Accepted Limitations & Constraints**: Technical and operational constraints (AI provider limits, Fast vs. Accurate bulk trade-offs, Piston sandbox status, client-side PDF export memory usage). |
 | [`BUGS.md`](BUGS.md) | **Bug Log & Historical Fixes**: Append-only log of reported issues, root causes, fixes, and verification status. |
 | [`ROADMAP.md`](ROADMAP.md) | **Forward Developer Backlog**: Forward-looking roadmap for remaining workstation, export, execution, and collaboration work. |
 | [`CHANGELOG.md`](CHANGELOG.md) | **Version History**: Immutable historical record of past releases and shipped updates. |
-| [`releases/v2.0.7.md`](releases/v2.0.7.md) | **Unreleased Candidate**: Local reliability/account-history changes, verification, and remaining release prerequisites. |
-| [`releases/v2.0.6.md`](releases/v2.0.6.md) | **Current Release Record**: Shipped bulk input and capacity recovery fixes. |
+| [`releases/v2.0.7.md`](releases/v2.0.7.md) | **Current Release Record**: Search, input-quality, catalog, library-link, preview, and reliability updates. |
+| [`releases/v2.0.6.md`](releases/v2.0.6.md) | **Previous Release Record**: Shipped bulk input and capacity recovery fixes. |
 | [`releases/v2.0.3.md`](releases/v2.0.3.md) | **Historical Release Record**: DAA/MFW reliability work and Supabase/Vercel reconciliation. |
 | [`releases/v2.0.2.md`](releases/v2.0.2.md) | **Earlier Release Record**: Scope and verification for v2.0.2. |
 | [`archive/`](archive/) | **Historical Audits & Snapshots**: Dated audits, the 2026-08-13 state snapshot, and legacy release notes retained for provenance rather than current guidance. |

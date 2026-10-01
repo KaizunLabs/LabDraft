@@ -209,6 +209,40 @@ describe("POST /api/generate — terminal environment steps", () => {
     expect(body.steps).toBeUndefined();
     expect(body.expectedOutput).toBe("Pushed: 10\nPushed: 20\nPopped: 20");
   });
+
+  it("requires real runtime input for a calculator in auto mode", async () => {
+    const { POST } = await import("@/app/api/generate/route");
+
+    vi.mocked(generateParsed).mockImplementationOnce(async (prompt, _opts, parse) => {
+      expect(prompt).toContain('"verificationInput"');
+      expect(prompt).toContain("Do not replace user input with hard-coded operands");
+      const parsed = parse(JSON.stringify({
+        aim: "Build an interactive calculator.",
+        code: "import java.util.Scanner; class Main { public static void main(String[] args) { Scanner in = new Scanner(System.in); System.out.println(in.nextInt() + in.nextInt()); } }",
+        verificationInput: "12\n7"
+      }));
+      return parsed !== null ? { ok: true, data: parsed } : { ok: false, timedOut: false };
+    });
+
+    const response = await POST(
+      makeRequest(
+        {
+          subject: "Java Programming",
+          practicalNumber: 1,
+          aim: "Build a complex calculator in Java.",
+          language: "Java",
+          sections: ["aim", "code"],
+          programInputMode: "auto"
+        },
+        "203.0.113.24"
+      )
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { code?: string; verificationInput?: string };
+    expect(body.code).toContain("Scanner");
+    expect(body.verificationInput).toBeUndefined();
+  });
 });
 
 

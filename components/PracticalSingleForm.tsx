@@ -50,6 +50,7 @@ export default function PracticalSingleForm({
   const {
     subject,
     setSubject,
+    selectSubject,
     practicalNumber,
     setPracticalNumber,
     aim,
@@ -76,8 +77,8 @@ export default function PracticalSingleForm({
     attachScreenshot,
     autoAttachScreenshot,
     removeScreenshot,
-    showProgramInputs,
-    setShowProgramInputs,
+    programInputMode,
+    setProgramInputMode,
     programInputs,
     setProgramInputs,
     additionalInstructions,
@@ -117,7 +118,7 @@ export default function PracticalSingleForm({
   const exportResult = result ? (includeScreenshots ? result : stripFigures(result)) : null;
 
   const phase: GenerationPhase = loading ? "loading" : error ? "error" : result ? "success" : "idle";
-  const { stages, showStages } = useGenerationProgress(phase, "programming-lab");
+  const { stages, showStages, elapsedSeconds } = useGenerationProgress(phase, "programming-lab");
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
   return (
@@ -162,6 +163,7 @@ export default function PracticalSingleForm({
               inputId="single-subject"
               value={subject}
               onChange={setSubject}
+              onSelect={selectSubject}
               customSubjects={customSubjects}
               onAdd={addSubject}
               invalid={showFieldError("subject")}
@@ -303,8 +305,8 @@ export default function PracticalSingleForm({
 
                     <ProgramInputsField
                       idPrefix="single-program-inputs"
-                      enabled={showProgramInputs}
-                      onToggle={setShowProgramInputs}
+                      mode={programInputMode}
+                      onModeChange={setProgramInputMode}
                       value={programInputs}
                       onChange={setProgramInputs}
                     />
@@ -391,7 +393,11 @@ export default function PracticalSingleForm({
 
         <div className="mt-6">
           {showStages ? (
-            <GenerationProgress stages={stages} phase={phase === "success" ? "success" : "loading"} />
+            <GenerationProgress
+              stages={stages}
+              phase={phase === "success" ? "success" : "loading"}
+              note={elapsedSeconds + "s elapsed"}
+            />
           ) : null}
 
           {phase === "error" && error ? (

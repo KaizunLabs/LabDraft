@@ -1,9 +1,14 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-09-30
+Last Updated: 2026-10-01
 
-## v2.0.7 candidate changes (not deployed)
+## v2.0.7 changes
 
+- `lib/search-index.ts` derives Engineering subject results from the bundled catalog and carries subject/language selections through defensive deep links.
+- `lib/program-input.ts` classifies app-like aims and deterministic validation requires their generated code to use real language-native input. A private verification sample can drive the sandbox and is removed before the API response.
+- `ProgramInputsField` exposes Auto, User input and Fixed sample behavior in single and bulk Engineering flows.
+- `lib/subjects/language-suggestion.ts` keeps the small allowlist of unambiguous subject-to-language suggestions separate from the durable catalog.
+- Migration 015 adds 10 global catalog rows only. It changes no table, policy, grant, function or existing row.
 - `lib/auth/generation.ts` prepares signed-in capability/quota checks for Engineering, General, and Code Studio requests. After a valid result, its memoized completion awaits a bounded atomic `increment_usage` call. Internal provider retries share that completion; manual completion does not call generation APIs.
 - `lib/dashboard/summary.ts` reads daily usage and sums owner-filtered daily rows in a half-open UTC month range, alongside bounded concurrent summary queries. Missing accounting configuration or failed usage reads produce unavailable statistics.
 - `SavePracticalControl` snapshots a completed result and metadata with a stable UUID for explicit-save retries. `/api/v1/practicals` uses the existing authenticated RLS client and counts only a new insert. No automatic saving or new history table is introduced.
@@ -21,7 +26,7 @@ Last Updated: 2026-09-30
 - **Code Execution:** Piston sandbox (optional, via `PISTON_URL`) for Code Studio and supported single-language Engineering output verification; compilation/runtime failures are distinct from stdout
 - **Rate Limiting:** In-memory + optional Upstash Redis / Vercel KV REST
 - **Analytics:** `@vercel/analytics`
-- **Tests:** Vitest (`npm test`, 60 test files / 818 tests at the v2.0.3 permanent-manifest checkpoint) and 143 isolated database checks
+- **Tests:** Vitest (`npm test`, 68 files / 907 tests for v2.0.7) and 145 isolated database checks
 
 ---
 
@@ -140,7 +145,7 @@ plan.
 
 The catalog is powered by Supabase Postgres tables (`subject_branches` and `subjects`):
 - **Branches**: 18 global engineering and science branches.
-- **Global Subjects**: 268 verified global subject entries with abbreviations (e.g. `DAA`, `OOP`, `SEPM`), search aliases, and default section hints.
+- **Global Subjects**: 278 global subject entries with abbreviations (e.g. `DAA`, `OOP`, `SEPM`), search aliases, and default section hints.
 - **Custom User Subjects**: Users can create custom subjects stored locally (`localStorage`) or linked to their user account via RLS (`user_id = auth.uid()`).
 
 ---

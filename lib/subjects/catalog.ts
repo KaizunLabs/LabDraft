@@ -98,6 +98,7 @@ export const CATALOG_SUBJECTS: readonly CatalogSubject[] = [
   { branchId: "computer-science", labType: "programming", name: "Unix and Shell Programming", abbreviation: "USP", aliases: ["Linux", "Shell Scripting", "Unix"] },
   { branchId: "computer-science", labType: "programming", name: "Parallel Computing", abbreviation: "PC", aliases: ["Parallel Processing", "HPC", "High Performance Computing"] },
   { branchId: "computer-science", labType: "programming", name: "Data Communication", abbreviation: "DC", aliases: ["Data Communication and Networking"] },
+  { branchId: "computer-science", labType: "programming", name: "Object-Oriented Programming with Python", abbreviation: "Python OOP", aliases: ["OOP with Python", "Python Object Oriented Programming"] },
   // ── AI, Machine Learning & Data Science ───────────────────────
   { branchId: "ai-data-science", labType: "programming", name: "Artificial Intelligence", abbreviation: "AI", aliases: ["AI Lab"] },
   { branchId: "ai-data-science", labType: "programming", name: "Machine Learning", abbreviation: "ML", aliases: ["ML Lab"] },
@@ -119,6 +120,7 @@ export const CATALOG_SUBJECTS: readonly CatalogSubject[] = [
   { branchId: "ai-data-science", labType: "programming", name: "Time Series Analysis", abbreviation: "TSA", aliases: ["Forecasting"] },
   { branchId: "ai-data-science", labType: "programming", name: "Recommender Systems", abbreviation: "RS", aliases: ["Recommendation Systems"] },
   { branchId: "ai-data-science", labType: "programming", name: "Predictive Analytics", abbreviation: null, aliases: ["Business Analytics"] },
+  { branchId: "ai-data-science", labType: "programming", name: "Digital Image Processing", abbreviation: "DIP", aliases: ["Image Processing", "Computational Imaging"] },
   // ── Cybersecurity & Networks ──────────────────────────────────
   { branchId: "cybersecurity-networks", labType: "programming", name: "Cyber Security", abbreviation: "CS", aliases: ["Cybersecurity", "Information Security", "IS"] },
   { branchId: "cybersecurity-networks", labType: "programming", name: "Cryptography and Network Security", abbreviation: "CNS", aliases: ["Cryptography", "Network Security"] },
@@ -133,6 +135,14 @@ export const CATALOG_SUBJECTS: readonly CatalogSubject[] = [
   { branchId: "cybersecurity-networks", labType: "programming", name: "TCP/IP Protocol Suite", abbreviation: null, aliases: ["TCP IP", "Internet Protocols"] },
   { branchId: "cybersecurity-networks", labType: "programming", name: "Firewalls and VPN", abbreviation: null, aliases: ["Network Perimeter Security"] },
   { branchId: "cybersecurity-networks", labType: "programming", name: "Security Operations and Incident Response", abbreviation: "SOC", aliases: ["Incident Response", "Blue Team"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Penetration Testing and Security Tools", abbreviation: "PT", aliases: ["Kali Linux", "Metasploit", "Security Testing", "Offensive Security Lab"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Mobile Application Security", abbreviation: "MAS", aliases: ["Android Application Security", "iOS Application Security", "Mobile AppSec"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Cyber-Physical Systems Security", abbreviation: "CPS Security", aliases: ["Industrial Control Systems Security", "ICS Security"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Cloud Security", abbreviation: null, aliases: ["Cloud Infrastructure Security", "Cloud Platform Security"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Internet of Things Security", abbreviation: "IoT Security", aliases: ["Embedded Device Security", "IoT Cybersecurity"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Secure Software Development", abbreviation: "SSD", aliases: ["Software Security", "Secure Coding", "Secure SDLC"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "Privacy Engineering", abbreviation: null, aliases: ["Privacy Enhancing Technologies", "PETs", "Data Privacy Engineering"] },
+  { branchId: "cybersecurity-networks", labType: "programming", name: "AI Security and Adversarial Machine Learning", abbreviation: "AI Security", aliases: ["Adversarial Machine Learning", "ML Security", "Machine Learning Security"] },
   // ── Cloud, IoT & Embedded Systems ─────────────────────────────
   { branchId: "cloud-iot-embedded", labType: "programming", name: "Cloud Computing", abbreviation: "CC", aliases: ["Cloud"] },
   { branchId: "cloud-iot-embedded", labType: "programming", name: "Internet of Things", abbreviation: "IoT", aliases: ["IOT Lab"] },

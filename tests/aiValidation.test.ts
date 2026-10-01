@@ -201,6 +201,25 @@ describe("Programming Lab — required detections", () => {
       validateProgrammingLab(result, { language: "Python", programInputs: ["3", "4"] }).passed
     ).toBe(true);
   });
+
+  it("rejects hard-coded code when an interactive practical was requested", () => {
+    const result = goodProgramming();
+    result.code = "System.out.println(12 + 7);";
+    const rejected = validateProgrammingLab(result, {
+      language: "Java",
+      programInputs: ["12", "7"],
+      requireInteractiveInput: true
+    });
+    expect(rejected.passed).toBe(false);
+    expect(rejected.issues.some((issue) => issue.code === "missing-interactive-input")).toBe(true);
+
+    result.code = "import java.util.Scanner; class Main { public static void main(String[] a) { Scanner in = new Scanner(System.in); System.out.println(in.nextInt() + in.nextInt()); } }";
+    expect(validateProgrammingLab(result, {
+      language: "Java",
+      programInputs: ["12", "7"],
+      requireInteractiveInput: true
+    }).passed).toBe(true);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -32,23 +32,18 @@ export const GENERATION_PRESETS = {
   "programming-lab": {
     id: "programming-lab",
     stages: [
-      stage("theory", "Generating Theory"),
-      stage("algorithm", "Generating Algorithm"),
-      stage("code", "Generating Code"),
-      stage("screenshots", "Generating Screenshots"),
-      stage("observations", "Generating Observations"),
-      stage("building", "Building Practical")
+      stage("prepare", "Preparing request"),
+      stage("generate", "Generating and checking practical"),
+      stage("ready", "Preparing result")
     ],
-    holdAt: 2
+    holdAt: 1
   },
   "general-practical": {
     id: "general-practical",
     stages: [
-      stage("theory", "Generating Theory"),
-      stage("procedure", "Generating Procedure"),
-      stage("observations", "Generating Observations"),
-      stage("figures", "Generating Figures"),
-      stage("building", "Building Practical")
+      stage("prepare", "Preparing request"),
+      stage("generate", "Generating and checking practical"),
+      stage("ready", "Preparing result")
     ],
     holdAt: 1
   },

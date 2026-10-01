@@ -65,11 +65,19 @@ function PracticalGeneratorInner() {
   );
 
   const linkedLanguage = linkedLabType === "programming" ? link.language ?? undefined : undefined;
+  const linkedProgrammingSubject =
+    linkedLabType === "programming" ? link.programmingSubject ?? undefined : undefined;
   const linkedGeneral = linkedLabType === "general" ? link.general ?? undefined : undefined;
 
-  const singleForm = useSinglePracticalForm({ language: linkedLanguage });
+  const singleForm = useSinglePracticalForm({
+    language: linkedLanguage,
+    subject: linkedProgrammingSubject
+  });
   const generalForm = useGeneralPracticalForm(linkedGeneral);
-  const bulk = useBulkPracticalGeneration(bulkMethod, { language: linkedLanguage });
+  const bulk = useBulkPracticalGeneration(bulkMethod, {
+    language: linkedLanguage,
+    subject: linkedProgrammingSubject
+  });
   const generalBulk = useBulkGeneralPracticalGeneration(bulkMethod, linkedGeneral);
 
   useEffect(() => {

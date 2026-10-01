@@ -33,13 +33,27 @@ export type RoadmapItem = {
 export const ROADMAP_STATUS_LABEL: Record<RoadmapStatus, string> = {
   completed: "Completed",
   "in-progress": "In Progress",
-  planned: "Planned"
+  planned: "Future Improvements"
 };
 
 /** Display order for the three roadmap columns/groups. */
 export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-progress", "planned"];
 
 export const RELEASES: readonly Release[] = [
+  {
+    version: "2.0.7",
+    title: "Search, Interactive Code & Library Polish",
+    date: "2026-10-01",
+    highlights: [
+      "Global search now indexes the complete Engineering subject catalog, including Kali Linux, image processing and account destinations, with relevant generator deep links",
+      "Selecting an unambiguous programming subject can suggest its language while preserving every later manual language choice",
+      "Programming generation adds Auto, User input and Fixed sample behavior; calculators and other app-like tasks must read and validate runtime input instead of hard-coding an example",
+      "Generation progress now reports observable request/checking states and actual elapsed time without invented section progress or completion estimates",
+      "The homepage opens the saved Library directly and rotates six subject examples from a randomized starting practical",
+      "The global catalog expands to 278 subjects with image processing, Python OOP, privacy, AI security, mobile security, cloud security, IoT security and penetration-testing topics",
+      "Explicit saves, structured Library views, signed-in quota checks, monthly usage summaries and terminal-environment consistency complete the account-history reliability work"
+    ]
+  },
   {
     version: "2.0.6",
     title: "Bulk Input & Capacity Recovery",
@@ -215,23 +229,26 @@ export const RELEASES: readonly Release[] = [
 ];
 
 export const ROADMAP: readonly RoadmapItem[] = [
-  { title: "AI Gateway", status: "completed", description: "Multi-provider failover" },
-  { title: "Premium Design System", status: "completed", description: "Unified across generators" },
-  { title: "Universal Search", status: "completed", description: "Command palette + deep links" },
-  { title: "Developer Dashboard", status: "completed", description: "Provider health & metrics" },
-  { title: "Generation Progress", status: "completed", description: "Reusable staged progress" },
-  { title: "Authentication & Accounts", status: "completed", description: "Supabase authentication" },
-  { title: "User Dashboard & Library", status: "completed", description: "Cloud saved practicals" },
-  { title: "Global Subject Catalog", status: "completed", description: "268 subjects & typeahead" },
-  { title: "Global App Shell", status: "completed", description: "Sidebar, header & theme" },
-  { title: "PDF Generation 2.0", status: "in-progress", description: "Richer layouts & typography" },
-  { title: "AI Reviewer 2.0", status: "in-progress", description: "Self-checking generated output" },
-  { title: "Signed-in Subject Persistence", status: "planned", description: "Cloud sync for custom subjects (v2.0.1)" },
-  { title: "Sample-PDF Ingest", status: "planned", description: "Format & layout matching (v2.1)" },
-  { title: "Generator Workstation Redesign", status: "planned", description: "Side-by-side editing workstation" },
-  { title: "General Lab Bulk Fan-out", status: "planned", description: "Parallel generation for General Lab" },
-  { title: "Team Workspaces", status: "planned", description: "Shared branding & manuals" },
-  { title: "Public API", status: "planned", description: "Programmatic generation" }
+  { title: "Multi-Provider AI Gateway", status: "completed", description: "Free-only routing, health checks & failover" },
+  { title: "Engineering & General Generators", status: "completed", description: "Single and bulk practical workflows" },
+  { title: "Engineering Bulk Modes", status: "completed", description: "Sequential Accurate and parallel Fast runs" },
+  { title: "Bulk Recovery & Partial Export", status: "completed", description: "Retry, manual completion & reserved pages" },
+  { title: "PDF & DOCX Export", status: "completed", description: "Browser-built manuals with code and figures" },
+  { title: "Accounts & Private Library", status: "completed", description: "Save, search, favourite & restore practicals" },
+  { title: "Subject Catalog & Universal Search", status: "completed", description: "278 subjects, aliases & deep links" },
+  { title: "Reference PDF Guidance", status: "completed", description: "Branding, structure and visual hints" },
+  { title: "Code Studio & Diagnostics", status: "completed", description: "Code workflows and provider health tools" },
+  { title: "Responsive App Shell", status: "completed", description: "Sidebar, themes and mobile navigation" },
+  { title: "Generation Reliability", status: "in-progress", description: "Provider recovery, timeouts and clearer errors" },
+  { title: "Output Quality Checks", status: "in-progress", description: "Structure, code and evidence validation" },
+  { title: "Export Consistency", status: "in-progress", description: "PDF/DOCX parity, pagination and typography" },
+  { title: "Account Usage Accuracy", status: "in-progress", description: "Durable daily and monthly signed-in counters" },
+  { title: "Editable Saved Practicals", status: "planned", description: "Revise sections without regenerating everything" },
+  { title: "Bulk Session Recovery", status: "planned", description: "Resume interrupted work after a refresh" },
+  { title: "Reference-Guided Layouts", status: "planned", description: "Closer bounded matching from uploaded samples" },
+  { title: "Per-Figure Controls", status: "planned", description: "Regenerate or replace one figure independently" },
+  { title: "Mobile Workstation Polish", status: "planned", description: "Improve dense bulk and preview controls" },
+  { title: "Broader Verified Execution", status: "planned", description: "Verify more languages with real runtimes" }
 ];
 
 /** The version currently deployed, so the timeline can badge exactly one

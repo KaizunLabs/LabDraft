@@ -3,14 +3,21 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
-## Unreleased — v2.0.7 candidate
+## v2.0.7 — 2026-10-01 — Search, Interactive Code & Library Polish
 
+- Refreshed the public roadmap from current source: shipped capabilities now appear under Completed, active work focuses on reliability and output quality, and speculative commitments were replaced with specific future improvement areas without dates or version promises.
+- Global search now indexes Engineering subjects, curriculum aliases and account destinations. Kali Linux and image-processing queries lead to their relevant generators instead of unrelated fuzzy matches.
+- Programming subject selections suggest a language only for unambiguous cases such as C, C++, Java and Python; a user's later manual language choice always wins.
+- Auto/User input/Fixed sample controls define how generated programs receive values. App-like aims such as calculators require runtime input, validation and a usable workflow; deterministic checks reject hard-coded replacements.
+- Generation status uses observable request/check/result phases with real elapsed time instead of invented section-by-section progress or an ungrounded ETA.
+- The homepage Library action now opens saved practicals. Its drafting preview has six examples and varies the first example per visit.
+- The global catalog adds 10 curriculum-backed image-processing, Python OOP, privacy, AI-security, mobile-security, cloud-security, IoT-security and penetration-testing subjects.
 - Terminal response parsing accepts explicit silent stdout and absent stdin while retaining required field types, scenarios, section validation, and educational evidence boundaries.
 - Shell execution descriptors, screenshot specs, previews, and PDF terminal titles preserve the effective Kali/Linux/Bash/PowerShell/CMD environment independently of window chrome.
 - Subject search keeps relevance ranking when displaying branch groups, including AI, DSA, DAA, and DBMS matches.
 - Signed-in generation routes check account quota and await one best-effort atomic usage increment per successful logical practical. Dashboard adds a UTC calendar-month total and displays unavailable usage honestly.
 - Explicit Save actions expose the existing RLS-protected Library for Engineering and General single/bulk results. Stable save IDs prevent duplicate network retries; saved results retain structured sections and export controls.
-- Local verification and release blockers are recorded in [the candidate record](releases/v2.0.7.md). This candidate has not been deployed or tagged.
+- Verification and the remaining Supabase operation are recorded in [the release record](releases/v2.0.7.md).
 
 ## v2.0.6 — 2026-09-28 — Bulk Input & Capacity Recovery
 

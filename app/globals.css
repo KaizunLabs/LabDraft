@@ -2613,13 +2613,13 @@ input[type="checkbox"]:checked {
   95%, 100% { opacity: 0; }
 }
 
-/* Each page owns one quarter of the 72s rotation. The first short fade-in
+/* Each page owns one sixth of the rotation. The first short fade-in
    lands with the department reveal; the fade-out begins when the document's
    own 18s drafting cycle starts clearing, so pages never cross over visibly. */
 @keyframes dd-page-cycle {
   0% { opacity: 0; }
-  0.6%, 22% { opacity: 1; }
-  24.5%, 100% { opacity: 0; }
+  0.4%, 14.7% { opacity: 1; }
+  16.3%, 100% { opacity: 0; }
 }
 
 @keyframes dd-blink {

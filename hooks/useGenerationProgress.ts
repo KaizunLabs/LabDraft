@@ -36,23 +36,35 @@ const START: Progress = { index: 0, progress: 0, complete: false };
 export function useGenerationProgress(
   phase: GenerationPhase,
   presetId: GenerationPresetId
-): { stages: GenerationStageView[]; showStages: boolean; activeIndex: number } {
+): { stages: GenerationStageView[]; showStages: boolean; activeIndex: number; elapsedSeconds: number } {
   const preset = getGenerationPreset(presetId);
   const lastIndex = preset.stages.length - 1;
   const [state, setState] = useState<Progress>(START);
   const [showStages, setShowStages] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const wrapPlayedRef = useRef(false);
 
   useEffect(() => {
     if (phase === "loading") {
       setState(START);
       setShowStages(true);
+      setElapsedSeconds(0);
       wrapPlayedRef.current = false;
     } else if (phase === "idle" || phase === "error") {
       // Failure gets its own unambiguous state (GenerationErrorPanel) — no
       // lingering progress animation underneath it.
       setShowStages(false);
     }
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== "loading") return;
+    const startedAt = Date.now();
+    const timer = setInterval(
+      () => setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000)),
+      1000
+    );
+    return () => clearInterval(timer);
   }, [phase]);
 
   // Waiting: step through the cheap stages, then creep toward — never
@@ -108,6 +120,7 @@ export function useGenerationProgress(
   return {
     stages: projectStages(preset, state.index, state.progress, state.complete),
     showStages,
-    activeIndex: state.index
+    activeIndex: state.index,
+    elapsedSeconds
   };
 }

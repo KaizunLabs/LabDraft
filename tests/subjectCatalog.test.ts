@@ -19,15 +19,13 @@ import { CATALOG_SUBJECTS, SUBJECT_BRANCHES } from "@/lib/subjects/catalog";
  * halfway through `supabase db push`.
  */
 
-const MIGRATION = path.join(
-  __dirname,
-  "..",
-  "supabase",
-  "migrations",
-  "20260807120000_subject_catalog.sql"
-);
+const MIGRATIONS = [
+  "20260807120000_subject_catalog.sql",
+  "20261001053733_expand_subject_catalog.sql"
+].map((name) => path.join(__dirname, "..", "supabase", "migrations", name));
 
-const SQL = readFileSync(MIGRATION, "utf8");
+const BASE_SQL = readFileSync(MIGRATIONS[0], "utf8");
+const SQL = MIGRATIONS.map((migration) => readFileSync(migration, "utf8")).join("\n");
 
 type SeedBranch = { id: string; labType: string; label: string; sortOrder: number };
 type SeedSubject = {
@@ -71,7 +69,7 @@ function parseSubjects(sql: string): SeedSubject[] {
   return out;
 }
 
-const seedBranches = parseBranches(SQL);
+const seedBranches = parseBranches(BASE_SQL);
 const seedSubjects = parseSubjects(SQL);
 
 describe("catalog parses out of the migration at all", () => {
@@ -79,11 +77,11 @@ describe("catalog parses out of the migration at all", () => {
   // every equality assertion below trivially pass against two empty lists.
   it("finds every branch and subject", () => {
     expect(seedBranches.length).toBe(18);
-    expect(seedSubjects.length).toBe(268);
+    expect(seedSubjects.length).toBe(278);
   });
 });
 
-describe("lib/subjects/catalog.ts matches migration 014", () => {
+describe("lib/subjects/catalog.ts matches the additive catalog migrations", () => {
   it("has the same branches, in the same order, with the same labels", () => {
     expect(SUBJECT_BRANCHES.map((b) => ({ ...b }))).toEqual(seedBranches);
   });

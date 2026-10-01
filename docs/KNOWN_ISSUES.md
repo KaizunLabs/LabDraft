@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-09-30
+Last Updated: 2026-10-01
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -61,13 +61,14 @@ Not bugs — accepted constraints of the current design. These stay listed until
 - Custom user subjects created without an account are stored in `localStorage` only; account sync for custom subjects remains planned for a future release.
 - Completed bulk-generation output is deliberately session-only and is not restored after a page reload. This prevents an unrelated previous run from appearing as current output; form input restoration is handled separately.
 - Usage counters on the homepage are per-browser local statistics, not platform-wide metrics.
-- Durable account accounting requires the server-only `SUPABASE_SERVICE_ROLE_KEY`. It was absent from the inspected local and Vercel environments during v2.0.7 verification. The candidate displays unavailable account usage instead of presenting an unverified zero; live before/after accounting remains a release prerequisite.
+- Durable account accounting requires the server-only `SUPABASE_SERVICE_ROLE_KEY`. It was absent from the inspected local environment during v2.0.7 verification. The product displays unavailable account usage instead of presenting an unverified zero until that server-only credential is configured and verified.
 
 ---
 
 ## Supabase Operations
 
 - The deployed/local project reference is `vccygiaisrdbrzboehay`; it is the only project exposed by the connected account. The former `user_role already exists` Preview failure was a production migration-history mismatch: the schema matched all 14 repository migrations while the tracking table was empty. v2.0.3 marked only those timestamps applied and rebased the Git branch; no migration SQL or application data was changed.
+- Migration 015 adds ten global catalog rows. The application ships the same entries in its static catalog, but the migration must be applied through the approved Supabase migration pipeline to keep database-backed search and subject selection in sync.
 - Current security advisors warn that `public.handle_new_user()` and `public.rls_auto_enable()` are `SECURITY DEFINER` functions executable by `anon`/`authenticated`, and that leaked-password protection is disabled. Performance advisors also report unindexed foreign keys, unused indexes, and multiple permissive policies. These require the separately reviewed work in [GitHub issue #2](https://github.com/KaizunLabs/LabDraft/issues/2); v2.0.3 did not change schema, grants, RLS, Auth settings, or application rows.
 
 ---

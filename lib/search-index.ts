@@ -20,8 +20,9 @@
  * carries no React import, so the palette UI can be code-split away from it.
  */
 import { PRACTICAL_LANGUAGES } from "./ai-types";
-import { GENERAL_CATEGORIES } from "./general-practical";
 import { TECHNOLOGIES } from "./technologies";
+import { CATALOG_SUBJECTS, SUBJECT_BRANCHES } from "./subjects/catalog";
+import { suggestedLanguageForSubject } from "./subjects/language-suggestion";
 
 /** Which product a result belongs to. Drives the icon and accent color. */
 export type SearchProduct = "programming-lab" | "general-practical" | "code-studio" | "page";
@@ -99,11 +100,16 @@ function query(params: Record<string, string | undefined>): string {
   return text ? `?${text}` : "";
 }
 
-export function buildProgrammingHref(opts: { mode?: PracticalEntryMode; language?: string }): string {
+export function buildProgrammingHref(opts: {
+  mode?: PracticalEntryMode;
+  language?: string;
+  subject?: string;
+}): string {
   return `/practical${query({
     [PRACTICAL_PARAMS.type]: "programming",
     [PRACTICAL_PARAMS.mode]: opts.mode,
-    [PRACTICAL_PARAMS.language]: opts.language
+    [PRACTICAL_PARAMS.language]: opts.language,
+    [PRACTICAL_PARAMS.subject]: opts.subject
   })}`;
 }
 
@@ -235,6 +241,50 @@ const PAGE_ENTRIES: SearchEntry[] = [
     accent: null,
     keywords: ["changelog", "releases", "updates", "roadmap", "version", "history", "whats new"],
     boost: SEARCH_BOOST.page
+  },
+  {
+    id: "page:dashboard",
+    product: "page",
+    title: "Dashboard",
+    destination: "Your account",
+    description: "Saved practicals, usage and recent account activity.",
+    href: "/dashboard",
+    accent: null,
+    keywords: ["dashboard", "account", "usage", "recent"],
+    boost: SEARCH_BOOST.page
+  },
+  {
+    id: "page:library",
+    product: "page",
+    title: "Library",
+    destination: "Your account",
+    description: "Open, search and manage your saved practicals.",
+    href: "/dashboard/practicals",
+    accent: null,
+    keywords: ["library", "saved", "manuals", "practicals", "history"],
+    boost: SEARCH_BOOST.page
+  },
+  {
+    id: "page:favourites",
+    product: "page",
+    title: "Favourites",
+    destination: "Your account",
+    description: "Open practicals you marked as favourites.",
+    href: "/dashboard/practicals?favorites=true",
+    accent: null,
+    keywords: ["favorites", "favourites", "starred", "saved"],
+    boost: SEARCH_BOOST.page
+  },
+  {
+    id: "page:settings",
+    product: "page",
+    title: "Settings",
+    destination: "Your account",
+    description: "Manage profile, appearance and document defaults.",
+    href: "/dashboard/settings",
+    accent: null,
+    keywords: ["settings", "profile", "appearance", "branding", "account"],
+    boost: SEARCH_BOOST.page
   }
 ];
 
@@ -263,26 +313,68 @@ function programmingEntries(): SearchEntry[] {
   return entries;
 }
 
+function branchLabel(branchId: string): string {
+  return SUBJECT_BRANCHES.find((branch) => branch.id === branchId)?.label ?? "Engineering";
+}
+
+function programmingSubjectEntries(): SearchEntry[] {
+  const entries: SearchEntry[] = [];
+  for (const subject of CATALOG_SUBJECTS.filter((row) => row.labType === "programming")) {
+    const suggestedLanguage = suggestedLanguageForSubject(subject.name) ?? undefined;
+    for (const mode of ["single", "multiple"] as const) {
+      entries.push({
+        id: `programming-subject:${subject.branchId}:${subject.name}:${mode}`,
+        product: "programming-lab",
+        title: `${subject.name} (${MODE_LABEL[mode]})`,
+        destination: "Engineering Lab Manual",
+        description: `${branchLabel(subject.branchId)}${
+          suggestedLanguage ? ` — ${suggestedLanguage} suggested` : ""
+        }`,
+        href: buildProgrammingHref({ mode, subject: subject.name, language: suggestedLanguage }),
+        accent: PRODUCT_ACCENT["programming-lab"],
+        keywords: [
+          subject.name,
+          subject.abbreviation ?? "",
+          ...subject.aliases,
+          branchLabel(subject.branchId),
+          "engineering lab manual",
+          MODE_LABEL[mode],
+          mode
+        ].filter(Boolean),
+        boost: mode === "single" ? SEARCH_BOOST.primarySingle : SEARCH_BOOST.primaryMultiple
+      });
+    }
+  }
+  return entries;
+}
+
 function generalEntries(): SearchEntry[] {
   const entries: SearchEntry[] = [];
-  for (const category of GENERAL_CATEGORIES) {
-    for (const subject of category.subjects) {
-      for (const mode of ["single", "multiple"] as const) {
-        entries.push({
-          id: `general:${category.id}:${subject}:${mode}`,
-          product: "general-practical",
-          title: `${subject} (${MODE_LABEL[mode]})`,
-          destination: "General Practical",
-          description:
-            mode === "single"
-              ? `${category.label} — aim, theory, procedure, observations and result.`
-              : `${category.label} — bulk-generate several ${subject} practicals.`,
-          href: buildGeneralHref({ mode, category: category.id, subject }),
-          accent: PRODUCT_ACCENT["general-practical"],
-          keywords: [subject, category.label, "general practical", MODE_LABEL[mode], mode],
-          boost: mode === "single" ? SEARCH_BOOST.primarySingle : SEARCH_BOOST.primaryMultiple
-        });
-      }
+  for (const subject of CATALOG_SUBJECTS.filter((row) => row.labType === "general")) {
+    const categoryLabel = branchLabel(subject.branchId);
+    for (const mode of ["single", "multiple"] as const) {
+      entries.push({
+        id: `general:${subject.branchId}:${subject.name}:${mode}`,
+        product: "general-practical",
+        title: `${subject.name} (${MODE_LABEL[mode]})`,
+        destination: "General Practical",
+        description:
+          mode === "single"
+            ? `${categoryLabel} — aim, theory, procedure, observations and result.`
+            : `${categoryLabel} — bulk-generate several ${subject.name} practicals.`,
+        href: buildGeneralHref({ mode, category: subject.branchId, subject: subject.name }),
+        accent: PRODUCT_ACCENT["general-practical"],
+        keywords: [
+          subject.name,
+          subject.abbreviation ?? "",
+          ...subject.aliases,
+          categoryLabel,
+          "general practical",
+          MODE_LABEL[mode],
+          mode
+        ].filter(Boolean),
+        boost: mode === "single" ? SEARCH_BOOST.primarySingle : SEARCH_BOOST.primaryMultiple
+      });
     }
   }
   return entries;
@@ -306,6 +398,7 @@ function codeStudioEntries(): SearchEntry[] {
 export const SEARCH_ENTRIES: readonly SearchEntry[] = [
   ...PRODUCT_ENTRIES,
   ...programmingEntries(),
+  ...programmingSubjectEntries(),
   ...generalEntries(),
   ...codeStudioEntries(),
   ...PAGE_ENTRIES
@@ -316,7 +409,7 @@ export function findEntry(id: string): SearchEntry | undefined {
 }
 
 /** Shown when the palette opens with an empty query and no history. */
-export const POPULAR_QUERIES: readonly string[] = ["Python", "Biology", "SQL", "Physics", "Java", "Chemistry"];
+export const POPULAR_QUERIES: readonly string[] = ["Python", "Kali Linux", "Image Processing", "Java", "Biology", "SQL"];
 
 /** Exported so the subject picker normalizes queries identically. */
 export const normalizeQuery = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -342,7 +435,13 @@ export function scoreText(haystack: string, needle: string): number {
   if (wordBoundary.test(text)) return 620 - Math.min(150, text.length - needle.length);
   if (text.includes(needle)) return 460 - Math.min(150, text.length - needle.length);
 
-  // Subsequence: every needle character appears in order. Scored by how
+  // Subsequence: every needle character appears in order. Keep this fallback
+  // to short abbreviations/partial words only. Applying it to long words made
+  // unrelated rows match queries such as "Kali Linux" merely because their
+  // letters happened to occur in the same order.
+  if (needle.length > 4) return 0;
+
+  // Scored by how
   // tightly packed the match is, so "sql" beats a scattered coincidence.
   let index = 0;
   let firstHit = -1;

@@ -31,6 +31,7 @@ import {
   isBlank
 } from "@/lib/ai/validation/checks";
 import type { ValidationResult } from "@/lib/ai/validation/types";
+import { codeReadsProgramInput } from "@/lib/program-input";
 
 export type ProgrammingLabValidationOptions = {
   /** The user's selected language, used for the language-match and imports
@@ -41,6 +42,8 @@ export type ProgrammingLabValidationOptions = {
   sections?: PracticalSection[];
   /** Runtime values represented in the execution transcript. */
   programInputs?: string[];
+  /** Interactive tasks must demonstrably read values at runtime. */
+  requireInteractiveInput?: boolean;
 };
 
 /**
@@ -145,12 +148,15 @@ export function validateProgrammingLab(
       builder.suggest("Fix the Code section — it has an unterminated ``` fence.");
     }
 
-    const readsStdin =
-      /\b(?:input|raw_input)\s*\(/.test(code) ||
-      /\bnew\s+Scanner\s*\(\s*System\.in\s*\)/.test(code) ||
-      /\b(?:readLine|readln)\s*\(/.test(code) ||
-      /\b(?:scanf|fgets|getchar)\s*\(/.test(code) ||
-      /\b(?:cin\s*>>|Console\.ReadLine\s*\()/.test(code);
+    const readsStdin = codeReadsProgramInput(code);
+    if (options.requireInteractiveInput && !readsStdin) {
+      builder.issue(
+        "missing-interactive-input",
+        "This practical requires user input, but the code does not read any runtime values.",
+        "code"
+      );
+      builder.suggest("Read and validate the user's values instead of embedding the example operands in code.");
+    }
     if (readsStdin && options.programInputs !== undefined && options.programInputs.length === 0) {
       builder.issue(
         "unrepresented-program-input",

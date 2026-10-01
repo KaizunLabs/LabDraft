@@ -41,6 +41,12 @@ export const PRACTICAL_LANGUAGES = [
 
 export type PracticalLanguage = (typeof PRACTICAL_LANGUAGES)[number];
 
+/** How a generated programming practical obtains runtime values. "auto"
+ * preserves simple algorithm demos while requiring genuinely interactive
+ * applications (calculators, menus, booking systems, etc.) to read input. */
+export const PROGRAM_INPUT_MODES = ["auto", "interactive", "fixed"] as const;
+export type ProgramInputMode = (typeof PROGRAM_INPUT_MODES)[number];
+
 /** Where the generated practical is meant to be run/demonstrated. Controls
  *  both the AI prompt (real terminal transcript vs. plain program output)
  *  and the Output rendering (dark terminal block vs. light code shading) —

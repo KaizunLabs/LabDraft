@@ -7,6 +7,7 @@ import {
   resolveEffectiveEnvironment,
   DEFAULT_TERMINAL_OS,
   type PracticalEnvironment,
+  type ProgramInputMode,
   type TerminalOs,
   type PracticalLanguage,
   type PracticalResult,
@@ -25,19 +26,36 @@ import { useScreenshotMap } from "@/hooks/useScreenshotMap";
 import { joinStack, type GenerationMode } from "@/lib/technologies";
 import type { ReferenceProfile } from "@/lib/reference-profile";
 import { loadTerminalOsPreference } from "@/lib/terminal-os-preference";
+import { suggestedLanguageForSubject } from "@/lib/subjects/language-suggestion";
+import type { SubjectOption } from "@/lib/subjects/search";
 
 /** Pre-selection supplied by a deep link (global search / hero CTA). Applied
  *  as the initial state only — the user is free to change anything after
  *  landing, and nothing here re-applies on re-render. */
 export type SinglePracticalFormInitial = {
   language?: PracticalLanguage;
+  subject?: string;
 };
 
 export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(initial?.subject ?? "");
   const [practicalNumber, setPracticalNumber] = useState<number>(1);
   const [aim, setAim] = useState("");
   const [language, setLanguage] = useState<PracticalLanguage>(initial?.language ?? "Python");
+  const languageWasManuallyChangedRef = useRef(
+    Boolean(initial?.language) && initial?.language !== suggestedLanguageForSubject(initial?.subject ?? "")
+  );
+
+  const selectSubject = useCallback((selected: SubjectOption) => {
+    setSubject(selected.name);
+    const suggestion = suggestedLanguageForSubject(selected.name);
+    if (suggestion && !languageWasManuallyChangedRef.current) setLanguage(suggestion);
+  }, []);
+
+  const setLanguageManually = useCallback((next: PracticalLanguage) => {
+    languageWasManuallyChangedRef.current = true;
+    setLanguage(next);
+  }, []);
   // Free-text field, only meaningful (and only validated) while language === "Other".
   const [customLanguage, setCustomLanguage] = useState("");
 
@@ -46,9 +64,7 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
   const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
   const [stack, setStack] = useState<string[]>([]);
 
-  // Off by default; a no-op on the request unless both the toggle is on and
-  // the field is non-blank — mirrors showExecutionPath's on/off contract.
-  const [showProgramInputs, setShowProgramInputs] = useState(false);
+  const [programInputMode, setProgramInputMode] = useState<ProgramInputMode>("auto");
   const [programInputs, setProgramInputs] = useState("");
   // Optional free-text notes for the AI (tone/detail/style only — never sent
   // as commands the model must obey, see wrapUserInput in the API route).
@@ -193,10 +209,13 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
           aim: aim.trim(),
           language: effectiveLanguage,
           sections: toRequestSections(sections),
+          programInputMode,
           environment,
           terminalOs,
           ...(referenceProfile ? { referenceProfile } : {}),
-          ...(showProgramInputs && programInputs.trim() ? { programInputs: programInputs.trim() } : {}),
+          ...(programInputMode === "interactive" && programInputs.trim()
+            ? { programInputs: programInputs.trim() }
+            : {}),
           ...(additionalInstructions.trim() ? { additionalInstructions: additionalInstructions.trim() } : {})
         },
         controller.signal
@@ -227,6 +246,7 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
   return {
     subject,
     setSubject,
+    selectSubject,
     practicalNumber,
     setPracticalNumber,
     environment,
@@ -245,7 +265,7 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
     aim,
     setAim,
     language,
-    setLanguage,
+    setLanguage: setLanguageManually,
     customLanguage,
     setCustomLanguage,
     generationMode,
@@ -253,8 +273,8 @@ export function useSinglePracticalForm(initial?: SinglePracticalFormInitial) {
     stack,
     setStack,
     effectiveLanguage,
-    showProgramInputs,
-    setShowProgramInputs,
+    programInputMode,
+    setProgramInputMode,
     programInputs,
     setProgramInputs,
     additionalInstructions,

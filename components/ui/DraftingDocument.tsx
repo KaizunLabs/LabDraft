@@ -1,17 +1,20 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Eyebrow from "@/components/ui/Eyebrow";
 
 /**
  * The hero's centrepiece: a lab manual drafting itself.
  *
- * Server Component — zero JavaScript. The whole sequence is CSS: each line is
+ * The whole drafting sequence is CSS: each line is
  * uncovered by a paper-coloured shutter scaling from scaleX(1) to scaleX(0)
  * with transform-origin: right, so text appears left-to-right as if written.
  * Transform and opacity only, nothing that touches layout.
  *
  * Timing lives in globals.css (`.dd-*`), one keyframe per line over a shared
- * 18s drafting cycle. Four equal-height examples share that clock and rotate
- * over 72s, so every incoming page starts at the beginning of the same reveal
- * sequence without client-side timers or hydration work.
+ * 18s drafting cycle. The examples share that clock; a mount-time random
+ * offset varies the first subject without adding a timer or reshuffling the
+ * document during the session.
  *
  * Timeline, in seconds from cycle start:
  *   0.4  department        2.4  AIM label        5.1  ALGORITHM label
@@ -21,9 +24,8 @@ import Eyebrow from "@/components/ui/Eyebrow";
  *   ...  9.15 last line lands, caret starts blinking
  *   15.8 document complete and held, then fades; reset happens unseen.
  *
- * The established Data Structures example remains first. Data Analytics,
- * Cybersecurity, and Machine Learning follow to show the breadth of the
- * subject catalog without adding controls or competing with the hero copy.
+ * The set spans programming, data, security, AI and image processing so the
+ * illustration reflects the breadth of the actual subject catalog.
  */
 
 /** One revealable line. `slot` selects its keyframe window. */
@@ -183,6 +185,66 @@ const EXAMPLES: readonly DraftingExample[] = [
       <>score <span className={DIM}>=</span> model.score<span className={DIM}>(</span>x_test, y_test<span className={DIM}>)</span></>,
       <>print<span className={DIM}>(</span><span className={KW}>f&quot;Accuracy: &#123;score:.2%&#125;&quot;</span><span className={DIM}>)</span></>
     ]
+  },
+  {
+    department: "Department of Computer Engineering",
+    course: "Java Programming — Lab Manual",
+    practical: "CS-205 · PR. 05",
+    title: ["Build an interactive calculator with", "validated user input."],
+    aim: [
+      "To accept operands and an operator from the user, validate each",
+      "choice, and display the calculated result in a repeatable menu."
+    ],
+    theory: [
+      "Interactive programs separate input, validation and calculation so",
+      "invalid values can be handled without terminating the application.",
+      "A menu loop lets the user perform several operations in one session."
+    ],
+    algorithm: [
+      "1. Display the operation menu and read the user's choice.",
+      "2. Read and validate the two numeric operands.",
+      "3. Compute the selected operation and handle division by zero.",
+      "4. Print the result and repeat until the user exits."
+    ],
+    code: [
+      <><span className={KW}>Scanner</span> in <span className={DIM}>=</span> <span className={KW}>new</span> Scanner<span className={DIM}>(</span>System.in<span className={DIM}>);</span></>,
+      <><span className={KW}>boolean</span> running <span className={DIM}>=</span> <span className={KW}>true</span><span className={DIM}>;</span></>,
+      <><span className={KW}>while</span> <span className={DIM}>(</span>running<span className={DIM}>)</span> <span className={DIM}>{"{"}</span></>,
+      <>{"    "}System.out.print<span className={DIM}>(</span><span className={KW}>&quot;Choose +, -, *, / or q: &quot;</span><span className={DIM}>);</span></>,
+      <>{"    "}String choice <span className={DIM}>=</span> in.next<span className={DIM}>();</span></>,
+      <>{"    "}<span className={KW}>if</span> <span className={DIM}>(</span>choice.equals<span className={DIM}>(</span><span className={KW}>&quot;q&quot;</span><span className={DIM}>))</span> <span className={KW}>break</span><span className={DIM}>;</span></>,
+      <>{"    "}System.out.println<span className={DIM}>(</span>calculate<span className={DIM}>(</span>choice, in<span className={DIM}>));</span></>
+    ]
+  },
+  {
+    department: "Department of Computer Engineering",
+    course: "Digital Image Processing — Lab Manual",
+    practical: "CS-412 · PR. 02",
+    title: ["Enhance a grayscale image using", "histogram equalization."],
+    aim: [
+      "To improve image contrast by redistributing grayscale intensity",
+      "values and compare the original and enhanced histograms."
+    ],
+    theory: [
+      "Histogram equalization maps pixel intensities through the cumulative",
+      "distribution function. The transformed values use more of the available",
+      "range, which can reveal detail in low-contrast regions of an image."
+    ],
+    algorithm: [
+      "1. Load the image and convert it to grayscale.",
+      "2. Calculate its intensity histogram and cumulative distribution.",
+      "3. Normalize the distribution and remap every pixel value.",
+      "4. Display the original and enhanced images for comparison."
+    ],
+    code: [
+      <><span className={KW}>import</span> cv2</>,
+      <><span className={KW}>import</span> matplotlib.pyplot <span className={KW}>as</span> plt</>,
+      <>image <span className={DIM}>=</span> cv2.imread<span className={DIM}>(</span><span className={KW}>&quot;sample.png&quot;</span><span className={DIM}>,</span> <span className={KW}>0</span><span className={DIM}>)</span></>,
+      <>enhanced <span className={DIM}>=</span> cv2.equalizeHist<span className={DIM}>(</span>image<span className={DIM}>)</span></>,
+      <>plt.subplot<span className={DIM}>(</span><span className={KW}>1</span><span className={DIM}>,</span> <span className={KW}>2</span><span className={DIM}>,</span> <span className={KW}>1</span><span className={DIM}>)</span></>,
+      <>plt.imshow<span className={DIM}>(</span>image, cmap<span className={DIM}>=</span><span className={KW}>&quot;gray&quot;</span><span className={DIM}>)</span></>,
+      <>plt.imshow<span className={DIM}>(</span>enhanced, cmap<span className={DIM}>=</span><span className={KW}>&quot;gray&quot;</span><span className={DIM}>)</span></>
+    ]
   }
 ];
 
@@ -262,10 +324,21 @@ function DocumentPage({ example, index }: { example: DraftingExample; index: num
 }
 
 export default function DraftingDocument({ className = "" }: { className?: string }) {
+  const [startIndex, setStartIndex] = useState(0);
+
+  useEffect(() => {
+    const random = new Uint32Array(1);
+    crypto.getRandomValues(random);
+    setStartIndex(random[0] % EXAMPLES.length);
+  }, []);
+
   return (
     <div
       className={`min-w-0 ${className}`}
-      style={{ ["--dd-cycle" as string]: "18s", ["--dd-rotation-cycle" as string]: "72s" }}
+      style={{
+        ["--dd-cycle" as string]: "18s",
+        ["--dd-rotation-cycle" as string]: String(EXAMPLES.length * 18) + "s"
+      }}
     >
       <div className="mb-3 flex items-center justify-between gap-4">
         <Eyebrow tone="accent" className="inline-flex items-center gap-2">
@@ -283,7 +356,11 @@ export default function DraftingDocument({ className = "" }: { className?: strin
           value proposition is in the hero copy beside it. */}
       <div aria-hidden="true" className="dd-rotator grid min-w-0">
         {EXAMPLES.map((example, index) => (
-          <DocumentPage key={example.practical} example={example} index={index} />
+          <DocumentPage
+            key={example.practical}
+            example={example}
+            index={(index - startIndex + EXAMPLES.length) % EXAMPLES.length}
+          />
         ))}
       </div>
     </div>

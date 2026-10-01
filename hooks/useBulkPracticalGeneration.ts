@@ -7,6 +7,7 @@ import {
   OPTIONAL_SECTIONS,
   resolveEffectiveEnvironment,
   type PracticalEnvironment,
+  type ProgramInputMode,
   type PracticalLanguage,
   type PracticalResult,
   type PracticalSection,
@@ -36,6 +37,8 @@ import {
   type ManualPracticalDraft
 } from "@/lib/practicals/bulk-manifest";
 import { estimateReservedPages } from "@/lib/practicals/bulk-pagination";
+import { suggestedLanguageForSubject } from "@/lib/subjects/language-suggestion";
+import type { SubjectOption } from "@/lib/subjects/search";
 
 export type BulkInputMethod = null | "onebyone" | "paste" | "upload";
 
@@ -80,11 +83,26 @@ function sleep(ms: number, signal?: AbortSignal) {
  *  state only — see useSinglePracticalForm for the same contract. */
 export type BulkPracticalInitial = {
   language?: PracticalLanguage;
+  subject?: string;
 };
 
 export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?: BulkPracticalInitial) {
-  const [bulkSubject, setBulkSubject] = useState("");
+  const [bulkSubject, setBulkSubject] = useState(initial?.subject ?? "");
   const [bulkLanguage, setBulkLanguage] = useState<PracticalLanguage>(initial?.language ?? "Python");
+  const languageWasManuallyChangedRef = useRef(
+    Boolean(initial?.language) && initial?.language !== suggestedLanguageForSubject(initial?.subject ?? "")
+  );
+
+  const selectBulkSubject = useCallback((selected: SubjectOption) => {
+    setBulkSubject(selected.name);
+    const suggestion = suggestedLanguageForSubject(selected.name);
+    if (suggestion && !languageWasManuallyChangedRef.current) setBulkLanguage(suggestion);
+  }, []);
+
+  const setBulkLanguageManually = useCallback((next: PracticalLanguage) => {
+    languageWasManuallyChangedRef.current = true;
+    setBulkLanguage(next);
+  }, []);
   // Free-text field, only meaningful (and only validated) while bulkLanguage === "Other".
   const [bulkCustomLanguage, setBulkCustomLanguage] = useState("");
 
@@ -102,6 +120,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   // reaches the single-practical form.
   const [bulkMode, setBulkMode] = useState<BulkMode>(DEFAULT_BULK_MODE);
   const [autoRecover, setAutoRecover] = useState(true);
+  const [programInputMode, setProgramInputMode] = useState<ProgramInputMode>("auto");
 
   const [sections, setSectionsState] = useState<PracticalSection[]>([...OPTIONAL_SECTIONS]);
 
@@ -246,6 +265,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
         generationMode,
         stack,
         bulkMode,
+        programInputMode,
         environment: bulkEnvironment,
         terminalOs: bulkTerminalOs,
         sections,
@@ -260,6 +280,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
       bulkEnvironment,
       bulkMethod,
       bulkMode,
+      programInputMode,
       bulkRows,
       bulkSubject,
       bulkTerminalOs,
@@ -349,6 +370,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
             aim: p.aim.trim(),
             language: effectiveBulkLanguage,
             sections: toRequestSections(sections),
+            programInputMode,
             environment: bulkEnvironment,
             terminalOs: bulkTerminalOs,
             ...(referenceProfile ? { referenceProfile } : {}),
@@ -385,7 +407,7 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
         return { practicalNumber: p.number, result: result.data };
       }
     },
-    [additionalInstructions, autoRecover, bulkEnvironment, bulkSubject, bulkTerminalOs, effectiveBulkLanguage, referenceProfile, sections]
+    [additionalInstructions, autoRecover, bulkEnvironment, bulkSubject, bulkTerminalOs, effectiveBulkLanguage, programInputMode, referenceProfile, sections]
   );
 
   const commitResults = useCallback(
@@ -869,11 +891,13 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     discardActiveRun();
     setBulkSubject("");
     setBulkLanguage("Python");
+    languageWasManuallyChangedRef.current = false;
     setBulkCustomLanguage("");
     setGenerationMode("single");
     setStack([]);
     setBulkMode(DEFAULT_BULK_MODE);
     setAutoRecover(true);
+    setProgramInputMode("auto");
     setBulkEnvironment("auto");
     setBulkTerminalOsState(loadTerminalOsPreference());
     setShowExecutionPath(false);
@@ -913,8 +937,9 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
   return {
     bulkSubject,
     setBulkSubject,
+    selectBulkSubject,
     bulkLanguage,
-    setBulkLanguage,
+    setBulkLanguage: setBulkLanguageManually,
     bulkCustomLanguage,
     setBulkCustomLanguage,
     generationMode,
@@ -925,6 +950,8 @@ export function useBulkPracticalGeneration(bulkMethod: BulkInputMethod, initial?
     setBulkMode,
     autoRecover,
     setAutoRecover,
+    programInputMode,
+    setProgramInputMode,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,

@@ -748,7 +748,7 @@ async function main() {
     [original]
   );
 
-  // ── 15. Subject catalog (migration 014) ───────────────────────────────
+  // ── 15. Subject catalog (migrations 014-015) ──────────────────────────
   section("15. Subject catalog");
   await asOwner();
   await expectValue(
@@ -758,10 +758,10 @@ async function main() {
     18
   );
   await expectValue(
-    "268 global subjects seeded",
+    "278 global subjects seeded",
     "select count(*) from public.subjects where user_id is null",
     [],
-    268
+    278
   );
   await expectValue(
     "no seeded row belongs to a user",
@@ -795,7 +795,7 @@ async function main() {
     "[1manon can read the global catalog[0m",
     "select count(*) from public.subjects where lab_type='programming'",
     [],
-    181
+    191
   );
   await expectValue(
     "anon can read branches",
@@ -835,7 +835,7 @@ async function main() {
     "B still sees the whole global catalog",
     "select count(*) from public.subjects where user_id is null",
     [],
-    268
+    278
   );
   await mustSucceed(
     "B may reuse the same name privately",
@@ -893,7 +893,7 @@ async function main() {
     "global catalog still intact after both attempts",
     "select count(*) from public.subjects where user_id is null",
     [],
-    268
+    278
   );
   await mustFail(
     "B cannot write branches",

@@ -30,14 +30,11 @@ describe("presets", () => {
     expect(preset.stages.every((s) => s.label.trim().length > 0)).toBe(true);
   });
 
-  it("narrates the programming lab's real work, in order", () => {
+  it("only narrates work the client can actually observe", () => {
     expect(getGenerationPreset("programming-lab").stages.map((s) => s.label)).toEqual([
-      "Generating Theory",
-      "Generating Algorithm",
-      "Generating Code",
-      "Generating Screenshots",
-      "Generating Observations",
-      "Building Practical"
+      "Preparing request",
+      "Generating and checking practical",
+      "Preparing result"
     ]);
   });
 
@@ -65,15 +62,15 @@ describe("projectStages", () => {
   const preset = getGenerationPreset("programming-lab");
 
   it("marks earlier stages done, the current one active, the rest pending", () => {
-    const view = projectStages(preset, 2, 0.5, false);
-    expect(view.map((s) => s.state)).toEqual(["done", "done", "active", "pending", "pending", "pending"]);
-    expect(view[1].progress).toBe(1);
-    expect(view[2].progress).toBe(0.5);
-    expect(view[3].progress).toBe(0);
+    const view = projectStages(preset, 1, 0.5, false);
+    expect(view.map((s) => s.state)).toEqual(["done", "active", "pending"]);
+    expect(view[0].progress).toBe(1);
+    expect(view[1].progress).toBe(0.5);
+    expect(view[2].progress).toBe(0);
   });
 
   it("completes every stage once the pass has finished", () => {
-    const view = projectStages(preset, 5, 1, true);
+    const view = projectStages(preset, 2, 1, true);
     expect(view.every((s) => s.state === "done" && s.progress === 1)).toBe(true);
   });
 

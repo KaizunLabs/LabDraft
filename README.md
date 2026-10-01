@@ -3,15 +3,12 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.6 — Bulk Input & Capacity Recovery
+**Current release:** v2.0.7 — Search, Interactive Code & Library Polish
 
-The v2.0.6 update aligns multi-paragraph Engineering aim limits across the form and API,
-checks a whole batch before generation, and adds bounded automatic recovery for short
-free-provider cooldowns. Deterministic scripts reproduce the local DAA, safe MFW, and
-reserved-page PDF/DOCX review artifacts under the ignored
-`output/` directory; the [step-by-step release record](docs/releases/v2.0.3.md)
-is versioned instead of generated binaries.
-Certificate identity fields are intentionally blank until supplied.
+The v2.0.7 update refreshes global search and subject coverage, adds guarded
+interactive-program generation, improves observable progress, and connects the
+homepage directly to the saved Library. See the
+[release record](docs/releases/v2.0.7.md) for verification and operational notes.
 
 LabDraft drafts laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports with institution headers, optional certificates, and terminal output skins. Review generated content and certificate details before submission. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
@@ -23,7 +20,7 @@ LabDraft drafts laboratory manuals and practical write-ups for university engine
 
 ## Features
 
-- **Engineering & Science Generators**: Single and bulk generation for 268+ global subjects across 18 engineering and natural science branches.
+- **Engineering & Science Generators**: Single and bulk generation for 278 global subjects across 18 engineering and natural science branches.
 - **Multi-Provider AI Gateway**: Free-only production failover across Groq, Gemini, and OpenRouter `cohere/north-mini-code:free`, with health cooldowns and graceful capacity exhaustion. NVIDIA remains diagnostic-only.
 - **Accurate vs. Fast Bulk Modes**: Sequential single-voice generation for uniform manuals, or parallel fan-out (up to 3 concurrent items) for rapid drafting.
 - **Client-Side Document Export**: In-browser PDF and DOCX generation with `Courier-Bold` monospaced code, custom institution branding, certificates, and table-of-contents front matter.

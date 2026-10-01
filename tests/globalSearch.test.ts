@@ -71,10 +71,10 @@ describe("ranking", () => {
     expect(searchEntries("bulk")[0].id).toBe("product:bulk");
   });
 
-  it("routes a general subject to the General Practical generator only", () => {
+  it("leads a general subject query with the General Practical generator", () => {
     const results = searchEntries("Biology");
     expect(results.length).toBeGreaterThan(0);
-    expect(results.every((e) => e.product === "general-practical")).toBe(true);
+    expect(results[0].product).toBe("general-practical");
     expect(results.map((e) => e.title)).toEqual(
       expect.arrayContaining(["Biology (Single Practical)", "Biology (Multiple Practicals)"])
     );
@@ -84,6 +84,16 @@ describe("ranking", () => {
     const products = new Set(searchEntries("SQL").map((e) => e.product));
     expect(products.has("programming-lab")).toBe(true);
     expect(products.has("code-studio")).toBe(true);
+  });
+
+  it("routes curriculum aliases to the relevant Engineering subject", () => {
+    const kali = searchEntries("Kali Linux");
+    expect(kali[0].title).toContain("Penetration Testing and Security Tools");
+    expect(kali[0].destination).toBe("Engineering Lab Manual");
+    expect(kali.some((entry) => /UI\/UX/i.test(entry.title))).toBe(false);
+
+    const image = searchEntries("Image Processing");
+    expect(image[0].title).toContain("Digital Image Processing");
   });
 
   it("sends Physics to General Practical", () => {
@@ -124,7 +134,22 @@ describe("deep links pre-select everything", () => {
     const entry = findEntry("programming:Python:single");
     expect(entry).toBeDefined();
     const link = readPracticalDeepLink(params(entry!.href));
-    expect(link).toEqual({ labType: "programming", mode: "single", language: "Python", general: null });
+    expect(link).toEqual({
+      labType: "programming",
+      mode: "single",
+      language: "Python",
+      programmingSubject: null,
+      general: null
+    });
+  });
+
+  it("a programming subject result pre-selects the subject and suggested language", () => {
+    const entry = searchEntries("C Programming").find((row) =>
+      row.title === "C Programming (Single Practical)"
+    );
+    const link = readPracticalDeepLink(params(entry!.href));
+    expect(link.programmingSubject).toBe("C Programming");
+    expect(link.language).toBe("C");
   });
 
   it("Biology multiple practical arrives with category, subject and mode chosen", () => {
@@ -159,7 +184,13 @@ describe("deep-link parsing is defensive", () => {
     const link = readPracticalDeepLink(
       new URLSearchParams("type=banana&mode=sideways&language=Brainfuck&subject=Astrology")
     );
-    expect(link).toEqual({ labType: null, mode: null, language: null, general: null });
+    expect(link).toEqual({
+      labType: null,
+      mode: null,
+      language: null,
+      programmingSubject: null,
+      general: null
+    });
   });
 
   it("never resolves the free-text 'Other' language from a URL", () => {

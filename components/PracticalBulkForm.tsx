@@ -19,6 +19,7 @@ import { ProgrammingLab as IconCodeBrackets } from "@/lib/icons";
 import PracticalBulkOneByOneEditor from "@/components/PracticalBulkOneByOneEditor";
 import PracticalBulkPasteEditor from "@/components/PracticalBulkPasteEditor";
 import PracticalBulkUploadEditor from "@/components/PracticalBulkUploadEditor";
+import ProgramInputsField from "@/components/ProgramInputsField";
 import ResultSections from "@/components/ResultSections";
 import ScreenshotToggle from "@/components/ScreenshotToggle";
 import SectionPicker from "@/components/SectionPicker";
@@ -27,6 +28,7 @@ import TechMultiSelect from "@/components/TechMultiSelect";
 import ConfigurationPanel from "@/components/ui/ConfigurationPanel";
 import { useCustomSubjects } from "@/hooks/useCustomSubjects";
 import type { BulkPracticalGenerationState, BulkInputMethod } from "@/hooks/useBulkPracticalGeneration";
+import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import type { PracticalLanguage } from "@/lib/ai-types";
 import { failedBulkManifestItems, type ManualSectionKey } from "@/lib/practicals/bulk-manifest";
 import { bulkPanelHeading } from "@/lib/practicals/bulk-completion";
@@ -71,6 +73,7 @@ export default function PracticalBulkForm({
   const {
     bulkSubject,
     setBulkSubject,
+    selectBulkSubject,
     bulkLanguage,
     setBulkLanguage,
     bulkCustomLanguage,
@@ -83,6 +86,8 @@ export default function PracticalBulkForm({
     setBulkMode,
     autoRecover,
     setAutoRecover,
+    programInputMode,
+    setProgramInputMode,
     effectiveBulkLanguage,
     bulkEnvironment,
     setBulkEnvironment,
@@ -162,6 +167,7 @@ export default function PracticalBulkForm({
   );
   const manualSections = ["aim", ...sections] as ManualSectionKey[];
   const resultPanelHeading = bulkPanelHeading(bulkCompletion, bulkGenerating);
+  const elapsedSeconds = useElapsedSeconds(bulkGenerating);
   const recoveryItems = failedBulkManifestItems(batchManifest);
   const showFieldError = (field: keyof typeof fieldErrors) => submitAttempted && Boolean(fieldErrors[field]);
 
@@ -213,6 +219,7 @@ export default function PracticalBulkForm({
               inputId="bulk-subject"
               value={bulkSubject}
               onChange={setBulkSubject}
+              onSelect={selectBulkSubject}
               customSubjects={customSubjects}
               onAdd={addSubject}
               invalid={showFieldError("subject")}
@@ -344,6 +351,15 @@ export default function PracticalBulkForm({
                       </span>
                     </label>
 
+                    <ProgramInputsField
+                      idPrefix="bulk-program-inputs"
+                      mode={programInputMode}
+                      onModeChange={setProgramInputMode}
+                      value=""
+                      onChange={() => undefined}
+                      compact
+                    />
+
                     {effectiveBulkLanguage !== "Not applicable" ? (
                       <div className="block">
                         <EnvironmentField
@@ -436,7 +452,8 @@ export default function PracticalBulkForm({
                   ? "Some practicals are waiting for free AI capacity before retrying..."
                   : bulkProgress.phase === "pausing"
                     ? `Generating practical ${bulkProgress.current} of ${bulkProgress.total}... (pausing briefly between requests)`
-                    : `Generating practical ${bulkProgress.current} of ${bulkProgress.total}...`}
+                    : `Generating practical ${bulkProgress.current} of ${bulkProgress.total}...`}{" "}
+                <span className="font-normal">({elapsedSeconds}s elapsed)</span>
               </span>
               <span className="shrink-0 font-semibold text-ld-accent">
                 {Math.round((Math.max(0, bulkProgress.current - 1) / bulkProgress.total) * 100)}%

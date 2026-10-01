@@ -60,7 +60,7 @@ export default function HomeHero() {
               </ButtonLink>
               <ButtonLink
                 variant="secondary"
-                href="/changelog"
+                href="/dashboard/practicals"
               >
                 See a finished manual
               </ButtonLink>

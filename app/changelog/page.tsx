@@ -12,7 +12,7 @@ import { SITE_NAME } from "@/lib/site-config";
 
 export const metadata: Metadata = {
   title: "Changelog",
-  description: `Every release of ${SITE_NAME}, and what's coming next.`,
+  description: `${SITE_NAME} release history, current product work, and improvement areas.`,
   alternates: { canonical: "/changelog" }
 };
 
@@ -61,8 +61,8 @@ function Roadmap() {
         <p className="section-kicker">— ROADMAP</p>
         <h2 className="mt-2 text-2xl font-bold tracking-[-0.02em] text-ld-text sm:text-3xl">Where LabDraft is going</h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ld-text2">
-          A living view of what&rsquo;s shipped, what&rsquo;s underway, and what&rsquo;s planned. Priorities shift; this is
-          direction, not a promise of dates.
+          What LabDraft already does, what is being improved now, and the product areas worth strengthening next.
+          Future items are directions, not scheduled promises.
         </p>
       </RevealOnScroll>
 
