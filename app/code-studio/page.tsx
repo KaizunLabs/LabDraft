@@ -1,7 +1,7 @@
 "use client";
 
 import html2canvas from "html2canvas";
-import { Suspense, useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
 import ExecutionPathField from "@/components/ExecutionPathField";
@@ -16,6 +16,13 @@ import { IconInput } from "@/components/PracticalIcons";
 import { useGenerationProgress, type GenerationPhase } from "@/hooks/useGenerationProgress";
 import { readApiResponse } from "@/lib/api-client";
 import { readCodeStudioDeepLink } from "@/lib/deep-link";
+import {
+  defaultStudioTerminalStyle,
+  loadStudioTerminalStyle,
+  saveStudioTerminalStyle,
+  STUDIO_TERMINAL_STYLES,
+  type StudioTerminalStyle
+} from "@/lib/code-studio-terminal";
 import {
   joinStack,
   MAX_STACK_SIZE,
@@ -42,13 +49,24 @@ function CodeStudioInner() {
   const [generationMode, setGenerationMode] = useState<GenerationMode>("single");
   const [language, setLanguage] = useState<string>(link.language ?? "Python");
   const [stack, setStack] = useState<string[]>([]);
+  const [selectedTerminalStyle, setSelectedTerminalStyle] = useState<StudioTerminalStyle | null>(null);
 
   // The single string every downstream consumer (API request, VS Code
   // chrome label, sandbox lookup) actually uses — Technology Stack mode is
   // resolved to a joined string right here, so nothing past this point
   // needs to know which generation mode produced it.
   const effectiveLanguage = generationMode === "single" ? language : joinStack(stack);
+  const terminalStyle = selectedTerminalStyle ?? defaultStudioTerminalStyle(effectiveLanguage);
   const hasValidTechSelection = generationMode === "single" || stack.length >= MIN_STACK_SIZE;
+
+  useEffect(() => {
+    setSelectedTerminalStyle(loadStudioTerminalStyle());
+  }, []);
+
+  function chooseTerminalStyle(style: StudioTerminalStyle) {
+    setSelectedTerminalStyle(style);
+    saveStudioTerminalStyle(style);
+  }
 
   // Off by default; purely a display element (never sent to the AI or
   // stored in the result) — same pattern as the Lab Manual generator's
@@ -123,6 +141,7 @@ function CodeStudioInner() {
     setError(null);
     setSimulateOutput("");
     setSimulateOutputReady(false);
+    setSimulateEngine(null);
 
     try {
       const res = await fetch("/api/code-studio", {
@@ -204,14 +223,10 @@ function CodeStudioInner() {
   async function downloadOutputAsImage(ref: RefObject<HTMLDivElement | null>) {
     const el = ref.current;
     if (!el) return;
-    // html2canvas needs a concrete colour, not a CSS variable, so the token is
-    // resolved at call time rather than duplicated as a literal here. Falls
-    // back to the same value only if the variable is somehow missing.
-    const ideBg = getComputedStyle(document.documentElement)
-      .getPropertyValue("--ld-ide-bg")
-      .trim();
+    // Capture the selected terminal's actual surface, including in light mode.
+    const terminalBg = getComputedStyle(el).backgroundColor;
     const canvas = await html2canvas(el, {
-      backgroundColor: ideBg ? `rgb(${ideBg})` : "rgb(20 23 27)",
+      backgroundColor: terminalBg,
       scale: 2
     });
     const dataUrl = canvas.toDataURL("image/png");
@@ -245,7 +260,7 @@ function CodeStudioInner() {
           className="mb-8"
         />
 
-        <div className="rounded-ldLg border border-ld-border bg-ld-surface p-5 sm:p-8">
+        <div className="studio-workspace rounded-ldLg border border-ld-border bg-ld-surface p-5 sm:p-8">
           <div className="block">
             <span className="mb-2 block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-rdLabel">Generation Mode</span>
             <FluidTabs
@@ -300,6 +315,27 @@ function CodeStudioInner() {
             </div>
           </div>
 
+          <div className="mt-5 flex flex-col gap-2 border-t border-ld-border pt-5 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+            <div>
+              <label htmlFor="code-studio-terminal-style" className="block font-mono text-ld10 uppercase tracking-ldEyebrow text-ld-text2">
+                Terminal appearance
+              </label>
+              <p className="mt-1 text-xs leading-relaxed text-ld-text2">
+                Display only. Code execution depends on the selected technology and available runtime.
+              </p>
+            </div>
+            <select
+              id="code-studio-terminal-style"
+              value={terminalStyle}
+              onChange={(event) => chooseTerminalStyle(event.target.value as StudioTerminalStyle)}
+              className="input-ld w-full shrink-0 sm:w-[230px]"
+            >
+              {STUDIO_TERMINAL_STYLES.map((style) => (
+                <option key={style.value} value={style.value}>{style.label}</option>
+              ))}
+            </select>
+          </div>
+
           <div className="mt-5">
             <ExecutionPathField
               idPrefix="code-studio-exec-path"
@@ -325,6 +361,7 @@ function CodeStudioInner() {
                 <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
                   <VsCodeChrome variant="editor" language={effectiveLanguage} />
                   <textarea
+                    aria-label="Code or commands to simulate"
                     value={simulateInput}
                     onChange={(e) => setSimulateInput(e.target.value)}
                     placeholder="Paste your code/commands here..."
@@ -333,21 +370,22 @@ function CodeStudioInner() {
                   />
                 </div>
 
-                <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
-                  <VsCodeChrome variant="terminal" isSimulated={simulateEngine === "ai"} />
-                  <div ref={simulateTerminalRef} className="ide-terminal-body">
+                <div className="studio-terminal card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0" data-terminal-style={terminalStyle}>
+                  <VsCodeChrome variant="terminal" terminalStyle={terminalStyle} isSimulated={simulateEngine === "ai"} />
+                  <div ref={simulateTerminalRef} className="ide-terminal-body" role="log" aria-label="Simulation output" aria-live="polite">
                     {activeExecutionPath ? (
                       <div className="mb-2 whitespace-pre-wrap break-words text-ld-ideMuted">
                         {activeExecutionPath}&gt;
                       </div>
                     ) : null}
-                    {simulateOutput || "$ Output will appear here..."}
+                    {simulateOutput}
                   </div>
                   {simulateOutputReady && simulateEngine ? (
                     <div className="ide-panel-note px-3 py-1.5 text-[11px]">
                       {simulateEngine === "sandbox"
                         ? "✓ Real execution in a secure sandbox"
                         : "⚠ AI-predicted output — may differ from real execution"}
+                      {!simulateOutput ? " · No text was produced" : ""}
                     </div>
                   ) : null}
                 </div>
@@ -460,19 +498,20 @@ function CodeStudioInner() {
                   </pre>
                 </div>
 
-                <div className="card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0">
-                  <VsCodeChrome variant="terminal" isSimulated={true} />
-                  <div ref={generateOutputRef} className="ide-terminal-body min-h-[160px]">
+                <div className="studio-terminal card-ld card-ld-static hover:!translate-y-0 overflow-hidden !p-0" data-terminal-style={terminalStyle}>
+                  <VsCodeChrome variant="terminal" terminalStyle={terminalStyle} isSimulated={generateOutputReady} />
+                  <div ref={generateOutputRef} className="ide-terminal-body min-h-[160px]" role="log" aria-label="Expected output" aria-live="polite">
                     {activeExecutionPath ? (
                       <div className="mb-2 whitespace-pre-wrap break-words text-ld-ideMuted">
                         {activeExecutionPath}&gt;
                       </div>
                     ) : null}
-                    {generateResult?.output || "$ Expected output will appear here..."}
+                    {generateResult?.output}
                   </div>
                   {generateOutputReady ? (
                     <div className="ide-panel-note px-3 py-1.5 text-[11px]">
                       ⚠ AI-predicted expected output — may differ from real execution
+                      {!generateResult?.output ? " · No text was predicted" : ""}
                     </div>
                   ) : null}
                 </div>

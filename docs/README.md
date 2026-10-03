@@ -1,6 +1,6 @@
 # LabDraft Documentation Index
 
-Last Updated: 2026-10-01
+Last Updated: 2026-10-03
 
 Welcome to the LabDraft engineering and product documentation. Use the guide below to find the specific documentation file for your task:
 
@@ -17,7 +17,8 @@ Welcome to the LabDraft engineering and product documentation. Use the guide bel
 | [`BUGS.md`](BUGS.md) | **Bug Log & Historical Fixes**: Append-only log of reported issues, root causes, fixes, and verification status. |
 | [`ROADMAP.md`](ROADMAP.md) | **Forward Developer Backlog**: Forward-looking roadmap for remaining workstation, export, execution, and collaboration work. |
 | [`CHANGELOG.md`](CHANGELOG.md) | **Version History**: Immutable historical record of past releases and shipped updates. |
-| [`releases/v2.0.7.md`](releases/v2.0.7.md) | **Current Release Record**: Search, input-quality, catalog, library-link, preview, and reliability updates. |
+| [`releases/v2.0.8-audit.md`](releases/v2.0.8-audit.md) | **Current Release Audit**: Code Studio terminal appearances, technology choices, contrast, output capture, and verification. |
+| [`releases/v2.0.7.md`](releases/v2.0.7.md) | **Previous Release Record**: Search, input-quality, catalog, library-link, preview, and reliability updates. |
 | [`releases/v2.0.6.md`](releases/v2.0.6.md) | **Previous Release Record**: Shipped bulk input and capacity recovery fixes. |
 | [`releases/v2.0.3.md`](releases/v2.0.3.md) | **Historical Release Record**: DAA/MFW reliability work and Supabase/Vercel reconciliation. |
 | [`releases/v2.0.2.md`](releases/v2.0.2.md) | **Earlier Release Record**: Scope and verification for v2.0.2. |

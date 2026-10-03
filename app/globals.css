@@ -214,17 +214,10 @@
   --ld-rd-faint: 124 126 114; /* #7C7E72 — 4.55:1 */
 }
 
-/* ── Code Studio's IDE surface ─────────────────────────────────────
-   Fixed-dark in BOTH themes, like the paper tokens and for the same reason:
-   this is a simulated editor and terminal, and an IDE that turned light in
-   light mode would stop reading as one. The .ide-* rules further down this
-   file already worked this way with the values inlined at their call sites;
-   these are the same colours, named, so Code Studio does not carry raw hex.
-
-   Contrast is measured against --ld-ide-bg (#14171b):
-     text  #E6EAEE  14.09:1
-     muted #8B939C   5.29:1  (terminal secondary lines)
-     dim   #AEB6BF   8.16:1  (control labels on the IDE surface) */
+/* ── Code Studio IDE text tiers ────────────────────────────────────
+   Fixed-dark code surfaces use these secondary text and border tokens in
+   both themes. The terminal canvas and its selected window chrome are styled
+   separately below so output captures stay black. */
 :root {
   --ld-ide-bg: 20 23 27; /* #14171B */
   --ld-ide-text: 230 234 238; /* #E6EAEE */
@@ -1626,13 +1619,18 @@
     box-shadow: none;
   }
 
-  /* ── Editor & terminal: always dark, both themes ── */
+  /* ── Code Studio: quiet editor, true-black output in both themes ── */
+  .studio-workspace .input-ld::placeholder,
+  .studio-workspace .tag-label {
+    color: rgb(var(--ld-text2));
+  }
+
   .vscode-chrome {
-    background: #1b1f24;
-    border-bottom: 1px solid #2b323a;
+    background: #20241f;
+    border-bottom: 1px solid #343b32;
   }
   .vscode-chrome-label {
-    color: #8b939c;
+    color: #c8d0c5;
   }
 
   .ide-editor-textarea {
@@ -1645,25 +1643,22 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 13px;
     line-height: 1.65;
-    color: #e6eaee;
-    background: #14171b;
-    /* Code Studio's cool-cyan identity, not the site's warm accent — this
-       editor is a fixed-dark "fake IDE" surface regardless of [data-theme],
-       so it uses the scope's dark-mode cyan value directly rather than
-       var(--ld-accent) (which would still read as the page's *light*-mode
-       teal here, since this element itself is never touched by the theme
-       toggle). */
-    caret-color: #22d3ee;
+    color: #e6e9e2;
+    background: #171a16;
+    caret-color: #a9b98c;
     outline: none;
   }
   .ide-editor-textarea::placeholder {
-    color: #5f6873;
+    color: #a2ab9f;
+  }
+  .ide-editor-textarea:focus-visible {
+    box-shadow: inset 0 0 0 2px #a9b98c;
   }
   .ide-editor-textarea:-webkit-autofill,
   .ide-editor-textarea:-webkit-autofill:hover,
   .ide-editor-textarea:-webkit-autofill:focus {
-    -webkit-text-fill-color: #e6eaee;
-    box-shadow: 0 0 0px 1000px #14171b inset;
+    -webkit-text-fill-color: #e6e9e2;
+    box-shadow: 0 0 0px 1000px #171a16 inset;
     transition: background-color 5000s ease-in-out 0s;
   }
 
@@ -1677,8 +1672,64 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 13px;
     line-height: 1.65;
-    color: #d6dbe0;
-    background: #14171b;
+    color: #e3e7df;
+    background: #0c0d0b;
+  }
+
+  .studio-terminal {
+    --studio-terminal-chrome: #20241f;
+    --studio-terminal-border: #394136;
+    --studio-terminal-accent: #c8d0c5;
+    --studio-terminal-bg: #0c0d0b;
+    background: var(--studio-terminal-bg);
+  }
+  .studio-terminal[data-terminal-style="windows"] {
+    --studio-terminal-chrome: #292b2a;
+    --studio-terminal-border: #444846;
+    --studio-terminal-accent: #d4d9d5;
+    --studio-terminal-bg: #0c0c0c;
+  }
+  .studio-terminal[data-terminal-style="powershell"] {
+    --studio-terminal-chrome: #202936;
+    --studio-terminal-border: #3a4956;
+    --studio-terminal-accent: #d5e1eb;
+    --studio-terminal-bg: #0b0d10;
+  }
+  .studio-terminal[data-terminal-style="vscode"] {
+    --studio-terminal-chrome: #252525;
+    --studio-terminal-border: #3c3c3c;
+    --studio-terminal-accent: #dddddd;
+    --studio-terminal-bg: #0d0d0d;
+  }
+  .studio-terminal[data-terminal-style="kali"] {
+    --studio-terminal-chrome: #1c2520;
+    --studio-terminal-border: #3b4c3f;
+    --studio-terminal-accent: #b9d5bb;
+    --studio-terminal-bg: #0a0d0b;
+  }
+  .studio-terminal .vscode-chrome {
+    background: var(--studio-terminal-chrome);
+    border-bottom-color: var(--studio-terminal-border);
+  }
+  .studio-terminal .vscode-chrome-label,
+  .studio-terminal-mark {
+    color: var(--studio-terminal-accent);
+  }
+  .studio-terminal-mark {
+    display: inline-flex;
+    width: 16px;
+    justify-content: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .studio-terminal .ide-terminal-body {
+    background: var(--studio-terminal-bg);
+  }
+  .studio-terminal-badge {
+    border: 1px solid var(--studio-terminal-border);
+    color: #dbe6d5;
+    background: #2a3528;
   }
 
   .ide-panel-note {
@@ -1688,8 +1739,8 @@
   }
 
   .code-block-dark {
-    background: #14171b;
-    color: #e6eaee;
+    background: #171a16;
+    color: #e6e9e2;
   }
 
   /* ── Signature: film grain ───────────────────────────────────────

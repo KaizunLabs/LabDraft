@@ -12,10 +12,10 @@
  *
  * NOT the same list as PRACTICAL_LANGUAGES in lib/ai-types.ts, on purpose.
  * This one is the stack/Code Studio technology picker: entries are separately
- * selectable (hence HTML and CSS as two rows, not one "HTML/CSS"), and every
- * entry has to map to real sandbox and prompt behaviour — which is why there
- * is no "Other" escape hatch here, and why the practical form's language
- * picker keeps one. See that file's header for the full reasoning; the two
+ * selectable (hence HTML and CSS as two rows, not one "HTML/CSS"). Only a
+ * subset has an optional real sandbox; the others use clearly labelled AI
+ * output. There is no "Other" escape hatch here, while the practical form's
+ * language picker keeps one. See that file's header for the full reasoning; the two
  * lists are kept in step by hand and are expected to stay different.
  */
 export const TECHNOLOGIES = [
@@ -35,9 +35,13 @@ export const TECHNOLOGIES = [
   "Kotlin",
   "Swift",
   "Dart",
+  "R",
+  "Ruby",
+  "Lua",
   "Terminal/Bash",
   "PowerShell",
   "Linux Commands",
+  "Kali Linux Commands",
   "React",
   "Next.js",
   "Node.js",

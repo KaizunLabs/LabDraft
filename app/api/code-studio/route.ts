@@ -65,6 +65,8 @@ function getLanguageGuidance(language: string): string {
       return "Use shell script/Bash semantics and standard terminal behavior.";
     case "Linux Commands":
       return "Use Linux terminal command behavior and realistic command outputs.";
+    case "Kali Linux Commands":
+      return "Use Kali Linux shell command behavior. Treat tool output as an unverified example; do not invent successful access, exploitation, or live target results.";
     default:
       return `Use realistic ${language} syntax/semantics and typical runtime or tooling behavior for that technology.`;
   }

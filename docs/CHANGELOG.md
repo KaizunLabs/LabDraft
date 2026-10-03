@@ -3,6 +3,14 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
+## v2.0.8 — 2026-10-03 — Code Studio Terminal & Readability
+
+- Added selectable macOS Terminal, Windows Terminal, PowerShell, VS Code Terminal, and Kali Linux Terminal appearances. The choice is saved in the browser and changes presentation only, not execution or AI prompts.
+- Added R, Ruby, Lua, and Kali Linux Commands to the Code Studio technology picker. Kali is identified as a command environment, not a programming language.
+- Tuned the editor and terminal surfaces to the site's restrained palette. Terminal output stays on a black canvas in both themes; the output image contains raw result text without window controls, badges, or placeholders.
+- Kept real sandbox output and AI-predicted output explicitly distinguished outside the terminal canvas.
+- Verification and limitations are recorded in [the v2.0.8 audit](releases/v2.0.8-audit.md).
+
 ## v2.0.7 — 2026-10-01 — Search, Interactive Code & Library Polish
 
 - Refreshed the public roadmap from current source: shipped capabilities now appear under Completed, active work focuses on reliability and output quality, and speculative commitments were replaced with specific future improvement areas without dates or version promises.

@@ -41,6 +41,16 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.8",
+    title: "Code Studio Terminal & Readability",
+    date: "2026-10-03",
+    highlights: [
+      "Code Studio offers macOS, Windows Terminal, PowerShell, VS Code and Kali Linux window appearances without changing execution behavior",
+      "R, Ruby, Lua and Kali Linux Commands join the Code Studio technology picker",
+      "Editor and terminal contrast is clearer in both themes; output images contain only the raw result on a black canvas"
+    ]
+  },
+  {
     version: "2.0.7",
     title: "Search, Interactive Code & Library Polish",
     date: "2026-10-01",

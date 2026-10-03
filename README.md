@@ -3,12 +3,11 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.7 — Search, Interactive Code & Library Polish
+**Current release:** v2.0.8 — Code Studio Terminal & Readability
 
-The v2.0.7 update refreshes global search and subject coverage, adds guarded
-interactive-program generation, improves observable progress, and connects the
-homepage directly to the saved Library. See the
-[release record](docs/releases/v2.0.7.md) for verification and operational notes.
+The v2.0.8 update adds five Code Studio terminal appearances, expands the
+technology picker, and improves editor/output readability in both themes. See the
+[release audit](docs/releases/v2.0.8-audit.md) for verification and limitations.
 
 LabDraft drafts laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports with institution headers, optional certificates, and terminal output skins. Review generated content and certificate details before submission. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
@@ -26,7 +25,7 @@ LabDraft drafts laboratory manuals and practical write-ups for university engine
 - **Client-Side Document Export**: In-browser PDF and DOCX generation with `Courier-Bold` monospaced code, custom institution branding, certificates, and table-of-contents front matter.
 - **Terminal Output Skins**: macOS and Windows Terminal skins for command-line practical figures, plus AI-rendered SVG diagrams and observation tables.
 - **Cloud Library & Versioning**: Supabase Auth and Postgres database for cloud-saved practicals, favourite tagging, and revision history.
-- **Code Studio Workstation**: Multi-tech single-file code generation and simulated/Piston sandbox execution.
+- **Code Studio Workstation**: Multi-tech single-file code generation and simulated/Piston sandbox execution, with five terminal appearances and black raw-output capture.
 - **Algorithm-Practical Review Data**: When an Algorithm section is requested, Engineering results include assumptions, complexity (including stored answers), and edge-case test counts. Generated output is marked verified only after successful sandbox execution; otherwise it is explicitly unverified.
 - **Failure-Tolerant Bulk Export**: Engineering and General bulk runs preserve every requested number and original title in a permanent ordered manifest. Failed slots can be retried or completed manually, and partial PDF/DOCX exports keep them as clearly labelled reserved pages instead of silently dropping them.
 - **Command Palette & Typeahead**: `Ctrl/Cmd + K` global search with form pre-selection and subject typeahead matching abbreviations (`DAA`, `OOP`, `SEPM`).

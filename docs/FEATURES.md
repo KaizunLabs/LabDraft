@@ -1,8 +1,12 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-10-01
+Last Updated: 2026-10-03
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
+
+### v2.0.8 release boundary
+
+Code Studio offers five browser-persisted terminal appearances and four additional technology choices. Terminal appearance is display-only; sandbox execution still depends on the selected technology and configured runtime. The editor and output surfaces were checked in light/dark desktop and mobile layouts; see the [v2.0.8 audit](releases/v2.0.8-audit.md).
 
 ### v2.0.7 release boundary
 
@@ -152,13 +156,15 @@ Single-file multi-technology code generation and output execution workstation.
 - **Dual Modes**: **Generate** (prompt → code & expected output) and **Simulate** (paste code → execution output).
 - **Stack Support**: Multi-technology selection (e.g., HTML + CSS + JS, Python + SQL).
 - **Execution Engine**: Optional Piston sandbox execution via `PISTON_URL`, with labelled AI simulation fallback when unconfigured.
-- **Image Capture**: VS Code chrome wrapper that can be exported as an image.
+- **Terminal Appearance**: Select macOS Terminal, Windows Terminal, PowerShell, VS Code Terminal, or Kali Linux Terminal chrome. The preference is browser-local and never changes execution.
+- **Technology Choices**: Includes R, Ruby, Lua, and Kali Linux Commands alongside the existing languages and stacks.
+- **Image Capture**: Exports the black output canvas with only the raw result text and optional display path.
 
 Status: ✅ Working
 
 Files involved:
 - `app/code-studio/page.tsx`, `app/api/code-studio/route.ts`
-- `components/VsCodeChrome.tsx`, `lib/piston.ts`
+- `components/VsCodeChrome.tsx`, `lib/code-studio-terminal.ts`, `lib/piston.ts`
 
 ---
 
