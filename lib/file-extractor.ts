@@ -132,6 +132,9 @@ export async function extractTextFromFile(buffer: Buffer, filename: string): Pro
       return extractXlsxText(buffer);
 
     case "docx": {
+      // Mammoth inflates the ZIP internally. Reject archives whose declared
+      // expansion already exceeds the shared document cap before handing it off.
+      assertZipWithinBounds(new AdmZip(buffer));
       const result = await mammoth.extractRawText({ buffer });
       return result.value;
     }

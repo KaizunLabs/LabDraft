@@ -37,11 +37,12 @@ const MESSAGES: Record<string, string> = {
 
 const FALLBACK_MESSAGE = "We could not complete the sign-in. Please try again.";
 
-export default function AuthCodeErrorPage({
-  searchParams
+export default async function AuthCodeErrorPage({
+  searchParams: searchParamsPromise
 }: {
-  searchParams: { reason?: string };
+  searchParams: Promise<{ reason?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const message = MESSAGES[searchParams.reason ?? ""] ?? FALLBACK_MESSAGE;
 
   return (

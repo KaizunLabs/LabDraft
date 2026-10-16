@@ -15,6 +15,9 @@ const KV_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
 const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 
 export const kvConfigured = Boolean(KV_URL && KV_TOKEN);
+/** Opt in after linking Redis for a high-traffic launch. A store outage then
+ * rejects AI work instead of silently giving every instance its own quota. */
+export const distributedLimitsRequired = process.env.AI_REQUIRE_DISTRIBUTED_LIMITS === "true";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -47,7 +50,16 @@ async function kvPipeline(commands: (string | number)[][]): Promise<PipelineResu
       console.error(`[LabDraft] KV pipeline HTTP ${res.status}`);
       return null;
     }
-    return (await res.json()) as { result: unknown }[];
+    const payload: unknown = await res.json();
+    // Upstash can return HTTP 200 with per-command errors. Treat a partial
+    // limiter update as an outage instead of interpreting missing counts as 0.
+    if (!Array.isArray(payload) || payload.length !== commands.length ||
+      payload.some((item) => !item || typeof item !== "object" ||
+        "error" in item || !("result" in item))) {
+      console.error("[LabDraft] KV pipeline returned an invalid command result");
+      return null;
+    }
+    return payload as { result: unknown }[];
   } catch (err) {
     console.error("[LabDraft] KV pipeline failed:", err instanceof Error ? err.message : err);
     return null;
@@ -82,8 +94,10 @@ export async function kvCheckRateLimit(
     ["PEXPIRE", hKey, 7_200_000]
   ]);
   if (!results) return null;
-  const minuteCount = Number(results[0]?.result ?? 0);
-  const hourCount = Number(results[2]?.result ?? 0);
+  const minuteCount = Number(results[0].result);
+  const hourCount = Number(results[2].result);
+  if (!Number.isFinite(minuteCount) || !Number.isFinite(hourCount) ||
+    minuteCount < 1 || hourCount < 1) return null;
   return { limited: minuteCount > minuteLimit || hourCount > hourLimit };
 }
 
@@ -112,7 +126,8 @@ export async function kvTryAcquireConcurrent(
     ["PEXPIRE", key, CONCURRENT_TTL_MS]
   ]);
   if (!results) return null;
-  const count = Number(results[0]?.result ?? 0);
+  const count = Number(results[0].result);
+  if (!Number.isFinite(count) || count < 1) return null;
   if (count > max) {
     await kvPipeline([["DECR", key]]);
     return { acquired: false };
@@ -144,15 +159,21 @@ function utcDay(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export async function checkDailyBudget(): Promise<{ ok: true } | { ok: false }> {
+export async function checkDailyBudget(): Promise<{ ok: true } | { ok: false; reason: "exhausted" | "unavailable" }> {
   const day = utcDay();
   const results = await kvPipeline([
     ["INCR", `spend:${day}`],
     ["PEXPIRE", `spend:${day}`, 172_800_000]
   ]);
   if (results) {
-    return Number(results[0]?.result ?? 0) > DAILY_BUDGET ? { ok: false } : { ok: true };
+    const count = Number(results[0].result);
+    if (Number.isFinite(count) && count >= 1) {
+      return count > DAILY_BUDGET
+        ? { ok: false, reason: "exhausted" }
+        : { ok: true };
+    }
   }
+  if (distributedLimitsRequired) return { ok: false, reason: "unavailable" };
   // Store unavailable — per-instance counter is better than nothing.
   const local = globalThis.__labdraftDailySpend;
   if (!local || local.day !== day) {
@@ -160,7 +181,7 @@ export async function checkDailyBudget(): Promise<{ ok: true } | { ok: false }> 
     return { ok: true };
   }
   local.count += 1;
-  return local.count > DAILY_BUDGET ? { ok: false } : { ok: true };
+  return local.count > DAILY_BUDGET ? { ok: false, reason: "exhausted" } : { ok: true };
 }
 
 /**

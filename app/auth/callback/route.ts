@@ -76,9 +76,9 @@ export async function GET(request: NextRequest) {
     return fail("missing_code");
   }
 
-  let supabase: ReturnType<typeof createClient>;
+  let supabase: Awaited<ReturnType<typeof createClient>>;
   try {
-    supabase = createClient();
+    supabase = await createClient();
   } catch (err) {
     console.error("[LabDraft Auth Callback] Supabase client creation failed:", err instanceof Error ? err.message : String(err));
     return fail("exchange_failed");

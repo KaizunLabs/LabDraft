@@ -52,10 +52,11 @@ function formatDate(value: string): string {
 }
 
 export default async function LibraryPage({
-  searchParams
+  searchParams: searchParamsPromise
 }: {
-  searchParams: Record<string, string | string[] | undefined>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const searchParams = await searchParamsPromise;
   const viewer = await getViewer();
   if (!viewer.userId) redirect("/auth/login?next=%2Fdashboard%2Fpracticals");
   if (!canViewHistory(viewer).allowed) redirect("/");
@@ -67,7 +68,7 @@ export default async function LibraryPage({
   }
   const query = parseListQuery(params);
 
-  const supabase = createClient();
+  const supabase = await createClient();
 
   let items: Record<string, unknown>[] = [];
   let total = 0;

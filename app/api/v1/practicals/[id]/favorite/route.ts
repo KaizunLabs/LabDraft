@@ -28,7 +28,7 @@ async function toggle(req: Request, id: string, isFavorite: boolean) {
   if (!isUuid(id)) return apiError("Practical not found.", 404, "not_found");
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const lineage = await resolveLineage(supabase, id);
     if (!lineage) return apiError("Practical not found.", 404, "not_found");
 
@@ -52,10 +52,10 @@ async function toggle(req: Request, id: string, isFavorite: boolean) {
   }
 }
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
-  return toggle(req, params.id, true);
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  return toggle(req, (await params).id, true);
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
-  return toggle(req, params.id, false);
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  return toggle(req, (await params).id, false);
 }

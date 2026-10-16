@@ -55,8 +55,8 @@ const GENERIC_FAILURE: ActionResult = {
 const NOT_FOUND: ActionResult = { ok: false, error: "Practical not found." };
 
 /** IP and user agent for the audit trail, from the incoming request headers. */
-function auditContextFromHeaders(): Pick<AuditContext, "ipAddress" | "userAgent"> {
-  const h = headers();
+async function auditContextFromHeaders(): Promise<Pick<AuditContext, "ipAddress" | "userAgent">> {
+  const h = await headers();
   return {
     // Same precedence as lib/api-security.ts: x-real-ip is platform-set on
     // Vercel and cannot be spoofed, unlike appended x-forwarded-for entries.
@@ -135,14 +135,14 @@ async function doToggleFavorite(formData: FormData): Promise<ActionResult> {
   if (!isUuid(id)) return NOT_FOUND;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const lineage = await resolveLineage(supabase, id);
     if (!lineage) return NOT_FOUND;
 
     await setFavorite(supabase, lineage, next);
 
     recordAuditEventAsync(next ? "practical_favorited" : "practical_unfavorited", {
-      ...auditContextFromHeaders(),
+      ...(await auditContextFromHeaders()),
       userId: auth.viewer.userId,
       targetId: lineage
     });
@@ -163,7 +163,7 @@ async function doSoftDelete(formData: FormData): Promise<ActionResult> {
   if (!isUuid(id)) return NOT_FOUND;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const lineage = await resolveLineage(supabase, id);
     if (!lineage) return NOT_FOUND;
 
@@ -172,7 +172,7 @@ async function doSoftDelete(formData: FormData): Promise<ActionResult> {
     await softDelete(supabase, lineage);
 
     recordAuditEventAsync("practical_deleted", {
-      ...auditContextFromHeaders(),
+      ...(await auditContextFromHeaders()),
       userId: auth.viewer.userId,
       targetId: lineage,
       metadata: { soft: true }
@@ -194,14 +194,14 @@ async function doRestoreFromTrash(formData: FormData): Promise<ActionResult> {
   if (!isUuid(id)) return NOT_FOUND;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const lineage = await resolveLineage(supabase, id);
     if (!lineage) return NOT_FOUND;
 
     await restore(supabase, lineage);
 
     recordAuditEventAsync("practical_restored", {
-      ...auditContextFromHeaders(),
+      ...(await auditContextFromHeaders()),
       userId: auth.viewer.userId,
       targetId: lineage
     });
@@ -228,14 +228,14 @@ async function doRestoreRevision(formData: FormData): Promise<ActionResult> {
   if (!isUuid(versionId)) return NOT_FOUND;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const created = await restoreVersion(supabase, versionId, null);
     if (!created) return NOT_FOUND;
 
     const lineage = (created.parent_practical_id as string | null) ?? (created.id as string);
 
     recordAuditEventAsync("revision_restored", {
-      ...auditContextFromHeaders(),
+      ...(await auditContextFromHeaders()),
       userId: auth.viewer.userId,
       targetId: String(created.id),
       metadata: {
@@ -261,11 +261,11 @@ async function doRestoreRevision(formData: FormData): Promise<ActionResult> {
  */
 export async function recordOpen(lineageId: string, userId: string | null): Promise<void> {
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     void touchLastOpened(supabase, lineageId);
 
     recordAuditEventAsync("practical_opened", {
-      ...auditContextFromHeaders(),
+      ...(await auditContextFromHeaders()),
       userId,
       targetId: lineageId
     });

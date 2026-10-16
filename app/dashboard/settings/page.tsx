@@ -36,10 +36,11 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({
-  searchParams
+  searchParams: searchParamsPromise
 }: {
-  searchParams: Record<string, string | string[] | undefined>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const searchParams = await searchParamsPromise;
   const viewer = await getViewer();
 
   if (!viewer.userId) {
@@ -49,7 +50,7 @@ export default async function SettingsPage({
     redirect("/");
   }
 
-  const supabase = createClient();
+  const supabase = await createClient();
   const { settings, degraded } = await getUserSettings(supabase, viewer.userId);
 
   // Email is identity, not a preference — shown read-only. Changing it means

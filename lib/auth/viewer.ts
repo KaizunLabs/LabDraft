@@ -72,7 +72,7 @@ export async function getViewer(): Promise<Viewer> {
   };
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     // Reads through the anon-key client, so RLS applies and this can only
     // ever return the caller's own row.
     const { data, error } = await supabase
@@ -97,7 +97,7 @@ export async function getUsageToday(viewer: Viewer, onError?: () => void): Promi
   if (!viewer.userId) return EMPTY_USAGE;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const today = new Date().toISOString().slice(0, 10);
 
     const { data, error } = await supabase

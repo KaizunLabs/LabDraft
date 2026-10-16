@@ -90,12 +90,14 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export default async function PracticalDetailPage({
-  params,
-  searchParams
+  params: paramsPromise,
+  searchParams: searchParamsPromise
 }: {
-  params: { id: string };
-  searchParams: { revisions?: string; error?: string };
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ revisions?: string; error?: string }>;
 }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const viewer = await getViewer();
   if (!viewer.userId) {
     redirect(`/auth/login?next=${encodeURIComponent(`/dashboard/practicals/${params.id}`)}`);
@@ -103,7 +105,7 @@ export default async function PracticalDetailPage({
   if (!canViewHistory(viewer).allowed) redirect("/");
   if (!isUuid(params.id)) notFound();
 
-  const supabase = createClient();
+  const supabase = await createClient();
 
   const lineage = await resolveLineage(supabase, params.id);
   // RLS makes another user's practical invisible, so "missing" and "someone

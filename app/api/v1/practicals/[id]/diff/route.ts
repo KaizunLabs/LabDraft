@@ -30,11 +30,11 @@ import { isUuid } from "@/lib/practicals/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await guard(req, { capability: "view_history", requireAuth: true });
   if (!auth.ok) return guardResponse(auth);
 
-  if (!isUuid(params.id)) return apiError("Practical not found.", 404, "not_found");
+  if (!isUuid((await params).id)) return apiError("Practical not found.", 404, "not_found");
 
   return apiError(
     "Revision comparison isn't available yet.",

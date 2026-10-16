@@ -31,14 +31,14 @@ export const dynamic = "force-dynamic";
 
 const NOT_FOUND = () => apiError("Practical not found.", 404, "not_found");
 
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await guard(req, { capability: "view_history", requireAuth: true });
   if (!auth.ok) return guardResponse(auth);
-  if (!isUuid(params.id)) return NOT_FOUND();
+  if (!isUuid((await params).id)) return NOT_FOUND();
 
   try {
-    const supabase = createClient();
-    const practical = await getPractical(supabase, params.id);
+    const supabase = await createClient();
+    const practical = await getPractical(supabase, (await params).id);
     if (!practical) return NOT_FOUND();
 
     // Powers the "continue where you left off" sort. Fire-and-forget: a
@@ -55,10 +55,10 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   }
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await guard(req, { capability: "save_practical" });
   if (!auth.ok) return guardResponse(auth);
-  if (!isUuid(params.id)) return NOT_FOUND();
+  if (!isUuid((await params).id)) return NOT_FOUND();
 
   const body = await readJsonBody(req);
   if (!body.ok) return apiError(body.error, body.status, "invalid_body");
@@ -67,11 +67,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!validated.ok) return apiError(validated.error, validated.status, "invalid_input");
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     // Appends a version through create_practical_version — one atomic
     // statement that locks the lineage, computes the next version number and
     // inserts. The previous version is left untouched (requirement 5).
-    const created = await updatePractical(supabase, params.id, validated.data);
+    const created = await updatePractical(supabase, (await params).id, validated.data);
     if (!created) return NOT_FOUND();
 
     recordAuditEventAsync("practical_saved", {
@@ -94,14 +94,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await guard(req, { capability: "save_practical" });
   if (!auth.ok) return guardResponse(auth);
-  if (!isUuid(params.id)) return NOT_FOUND();
+  if (!isUuid((await params).id)) return NOT_FOUND();
 
   try {
-    const supabase = createClient();
-    const lineage = await resolveLineage(supabase, params.id);
+    const supabase = await createClient();
+    const lineage = await resolveLineage(supabase, (await params).id);
     if (!lineage) return NOT_FOUND();
 
     // Soft delete only. Migration 009 withdrew the owner's DELETE policy, so

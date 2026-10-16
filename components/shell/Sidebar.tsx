@@ -13,7 +13,7 @@ type Props = {
   onNavigate?: () => void;
   /** Lets the shell return focus here when the expanded overlay is dismissed
    *  by Escape or an outside click. */
-  toggleRef?: RefObject<HTMLButtonElement>;
+  toggleRef?: RefObject<HTMLButtonElement | null>;
 };
 
 /**

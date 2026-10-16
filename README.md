@@ -50,7 +50,7 @@ LabDraft drafts laboratory manuals and practical write-ups for university engine
 
 | Layer | Technology |
 |---|---|
-| **Framework** | Next.js 14 (App Router), React 18, TypeScript 5 |
+| **Framework** | Next.js 15 (App Router), React 19, TypeScript 5 |
 | **Styling & UI** | Token-driven CSS system (`globals.css`), Lucide icons (`lib/icons.ts`) |
 | **Backend & Auth** | Supabase Postgres, `@supabase/ssr` middleware, Row Level Security (RLS) |
 | **AI Gateway** | Groq SDK, Gemini API, OpenRouter API; NVIDIA adapter for manual diagnostics only |
@@ -65,7 +65,7 @@ LabDraft drafts laboratory manuals and practical write-ups for university engine
 User Form / API Request
         │
         ▼
-   Next.js 14 API Route ──► Security Preflight (Rate limit, Deduplication, Budget)
+   Next.js 15 API Route ──► Security Preflight (Rate limit, Deduplication, Budget)
         │
         ▼
    lib/ai/client.ts ──► Deadline Budget & Retry Controller

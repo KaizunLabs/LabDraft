@@ -23,7 +23,7 @@ type Props = {
  * One rAF loop per card, only running while that card is actively settling
  * toward a target (idles the instant it catches up).
  */
-function useCardStageParallax(cardRef: React.RefObject<HTMLElement>, stageRef: React.RefObject<HTMLElement>) {
+function useCardStageParallax(cardRef: React.RefObject<HTMLElement | null>, stageRef: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     const card = cardRef.current;
     const stage = stageRef.current;

@@ -28,10 +28,10 @@ export const dynamic = "force-dynamic";
 
 const MAX_SUMMARY = 300;
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await guard(req, { capability: "save_practical" });
   if (!auth.ok) return guardResponse(auth);
-  if (!isUuid(params.id)) return apiError("Revision not found.", 404, "not_found");
+  if (!isUuid((await params).id)) return apiError("Revision not found.", 404, "not_found");
 
   // Body is optional — a bare POST is a valid restore.
   let summary: string | null = null;
@@ -47,8 +47,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   }
 
   try {
-    const supabase = createClient();
-    const created = await restoreVersion(supabase, params.id, summary);
+    const supabase = await createClient();
+    const created = await restoreVersion(supabase, (await params).id, summary);
     if (!created) return apiError("Revision not found.", 404, "not_found");
 
     recordAuditEventAsync("revision_restored", {
@@ -56,7 +56,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       userId: auth.viewer.userId,
       targetId: String(created.id),
       metadata: {
-        restored_from: params.id,
+        restored_from: (await params).id,
         new_version: Number(created.version_number)
       }
     });

@@ -108,7 +108,7 @@ async function safe<T>(promise: PromiseLike<T>, fallback: T): Promise<[T, boolea
 }
 
 export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSummary> {
-  const supabase = createClient();
+  const supabase = await createClient();
   const userId = viewer.userId!;
   const month = utcMonthRange();
   let usageFailed = !isAdminClientConfigured();

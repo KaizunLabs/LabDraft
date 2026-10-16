@@ -75,7 +75,7 @@ export async function getOptionalUser(): Promise<User | null> {
   if (!getPublicSupabaseConfig()) return null;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const { data, error } = await supabase.auth.getUser();
     if (error) return null;
     return data.user ?? null;
@@ -98,9 +98,9 @@ export async function getOptionalUser(): Promise<User | null> {
 export async function requireUser(): Promise<AuthResult> {
   if (!getPublicSupabaseConfig()) return AUTH_UNAVAILABLE;
 
-  let supabase: ReturnType<typeof createClient>;
+  let supabase: Awaited<ReturnType<typeof createClient>>;
   try {
-    supabase = createClient();
+    supabase = await createClient();
   } catch {
     return AUTH_UNAVAILABLE;
   }

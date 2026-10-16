@@ -27,10 +27,11 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({
-  searchParams
+  searchParams: searchParamsPromise
 }: {
-  searchParams: { next?: string };
+  searchParams: Promise<{ next?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   // Validated here as well as in the form and the callback. Three checks on
   // the same value is not redundancy for its own sake — this one decides a
   // server-side redirect, and it must not be reachable with an external URL.

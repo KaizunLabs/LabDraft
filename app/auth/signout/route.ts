@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     // Only attempt revocation when a verified session actually exists —
     // getUser() rather than getSession(), consistent with the rest of the
     // auth surface.

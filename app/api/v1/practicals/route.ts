@@ -33,7 +33,7 @@ export async function GET(req: Request) {
   const query = parseListQuery(new URL(req.url).searchParams);
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const { items, total } = await listPracticals(supabase, query);
 
     return apiSuccess(items, {
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   if (!validated.ok) return apiError(validated.error, validated.status, "invalid_input");
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const saved = await savePractical(supabase, auth.viewer.userId!, validated.data);
 
     // Await bounded, best-effort accounting after a new write. A repeated

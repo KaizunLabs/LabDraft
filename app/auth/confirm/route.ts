@@ -64,9 +64,9 @@ export async function GET(request: NextRequest) {
     return redirectTo("/auth/auth-code-error?reason=missing_code");
   }
 
-  let supabase: ReturnType<typeof createClient>;
+  let supabase: Awaited<ReturnType<typeof createClient>>;
   try {
-    supabase = createClient();
+    supabase = await createClient();
   } catch (err) {
     console.error("[LabDraft Auth] Supabase is not configured; cannot confirm token.", err);
     return redirectTo("/auth/auth-code-error?reason=exchange_failed");

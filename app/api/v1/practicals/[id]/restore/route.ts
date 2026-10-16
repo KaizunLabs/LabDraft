@@ -20,14 +20,14 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await guard(req, { capability: "save_practical" });
   if (!auth.ok) return guardResponse(auth);
-  if (!isUuid(params.id)) return apiError("Practical not found.", 404, "not_found");
+  if (!isUuid((await params).id)) return apiError("Practical not found.", 404, "not_found");
 
   try {
-    const supabase = createClient();
-    const lineage = await resolveLineage(supabase, params.id);
+    const supabase = await createClient();
+    const lineage = await resolveLineage(supabase, (await params).id);
     if (!lineage) return apiError("Practical not found.", 404, "not_found");
 
     await restore(supabase, lineage);

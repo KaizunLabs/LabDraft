@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-10-01
+Last Updated: 2026-10-16
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -75,8 +75,10 @@ Not bugs — accepted constraints of the current design. These stay listed until
 
 ## Abuse Control
 
-- Without `UPSTASH_REDIS_REST_URL`/`TOKEN` (or Vercel KV), rate limits and the daily spend budget are per-serverless-instance and reset when an instance recycles.
-- Rate limiting is IP-based, so shared networks (campus Wi-Fi, NAT) share one quota.
+- Without `UPSTASH_REDIS_REST_URL`/`TOKEN` (or Vercel KV), rate limits and the daily spend budget are per-serverless-instance and reset when an instance recycles. For a high-traffic launch, connect the store and set `AI_REQUIRE_DISTRIBUTED_LIMITS=true`; generation then returns 503 if shared controls become unavailable.
+- Burst and concurrency limiting is IP-based, so shared networks (campus Wi-Fi, NAT) share those ceilings even when the signed device cookie separates guest daily allowances. This is a capacity and fairness constraint for campus traffic.
+- No production load test or provider quota reservation establishes a thousands-of-simultaneous-AI-requests capacity. Free AI provider limits and the global daily request budget are independent ceilings, even if Vercel scales web requests.
+- The current dependency audit still reports high/moderate transitive advisories. Direct `adm-zip` was updated, but remaining issues need package-by-package review; an audit count alone does not prove exploitability through LabDraft.
 
 ---
 

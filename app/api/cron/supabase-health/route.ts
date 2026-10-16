@@ -49,7 +49,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const { error } = await supabase.from("subject_branches").select("id").limit(1);
 
     if (error) {

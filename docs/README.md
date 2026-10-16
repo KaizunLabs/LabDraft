@@ -1,6 +1,6 @@
 # LabDraft Documentation Index
 
-Last Updated: 2026-10-03
+Last Updated: 2026-10-16
 
 Welcome to the LabDraft engineering and product documentation. Use the guide below to find the specific documentation file for your task:
 
@@ -14,6 +14,7 @@ Welcome to the LabDraft engineering and product documentation. Use the guide bel
 | [`DATABASE.md`](DATABASE.md) | **Database & Security Schema**: Supabase Postgres ER diagram, 15 SQL migrations breakdown, subject catalog, Row Level Security (RLS) rules, column security guards, and test harness (`npm run test:db`). |
 | [`FEATURES.md`](FEATURES.md) | **Product Feature Specifications**: Current source-backed capabilities, including v2.0.3 permanent bulk manifests, failure recovery, evidence validation, and reserved-page export behavior. |
 | [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) | **Accepted Limitations & Constraints**: Technical and operational constraints (AI provider limits, Fast vs. Accurate bulk trade-offs, Piston sandbox status, client-side PDF export memory usage). |
+| [`LAUNCH_READINESS.md`](LAUNCH_READINESS.md) | **Traffic and Ads Readiness**: Shared rate-limit setup, staged capacity testing, and the gates before loading a future ad provider. |
 | [`BUGS.md`](BUGS.md) | **Bug Log & Historical Fixes**: Append-only log of reported issues, root causes, fixes, and verification status. |
 | [`ROADMAP.md`](ROADMAP.md) | **Forward Developer Backlog**: Forward-looking roadmap for remaining workstation, export, execution, and collaboration work. |
 | [`CHANGELOG.md`](CHANGELOG.md) | **Version History**: Immutable historical record of past releases and shipped updates. |

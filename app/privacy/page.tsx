@@ -12,35 +12,37 @@ export default function PrivacyPage() {
       <div className="mx-auto max-w-3xl px-6 py-16">
         <p className="section-kicker">— LEGAL</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Privacy Policy</h1>
-        <p className="mt-3 text-sm text-ld-text2">Last updated: September 2026</p>
+        <p className="mt-3 text-sm text-ld-text2">Last updated: October 2026</p>
         <div className="card-ld card-ld-static mt-8 space-y-6 text-sm leading-relaxed text-ld-text2">
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">1. Information We Collect</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">1. Information we process</h2>
             <p>
-              LabDraft collects minimal data to provide its services. When you use the Lab Manual
-              Generator, General Practical Generator, or Code Studio, the text and options you provide
-              (such as subject, title, aim, and code) are sent to third-party AI provider platforms
-              (Groq, Google Gemini, and OpenRouter) for processing. Requests may
-              be intelligently routed between available providers to ensure reliability. We do not
-              store your generated content on our servers after the response is delivered.
+              Generation requests contain the prompts, code, settings, and any reference material you
+              submit. LabDraft sends the information needed for a request to its AI providers: Groq,
+              Google Gemini, or OpenRouter. A request may move to another available provider if the
+              first cannot complete it. Generated content is not automatically added to your Library.
             </p>
             <p className="mt-2">
-              We track anonymous usage statistics (number of practicals generated, sessions) using
-              browser localStorage. This data stays on your device and is never transmitted to us.
+              If you create an account, Supabase stores your account details. If you explicitly save
+              a practical, its content and revisions are stored in your private Library. Saved
+              preferences and account usage are also stored. Security audit records may include your
+              account email, IP address, browser user agent, and the type of action performed; they
+              do not intentionally contain prompts or generated content.
             </p>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">2. How We Use Your Data</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">2. How we use this information</h2>
             <ul className="list-inside list-disc space-y-1">
               <li>To generate lab manuals and code output as requested</li>
               <li>To improve site performance and user experience</li>
               <li>To enforce rate limits and prevent abuse</li>
+              <li>To maintain accounts, saved work, and security audit records</li>
             </ul>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">3. Third-Party Services</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">3. Service providers</h2>
             <p>
               We integrate with third-party AI provider platforms (Groq, Google Gemini, and
               OpenRouter) to process AI generation requests. Your input text is sent to
@@ -48,41 +50,56 @@ export default function PrivacyPage() {
               their respective terms and privacy policies.
             </p>
             <p className="mt-2">
-              The Service is hosted on Vercel. Vercel may collect standard web analytics data such as
-              IP addresses and page views.
+              Vercel hosts the website and processes standard request logs. Vercel Web Analytics
+              records aggregated page-view information without third-party analytics cookies.
+              Supabase provides account authentication and private data storage.
             </p>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">4. Cookies &amp; Local Storage</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">4. Cookies and browser storage</h2>
             <p>
-              LabDraft does not use tracking cookies. We use browser localStorage to store your
-              personal usage counters (practicals generated, sessions) and sessionStorage for
-              navigation state. This data never leaves your browser.
+              LabDraft uses cookies for signed-in sessions and, when configured, a signed device
+              identifier to apply guest usage limits fairly on shared networks. These are functional
+              cookies, not advertising cookies. Browser localStorage and sessionStorage hold display
+              preferences, draft-related settings, and local usage counters. The local counters are
+              not sent as account statistics; server-side usage is counted separately.
             </p>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">5. Data Security</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">5. Advertising</h2>
             <p>
-              We implement industry-standard security measures including Content Security Policy
-              headers, rate limiting, input validation, and HTTPS encryption. However, no method
-              of transmission over the internet is 100% secure.
+              LabDraft does not currently load an ad network or use advertising cookies. Before
+              introducing ads, we will update this notice and implement the consent controls required
+              for the selected provider and the regions where ads are shown.
             </p>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">6. Children&apos;s Privacy</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">6. Security and retention</h2>
             <p>
-              LabDraft is designed for students of all ages. We do not knowingly collect personal
-              information beyond what is necessary to provide the Service.
+              We use HTTPS, input validation, access controls, security headers, and rate limits.
+              Removing a practical from the Library is reversible, so a deleted item can remain
+              stored for restoration. You can contact us about deletion of account data. Security
+              audit records may be retained after an account is deleted; an automatic retention
+              period for those records is not yet configured.
             </p>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">7. Contact</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">7. Children&apos;s privacy</h2>
             <p>
-              For privacy-related questions, contact us at{" "}
+              LabDraft is used for education, but it is not designed to collect information from
+              children beyond what is needed to provide the service. Please avoid putting sensitive
+              personal information in prompts or uploaded material.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">8. Your questions and requests</h2>
+            <p>
+              To ask about your data or request access or deletion, contact us at{" "}
               <a
                 href={gmailComposeUrl()}
                 {...EMAIL_LINK_PROPS}

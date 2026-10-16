@@ -150,7 +150,7 @@ async function doSaveSettings(formData: FormData): Promise<SettingsResult> {
   const terminalOs = isTerminalOs(rawTerminalOs) ? rawTerminalOs : DEFAULT_TERMINAL_OS;
 
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const { data: current, error: readError } = await supabase
       .from("user_settings")
       .select("preferences")

@@ -1,6 +1,6 @@
 # LabDraft — Architecture
 
-Last Updated: 2026-10-01
+Last Updated: 2026-10-16
 
 ## v2.0.7 changes
 
@@ -17,14 +17,14 @@ Last Updated: 2026-10-01
 
 ## Tech Stack
 
-- **Framework:** Next.js 14 (App Router), React 18, TypeScript 5
+- **Framework:** Next.js 15 (App Router), React 19, TypeScript 5
 - **Database & Auth:** Supabase (Postgres with Row Level Security, email/password authentication, JWT sessions via `@supabase/ssr` middleware)
 - **Styling & UI Shell:** Vanilla CSS with token-driven design system (`app/globals.css`), retractable overlay sidebar, three-zone header, background grain texture, unified Lucide icon registry (`lib/icons.ts`)
 - **AI Providers:** Groq (primary) → Gemini → OpenRouter `:free` → controlled temporary-capacity error. NVIDIA is diagnostic-only. The AI Gateway manages free-only routing, health cooldowns, concurrency slots, and structured telemetry (`lib/ai/`).
 - **Exports:** `jspdf` (PDF), `docx` (DOCX), `html2canvas` (Code Studio / figure canvas capture)
 - **File Parsing:** dynamically imported `unpdf` (PDF, with a 4 MB cap), `mammoth` (DOCX), `adm-zip`, `exceljs`
 - **Code Execution:** Piston sandbox (optional, via `PISTON_URL`) for Code Studio and supported single-language Engineering output verification; compilation/runtime failures are distinct from stdout
-- **Rate Limiting:** In-memory + optional Upstash Redis / Vercel KV REST
+- **Rate Limiting:** In-memory for development; Upstash Redis / Vercel KV REST for shared production limits. `AI_REQUIRE_DISTRIBUTED_LIMITS=true` rejects AI work when the shared store is unavailable.
 - **Analytics:** `@vercel/analytics`
 - **Tests:** Vitest (`npm test`, 68 files / 907 tests for v2.0.7) and 145 isolated database checks
 

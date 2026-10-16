@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import AdmZip from "adm-zip";
+import { Document, Packer, Paragraph } from "docx";
 import jsPDF from "jspdf";
 import { extractTextFromFile } from "@/lib/file-extractor";
 
@@ -51,6 +52,14 @@ describe("extractTextFromFile", () => {
     expect(text.indexOf("Practical 1: stacks")).toBeLessThan(text.indexOf("Practical 2: queues"));
   });
 
+  it("extracts text from a valid DOCX after the archive preflight", async () => {
+    const document = new Document({
+      sections: [{ children: [new Paragraph("Practical 1: implement a queue.")] }]
+    });
+    const buffer = await Packer.toBuffer(document);
+    expect(await extractTextFromFile(buffer, "aims.docx")).toContain("Practical 1: implement a queue.");
+  });
+
   it("rejects unsupported extensions", async () => {
     await expect(extractTextFromFile(Buffer.from("x"), "malware.exe")).rejects.toThrow(
       /Unsupported file type/
@@ -80,6 +89,14 @@ describe("extractTextFromFile", () => {
     const zip = new AdmZip();
     zip.addFile("xl/worksheets/sheet1.xml", Buffer.alloc(25 * 1024 * 1024, 0x20));
     await expect(extractTextFromFile(zip.toBuffer(), "bomb.xlsx")).rejects.toThrow(
+      /expands too large/
+    );
+  });
+
+  it("rejects docx archives that inflate past the decompression cap", async () => {
+    const zip = new AdmZip();
+    zip.addFile("word/document.xml", Buffer.alloc(25 * 1024 * 1024, 0x20));
+    await expect(extractTextFromFile(zip.toBuffer(), "bomb.docx")).rejects.toThrow(
       /expands too large/
     );
   });

@@ -111,9 +111,6 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
-  experimental: {
-    instrumentationHook: true
-  },
   async headers() {
     const headers = [
       {

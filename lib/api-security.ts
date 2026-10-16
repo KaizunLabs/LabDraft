@@ -31,6 +31,7 @@ import { isValidLanguageName } from "./language";
 import { isValidLanguageOrStack, STACK_SEPARATOR } from "./technologies";
 import {
   checkDailyBudget,
+  distributedLimitsRequired,
   kvCheckRateLimit,
   kvIsDuplicate,
   kvReleaseConcurrent,
@@ -157,11 +158,18 @@ const RATE_LIMIT_DENY: SecurityDeny = {
   error: "Too many requests. Please wait and try again."
 };
 
+const DISTRIBUTED_UNAVAILABLE_DENY: SecurityDeny = {
+  ok: false,
+  status: 503,
+  error: "Generation is temporarily unavailable. Please try again shortly."
+};
+
 /** KV-backed when a store is configured (limits hold across serverless
  *  instances); otherwise the in-memory per-instance fallback below. */
 export async function checkRateLimit(ip: string): Promise<{ ok: true } | SecurityDeny> {
   const kv = await kvCheckRateLimit(ip, MINUTE_LIMIT, HOUR_LIMIT);
   if (kv) return kv.limited ? RATE_LIMIT_DENY : { ok: true };
+  if (distributedLimitsRequired) return DISTRIBUTED_UNAVAILABLE_DENY;
 
   const now = Date.now();
   const record = getRecord(ip);
@@ -185,6 +193,7 @@ export async function tryAcquireConcurrent(ip: string): Promise<{ ok: true } | S
 
   const kv = await kvTryAcquireConcurrent(ip, MAX_CONCURRENT);
   if (kv) return kv.acquired ? { ok: true } : deny;
+  if (distributedLimitsRequired) return DISTRIBUTED_UNAVAILABLE_DENY;
 
   const record = getRecord(ip);
   if (record.concurrent >= MAX_CONCURRENT) {
@@ -221,7 +230,9 @@ export async function acquireSpendAndConcurrency(ip: string): Promise<{ ok: true
     return {
       ok: false,
       status: 503,
-      error: "Service is at capacity for today. Please try again tomorrow."
+      error: budget.reason === "unavailable"
+        ? DISTRIBUTED_UNAVAILABLE_DENY.error
+        : "Service is at capacity for today. Please try again tomorrow."
     };
   }
   if (!concurrent.ok) return concurrent;

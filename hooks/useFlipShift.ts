@@ -24,7 +24,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
  * switches, it simply switches instantly, which is the required fallback.
  */
 export function useFlipShift(
-  ref: RefObject<HTMLElement>,
+  ref: RefObject<HTMLElement | null>,
   /** Change this to trigger a measure/animate pass. */
   key: unknown,
   options?: { durationMs?: number; easing?: string }

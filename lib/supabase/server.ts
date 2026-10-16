@@ -24,9 +24,9 @@ import { requirePublicSupabaseConfig } from "./env";
  * against the auth server, which is what "validate sessions server-side"
  * actually requires. A typed `requireUser()` wrapper lands in Phase 2.
  */
-export function createClient() {
+export async function createClient() {
   const { url, anonKey } = requirePublicSupabaseConfig();
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient(url, anonKey, {
     auth: {
