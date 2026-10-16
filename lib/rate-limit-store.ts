@@ -60,8 +60,9 @@ async function kvPipeline(commands: (string | number)[][]): Promise<PipelineResu
       return null;
     }
     return payload as { result: unknown }[];
-  } catch (err) {
-    console.error("[LabDraft] KV pipeline failed:", err instanceof Error ? err.message : err);
+  } catch {
+    // Network errors can include a credential-bearing URL; keep runtime logs generic.
+    console.error("[LabDraft] KV pipeline request failed");
     return null;
   }
 }

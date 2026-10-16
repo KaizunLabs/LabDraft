@@ -79,6 +79,8 @@
      a recessed background, and the panel needs less shadow to separate. */
   --ld-scrim-alpha: 0.18;
   --ld-panel-shadow-alpha: 0.1;
+  --ld-scroll-track: 238 238 235;
+  --ld-scroll-thumb: 119 132 104;
 }
 
 [data-theme="dark"] {
@@ -153,6 +155,8 @@
      dark page, and a stronger drop shadow to lift the panel off it. */
   --ld-scrim-alpha: 0.5;
   --ld-panel-shadow-alpha: 0.45;
+  --ld-scroll-track: 13 14 11;
+  --ld-scroll-thumb: 110 124 95;
 }
 
 /* ── Section accent system ─────────────────────────────────────────
@@ -313,6 +317,32 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+  }
+  html,
+  * {
+    scrollbar-color: rgb(var(--ld-scroll-thumb)) rgb(var(--ld-scroll-track));
+    scrollbar-width: thin;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: rgb(var(--ld-scroll-track));
+  }
+  *::-webkit-scrollbar-thumb {
+    border: 2px solid rgb(var(--ld-scroll-track));
+    border-radius: 999px;
+    background: rgb(var(--ld-scroll-thumb));
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--ld-accent));
+  }
+  @media (forced-colors: active) {
+    html,
+    * {
+      scrollbar-color: auto;
+    }
   }
   body {
     @apply bg-ld-bg text-ld-text antialiased;
@@ -1442,7 +1472,8 @@
     color: rgb(var(--ld-text2));
     transition: background 140ms ease, color 140ms ease;
   }
-  .glass-select-option:hover {
+  .glass-select-option:hover,
+  .glass-select-option[data-active] {
     background: rgb(var(--ld-text) / 0.05);
     color: rgb(var(--ld-text));
   }
@@ -1634,6 +1665,8 @@
   }
 
   .ide-editor-textarea {
+    --ld-scroll-track: 23 26 22;
+    --ld-scroll-thumb: 110 124 95;
     width: 100%;
     min-height: 280px;
     resize: vertical;
@@ -1663,6 +1696,8 @@
   }
 
   .ide-terminal-body {
+    --ld-scroll-track: 12 13 11;
+    --ld-scroll-thumb: 110 124 95;
     position: relative;
     min-height: 280px;
     overflow: auto;
@@ -1739,6 +1774,8 @@
   }
 
   .code-block-dark {
+    --ld-scroll-track: 23 26 22;
+    --ld-scroll-thumb: 110 124 95;
     background: #171a16;
     color: #e6e9e2;
   }

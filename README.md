@@ -3,11 +3,12 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.8 — Code Studio Terminal & Readability
+**Next release candidate:** v2.0.9 — Traffic Readiness & Interface Polish
 
-The v2.0.8 update adds five Code Studio terminal appearances, expands the
-technology picker, and improves editor/output readability in both themes. See the
-[release audit](docs/releases/v2.0.8-audit.md) for verification and limitations.
+The v2.0.9 candidate adds a custom 404 page, clearer privacy information,
+shared AI-limit support, and themed scrollbars and controls. High-traffic launch
+still depends on shared-store deployment and a measured staging load test. See the
+[release record](docs/releases/v2.0.9.md) for verification and limitations.
 
 LabDraft drafts laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports with institution headers, optional certificates, and terminal output skins. Review generated content and certificate details before submission. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
@@ -209,13 +210,13 @@ LabDraft/
 Full documentation is available in the [`docs/`](docs/) directory:
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture, gateway pipeline, and API reference.
-- [`docs/DATABASE.md`](docs/DATABASE.md) — Database ER diagram, 14 migrations, and RLS security model.
+- [`docs/DATABASE.md`](docs/DATABASE.md) — Database ER diagram, 15 migrations, and RLS security model.
 - [`docs/FEATURES.md`](docs/FEATURES.md) — Detailed feature specifications.
 - [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) — Accepted design constraints and limitations.
 - [`docs/BUGS.md`](docs/BUGS.md) — Historical bug log and resolutions.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Future product roadmap.
 - [`docs/README.md`](docs/README.md) — Documentation index.
-- [`docs/releases/v2.0.3.md`](docs/releases/v2.0.3.md) — Current release record and local DAA correction audit.
+- [`docs/releases/v2.0.9.md`](docs/releases/v2.0.9.md) — Next release candidate and traffic-readiness limits.
 
 ---
 

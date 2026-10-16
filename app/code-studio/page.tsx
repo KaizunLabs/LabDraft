@@ -23,6 +23,7 @@ import {
   STUDIO_TERMINAL_STYLES,
   type StudioTerminalStyle
 } from "@/lib/code-studio-terminal";
+import GlassSelect from "@/components/GlassSelect";
 import {
   joinStack,
   MAX_STACK_SIZE,
@@ -324,16 +325,14 @@ function CodeStudioInner() {
                 Display only. Code execution depends on the selected technology and available runtime.
               </p>
             </div>
-            <select
+            <GlassSelect
               id="code-studio-terminal-style"
+              ariaLabel="Terminal appearance"
               value={terminalStyle}
-              onChange={(event) => chooseTerminalStyle(event.target.value as StudioTerminalStyle)}
-              className="input-ld w-full shrink-0 sm:w-[230px]"
-            >
-              {STUDIO_TERMINAL_STYLES.map((style) => (
-                <option key={style.value} value={style.value}>{style.label}</option>
-              ))}
-            </select>
+              onChange={chooseTerminalStyle}
+              options={STUDIO_TERMINAL_STYLES.map(({ value, label }) => ({ value, label }))}
+              className="w-full shrink-0 sm:w-[230px]"
+            />
           </div>
 
           <div className="mt-5">

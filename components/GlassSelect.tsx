@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -68,7 +69,10 @@ export default function GlassSelect<T extends string>({
   className = ""
 }: Props<T>) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [mounted, setMounted] = useState(false);
+  const generatedId = useId();
+  const listboxId = `${id ?? generatedId}-listbox`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
@@ -81,14 +85,24 @@ export default function GlassSelect<T extends string>({
     if (!el) return;
     const r = el.getBoundingClientRect();
     const gap = 6;
+    const panelHeight = panelRef.current?.scrollHeight ?? options.length * 44 + 12;
+    const spaceBelow = window.innerHeight - r.bottom - gap - 8;
+    const spaceAbove = r.top - gap - 8;
+    const openAbove = spaceBelow < panelHeight && spaceAbove > spaceBelow;
+    const availableHeight = Math.max(0, openAbove ? spaceAbove : spaceBelow);
+    const visibleHeight = Math.min(panelHeight, availableHeight);
+    const constrained = availableHeight < panelHeight;
     setPanelStyle({
       position: "fixed",
       left: r.left,
-      top: r.bottom + gap,
+      top: openAbove ? r.top - gap - visibleHeight : r.bottom + gap,
       minWidth: r.width,
+      maxWidth: "calc(100vw - 16px)",
+      maxHeight: constrained ? visibleHeight : undefined,
+      overflowY: constrained ? "auto" : undefined,
       zIndex: 10050
     });
-  }, []);
+  }, [options.length]);
 
   useLayoutEffect(() => {
     setMounted(true);
@@ -137,15 +151,35 @@ export default function GlassSelect<T extends string>({
     return () => document.removeEventListener("mousedown", onDocMouseDown);
   }, [open]);
 
+  const openAtSelected = () => {
+    setActiveIndex(Math.max(0, options.findIndex((option) => option.value === value)));
+    setOpen(true);
+  };
+
   const onKeyDownTrigger = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" || e.key === "Tab") {
       setOpen(false);
-    } else if (e.key === "Enter" || e.key === " ") {
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setOpen((o) => !o);
-    } else if (e.key === "ArrowDown") {
+      if (!open) openAtSelected();
+      else setActiveIndex((index) => Math.max(0, Math.min(options.length - 1, index + (e.key === "ArrowDown" ? 1 : -1))));
+      return;
+    }
+    if (e.key === "Home" || e.key === "End") {
+      if (!open) return;
       e.preventDefault();
-      setOpen(true);
+      setActiveIndex(e.key === "Home" ? 0 : options.length - 1);
+      return;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (!open) openAtSelected();
+      else if (options[activeIndex]) {
+        onChange(options[activeIndex].value);
+        setOpen(false);
+      }
     }
   };
 
@@ -153,25 +187,30 @@ export default function GlassSelect<T extends string>({
     <div
       ref={panelRef}
       role="listbox"
-      id={id ? `${id}-listbox` : undefined}
+      id={listboxId}
       aria-label={ariaLabel}
       style={panelStyle}
       className={`glass-select-panel origin-top overflow-hidden p-1.5 transition-[opacity,transform] duration-150 ease-out will-change-[opacity,transform] ${
         open ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"
       }`}
     >
-      {options.map((opt) => {
+      {options.map((opt, index) => {
         const isSel = opt.value === value;
         return (
           <button
             key={opt.value}
+            id={`${listboxId}-option-${index}`}
             type="button"
             role="option"
             aria-selected={isSel}
+            data-active={index === activeIndex ? "" : undefined}
+            tabIndex={-1}
             className="glass-select-option flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition-all duration-150 ease-out"
+            onMouseMove={() => setActiveIndex(index)}
             onClick={() => {
               onChange(opt.value);
               setOpen(false);
+              triggerRef.current?.focus();
             }}
           >
             <span>{opt.label}</span>
@@ -188,11 +227,16 @@ export default function GlassSelect<T extends string>({
         ref={triggerRef}
         type="button"
         id={id}
+        role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={id ? `${id}-listbox` : undefined}
+        aria-controls={listboxId}
+        aria-activedescendant={open && options[activeIndex] ? `${listboxId}-option-${activeIndex}` : undefined}
         aria-label={ariaLabel}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (open) setOpen(false);
+          else openAtSelected();
+        }}
         onKeyDown={onKeyDownTrigger}
         className="input-ld flex w-full items-center justify-between gap-3 text-left font-sans outline-none"
       >

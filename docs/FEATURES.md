@@ -1,8 +1,12 @@
 # LabDraft — Feature Specification
 
-Last Updated: 2026-10-03
+Last Updated: 2026-10-17
 
 Status legend: ✅ Working · 🟡 Partial · 🔴 Broken · ❓ Needs Verification
+
+### v2.0.9 release boundary
+
+A custom 404 page, updated Privacy Policy, optional shared AI-limit store, fail-closed setting, and launch check prepare the application for a measured traffic rollout. Sitewide themed scrollbars and Code Studio's styled terminal appearance picker improve interface consistency. The picker changes presentation only; traffic capacity remains unverified without deployment configuration and a staging load test. See the [v2.0.9 release record](releases/v2.0.9.md).
 
 ### v2.0.8 release boundary
 

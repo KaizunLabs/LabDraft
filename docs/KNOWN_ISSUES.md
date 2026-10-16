@@ -1,6 +1,6 @@
 # LabDraft — Known Issues & Limitations
 
-Last Updated: 2026-10-16
+Last Updated: 2026-10-17
 
 Not bugs — accepted constraints of the current design. These stay listed until solved.
 
@@ -67,8 +67,8 @@ Not bugs — accepted constraints of the current design. These stay listed until
 
 ## Supabase Operations
 
-- The deployed/local project reference is `vccygiaisrdbrzboehay`; it is the only project exposed by the connected account. The former `user_role already exists` Preview failure was a production migration-history mismatch: the schema matched all 14 repository migrations while the tracking table was empty. v2.0.3 marked only those timestamps applied and rebased the Git branch; no migration SQL or application data was changed.
-- Migration 015 adds ten global catalog rows. The application ships the same entries in its static catalog, but the migration must be applied through the approved Supabase migration pipeline to keep database-backed search and subject selection in sync.
+- The LabDraft project reference is `vccygiaisrdbrzboehay`. The former `user_role already exists` Preview failure was a production migration-history mismatch: the schema matched the first 14 repository migrations while the tracking table was empty. v2.0.3 marked only those timestamps applied and rebased the Git branch; no migration SQL or application data was changed.
+- Migration 015 adds ten global catalog rows. The connected project's migration history lists `20261001053733_expand_subject_catalog` as applied as of 2026-10-17; its row contents were not rechecked in this release.
 - Current security advisors warn that `public.handle_new_user()` and `public.rls_auto_enable()` are `SECURITY DEFINER` functions executable by `anon`/`authenticated`, and that leaked-password protection is disabled. Performance advisors also report unindexed foreign keys, unused indexes, and multiple permissive policies. These require the separately reviewed work in [GitHub issue #2](https://github.com/KaizunLabs/LabDraft/issues/2); v2.0.3 did not change schema, grants, RLS, Auth settings, or application rows.
 
 ---

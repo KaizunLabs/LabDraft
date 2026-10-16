@@ -41,6 +41,17 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.0.9",
+    title: "Traffic Readiness & Interface Polish",
+    date: "2026-10-17",
+    highlights: [
+      "A custom 404 page and clearer privacy information improve navigation and explain current data handling",
+      "Shared AI limit support can fail closed when a distributed store is configured, with a launch check for traffic preparation",
+      "Document uploads receive a ZIP expansion check before extraction and account routes avoid unnecessary session refreshes",
+      "Scrollbars follow the site theme across pages and nested controls; Code Studio's terminal appearance picker now uses the same styled, keyboard-accessible menu"
+    ]
+  },
+  {
     version: "2.0.8",
     title: "Code Studio Terminal & Readability",
     date: "2026-10-03",
