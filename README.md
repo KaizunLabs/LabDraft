@@ -5,8 +5,8 @@
 
 **Next release candidate:** v2.0.9 — Traffic Readiness & Interface Polish
 
-The v2.0.9 candidate adds a custom 404 page, clearer privacy information,
-shared AI-limit support, and themed scrollbars and controls. High-traffic launch
+The v2.0.9 candidate adds clearer privacy information, shared AI-limit support,
+and themed scrollbars and controls. High-traffic launch
 still depends on shared-store deployment and a measured staging load test. See the
 [release record](docs/releases/v2.0.9.md) for verification and limitations.
 

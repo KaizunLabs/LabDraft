@@ -45,7 +45,7 @@ export const RELEASES: readonly Release[] = [
     title: "Traffic Readiness & Interface Polish",
     date: "2026-10-17",
     highlights: [
-      "A custom 404 page and clearer privacy information improve navigation and explain current data handling",
+      "Clearer privacy information explains current data handling",
       "Shared AI limit support can fail closed when a distributed store is configured, with a launch check for traffic preparation",
       "Document uploads receive a ZIP expansion check before extraction and account routes avoid unnecessary session refreshes",
       "Scrollbars follow the site theme across pages and nested controls; Code Studio's terminal appearance picker now uses the same styled, keyboard-accessible menu"

@@ -7,7 +7,7 @@ The v2.0.9 entry below describes the release candidate and is not yet published 
 
 ## v2.0.9 — 2026-10-17 — Traffic Readiness & Interface Polish
 
-- Added a custom 404 page with useful routes and clarified the Privacy Policy's current data handling. No ad provider, script, or cookie was introduced.
+- Clarified the Privacy Policy's current data handling. No ad provider, script, or cookie was introduced.
 - Added an opt-in shared Redis rate-limit path and a fail-closed setting for AI requests when distributed checks are required but unavailable. Production traffic capacity still needs deployment configuration, provider quota review, and a representative staging load test.
 - Added a configuration and read-only Redis launch check, a server-side DOCX ZIP expansion preflight, and reduced redundant Supabase Auth refreshes on account routes.
 - Updated direct dependencies and Next.js within the current major release. Remaining transitive advisories are tracked in Known Issues.
