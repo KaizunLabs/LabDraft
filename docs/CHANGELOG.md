@@ -3,7 +3,7 @@
 Reconstructed from git history on 2026-07-22. Versions below are retrospective
 groupings; the project has shipped continuously from `main`.
 
-The v2.0.9 entry below describes the release candidate and is not yet published to production.
+v2.0.9 was published to production on 2026-10-17. High-traffic campaign prerequisites remain open.
 
 ## v2.0.9 — 2026-10-17 — Traffic Readiness & Interface Polish
 

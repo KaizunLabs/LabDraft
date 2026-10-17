@@ -18,8 +18,8 @@ Welcome to the LabDraft engineering and product documentation. Use the guide bel
 | [`BUGS.md`](BUGS.md) | **Bug Log & Historical Fixes**: Append-only log of reported issues, root causes, fixes, and verification status. |
 | [`ROADMAP.md`](ROADMAP.md) | **Forward Developer Backlog**: Forward-looking roadmap for remaining workstation, export, execution, and collaboration work. |
 | [`CHANGELOG.md`](CHANGELOG.md) | **Version History**: Immutable historical record of past releases and shipped updates. |
-| [`releases/v2.0.9.md`](releases/v2.0.9.md) | **Next Release Candidate**: Traffic preparation, security and privacy changes, scrollbars, Code Studio selector, and verification limits. |
-| [`releases/v2.0.8-audit.md`](releases/v2.0.8-audit.md) | **Current Published Release Audit**: Code Studio terminal appearances, technology choices, contrast, output capture, and verification. |
+| [`releases/v2.0.9.md`](releases/v2.0.9.md) | **Current Release Record**: Traffic preparation, security and privacy changes, scrollbars, Code Studio selector, and verification limits. |
+| [`releases/v2.0.8-audit.md`](releases/v2.0.8-audit.md) | **Previous Release Audit**: Code Studio terminal appearances, technology choices, contrast, output capture, and verification. |
 | [`releases/v2.0.7.md`](releases/v2.0.7.md) | **Previous Release Record**: Search, input-quality, catalog, library-link, preview, and reliability updates. |
 | [`releases/v2.0.6.md`](releases/v2.0.6.md) | **Previous Release Record**: Shipped bulk input and capacity recovery fixes. |
 | [`releases/v2.0.3.md`](releases/v2.0.3.md) | **Historical Release Record**: DAA/MFW reliability work and Supabase/Vercel reconciliation. |

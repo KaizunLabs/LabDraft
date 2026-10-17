@@ -3,9 +3,9 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Next release candidate:** v2.0.9 — Traffic Readiness & Interface Polish
+**Current release:** v2.0.9 — Traffic Readiness & Interface Polish
 
-The v2.0.9 candidate adds clearer privacy information, shared AI-limit support,
+v2.0.9 adds clearer privacy information, shared AI-limit support,
 and themed scrollbars and controls. High-traffic launch
 still depends on shared-store deployment and a measured staging load test. See the
 [release record](docs/releases/v2.0.9.md) for verification and limitations.
@@ -216,7 +216,7 @@ Full documentation is available in the [`docs/`](docs/) directory:
 - [`docs/BUGS.md`](docs/BUGS.md) — Historical bug log and resolutions.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Future product roadmap.
 - [`docs/README.md`](docs/README.md) — Documentation index.
-- [`docs/releases/v2.0.9.md`](docs/releases/v2.0.9.md) — Next release candidate and traffic-readiness limits.
+- [`docs/releases/v2.0.9.md`](docs/releases/v2.0.9.md) — Current release record and traffic-readiness limits.
 
 ---
 
