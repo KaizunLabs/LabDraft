@@ -33,14 +33,14 @@ import { getPublicSupabaseConfig } from "./env";
  */
 
 /**
- * Prefix Supabase uses for its auth cookies (`sb-<project-ref>-auth-token`,
- * plus `.0` / `.1` suffixed chunks when the token is large).
+ * A PKCE verifier can be present before a session exists. Preserve it through
+ * the Kaizun consent redirect so the callback can exchange the code.
  */
-const SUPABASE_COOKIE_PREFIX = "sb-";
+const SUPABASE_SESSION_COOKIE = /^sb-[a-z0-9-]+-auth-token(?:\.\d+)?$/;
 
 /** True when the request carries anything that could be a Supabase session. */
 function hasSupabaseAuthCookie(request: NextRequest): boolean {
-  return request.cookies.getAll().some((cookie) => cookie.name.startsWith(SUPABASE_COOKIE_PREFIX));
+  return request.cookies.getAll().some((cookie) => SUPABASE_SESSION_COOKIE.test(cookie.name));
 }
 
 /**
@@ -111,7 +111,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       // Security note: no token values are logged; only the presence of the
       // error drives the clearing decision.
       for (const cookie of request.cookies.getAll()) {
-        if (cookie.name.startsWith(SUPABASE_COOKIE_PREFIX)) {
+        if (SUPABASE_SESSION_COOKIE.test(cookie.name)) {
           response.cookies.delete(cookie.name);
         }
       }

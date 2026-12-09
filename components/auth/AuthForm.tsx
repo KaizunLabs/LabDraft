@@ -30,7 +30,7 @@ type Notice = { kind: "error" | "success"; message: string } | null;
 
 const GENERIC_AUTH_ERROR = "Could not complete that request. Please try again.";
 
-export default function AuthForm({ next }: { next?: string }) {
+export default function AuthForm({ next, kaizunSso = false, ssoFailed = false }: { next?: string; kaizunSso?: boolean; ssoFailed?: boolean }) {
   const router = useRouter();
 
   const [mode, setMode] = useState<Mode>("signin");
@@ -180,6 +180,12 @@ export default function AuthForm({ next }: { next?: string }) {
 
       {/* ── OAuth ─────────────────────────────────────────────────────── */}
       <div className="mt-7 grid gap-2">
+        {ssoFailed && <p className="text-ld13 text-ld-text2" role="alert">Kaizun sign-in could not start. Try again or choose another sign-in method.</p>}
+        {kaizunSso && (
+          <a href={`/auth/kaizun?${new URLSearchParams({ next: safeNext })}`} className="flex w-full items-center justify-center gap-3 rounded-ldSm border border-ld-border px-4 py-2.5 text-ld13 text-ld-text transition-colors hover:border-ld-borderFocus hover:bg-ld-elevated">
+            Continue with Kaizun Labs
+          </a>
+        )}
         <button
           type="button"
           onClick={() => signInWithProvider("google")}

@@ -13,8 +13,7 @@ import path from "node:path";
  * shell believe the user was still signed in while Server Components saw
  * no session and redirected to `/auth/login`.
  *
- * The fix inspects the `getUser()` return and explicitly deletes all `sb-*`
- * cookies from the response when an error is present.
+ * The middleware deletes stale session cookies when an error is present.
  *
  * These tests verify the fix at two levels:
  *   1. Source-level: the middleware source must contain the error-inspection
@@ -35,10 +34,10 @@ describe("Middleware source — auth error cookie clearing", () => {
     expect(source).toContain("const { error } = await supabase.auth.getUser()");
   });
 
-  it("clears sb-* cookies when getUser() returns an error", () => {
+  it("clears session cookies when getUser() returns an error", () => {
     // The middleware must have an `if (error)` block that deletes cookies
     expect(source).toContain("if (error)");
-    expect(source).toContain('cookie.name.startsWith(SUPABASE_COOKIE_PREFIX)');
+    expect(source).toContain("SUPABASE_SESSION_COOKIE.test(cookie.name)");
     expect(source).toContain("response.cookies.delete(cookie.name)");
   });
 
@@ -170,7 +169,7 @@ describe("updateSession — cookie clearing on auth error", () => {
     deletedCookies.length = 0;
   });
 
-  it("clears all sb-* cookies when getUser() returns an auth error", async () => {
+  it("clears stale session chunks and preserves an ongoing PKCE verifier", async () => {
     const { updateSession } = await import("@/lib/supabase/middleware");
 
     mockGetUserResult = {
@@ -181,6 +180,7 @@ describe("updateSession — cookie clearing on auth error", () => {
     const request = new MockNextRequest({
       "sb-test-auth-token.0": "chunk0",
       "sb-test-auth-token.1": "chunk1",
+      "sb-test-auth-token-code-verifier": "pending-verifier",
       "__dev_sess": "abc123"
     });
 
@@ -189,8 +189,16 @@ describe("updateSession — cookie clearing on auth error", () => {
     // sb-* cookies must be deleted
     expect(deletedCookies).toContain("sb-test-auth-token.0");
     expect(deletedCookies).toContain("sb-test-auth-token.1");
+    expect(deletedCookies).not.toContain("sb-test-auth-token-code-verifier");
     // Non-sb cookies must NOT be deleted
     expect(deletedCookies).not.toContain("__dev_sess");
+  });
+
+  it("does not delete a verifier when it is the only Auth cookie", async () => {
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    mockGetUserResult = { data: { user: null }, error: { code: "session_not_found" } };
+    await updateSession(new MockNextRequest({ "sb-test-auth-token-code-verifier": "pending-verifier" }) as any);
+    expect(deletedCookies).toHaveLength(0);
   });
 
   it("preserves cookies when getUser() succeeds", async () => {

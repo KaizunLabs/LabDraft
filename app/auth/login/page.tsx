@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams: searchParamsPromise
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; notice?: string }>;
 }) {
   const searchParams = await searchParamsPromise;
   // Validated here as well as in the form and the callback. Three checks on
@@ -45,7 +45,7 @@ export default async function LoginPage({
     /* Centred card on the shell's textured background — the shell already
        provides the texture, so this only has to centre. */
     <main className="page-fade-in mx-auto flex min-h-[80vh] max-w-md flex-col items-center justify-center px-6 py-12">
-      <AuthForm next={next} />
+      <AuthForm next={next} kaizunSso={process.env.KAIZUN_SSO_ENABLED === "true"} ssoFailed={searchParams.notice === "kaizun"} />
       <p className="mt-6 max-w-sm text-center text-ld12 leading-relaxed text-ld-rdFaint">
         You don&apos;t need an account to use LabDraft — generating practicals, Code Studio and
         exports all work without signing in.
