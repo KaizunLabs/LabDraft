@@ -41,6 +41,21 @@ export default async function LoginPage({
   const user = await getOptionalUser();
   if (user) redirect(next);
 
+  if (process.env.KAIZUN_SSO_ENABLED === "true" && process.env.KAIZUN_CENTRAL_LOGIN === "true") {
+    const studio = new URL("/login/", process.env.NODE_ENV === "development" && process.env.KAIZUN_STUDIO_DEV_ORIGIN
+      ? process.env.KAIZUN_STUDIO_DEV_ORIGIN : "https://kaizunlabs.co.in");
+    studio.searchParams.set("app", "labdraft");
+    if (next !== "/dashboard") studio.searchParams.set("next", next);
+    if (searchParams.notice !== "kaizun") redirect(studio.href);
+    return (
+      <main className="page-fade-in mx-auto flex min-h-[80vh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <h1 className="text-ldTitle font-bold">Sign-in could not complete</h1>
+        <p>Try again from Kaizun Labs.</p>
+        <a className="underline" href={studio.href}>Return to Kaizun sign-in</a>
+      </main>
+    );
+  }
+
   return (
     /* Centred card on the shell's textured background — the shell already
        provides the texture, so this only has to centre. */
