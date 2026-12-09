@@ -26,8 +26,6 @@ export async function GET(request: NextRequest) {
 
   try {
     const client = await createClient();
-    const { data: { user } } = await client.auth.getUser();
-    if (user) return send(new URL(next, origin));
     const callback = new URL("/auth/callback", origin);
     if (next !== "/dashboard") callback.searchParams.set("next", next);
     const { data, error } = await client.auth.signInWithOAuth({
