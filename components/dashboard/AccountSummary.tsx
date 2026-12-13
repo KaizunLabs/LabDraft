@@ -1,6 +1,8 @@
 import type { Viewer } from "@/lib/auth/capabilities";
 import { isPremium } from "@/lib/auth/capabilities";
 import type { DashboardSummary } from "@/lib/dashboard/summary";
+import { pdfAllowancesEnabled } from "@/lib/pdf-download-config";
+import { PDF_PLANS, type AccountPlan } from "@/lib/pdf-plans";
 
 /**
  * Account status: tier, email verification, sign-in method, member since.
@@ -38,10 +40,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export default function AccountSummary({
   viewer,
-  profile
+  profile,
+  pdfPlan
 }: {
   viewer: Viewer;
   profile: DashboardSummary["profile"];
+  pdfPlan: AccountPlan | null;
 }) {
   const premium = isPremium(viewer);
 
@@ -58,6 +62,13 @@ export default function AccountSummary({
           {TIER_LABELS[viewer.tier] ?? viewer.tier}
         </span>
       </Row>
+
+      {pdfAllowancesEnabled ? (
+        <Row label="PDF allowance">
+          {pdfPlan ? `${PDF_PLANS[pdfPlan].label} · ${PDF_PLANS[pdfPlan].pdfs}/week` : "Temporarily unavailable"}
+        </Row>
+      ) : null}
+      <Row label="Billing"><a href="/dashboard/billing" className="text-ld-accent underline">Plan and billing</a></Row>
 
       <Row label="Email">
         <span className="flex items-center gap-2">

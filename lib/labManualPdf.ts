@@ -996,13 +996,16 @@ export function formatMadeOnTimestamp(date: Date = new Date()): string {
   return `Made on: ${day} ${month} ${year}, ${hour12}:${minutes} ${ampm}`;
 }
 
-/** `madeOn`, when given, is drawn once — bottom-right of the LAST page only.
- *  Deliberately not repeated on every page: unlike the page number and roll
- *  no. (which are meaningfully per-page), a build timestamp is one fact
- *  about the whole document, and printing it on every page of a 20-practical
- *  manual would be exactly the kind of clutter "subtle... does not distract"
- *  is asking to avoid. */
-function drawFooterAllPages(doc: jsPDF, branding?: Branding, madeOn?: string) {
+export function stampPdfDownload(doc: jsPDF, date: Date) {
+  doc.setPage(doc.getNumberOfPages());
+  doc.setFont(FONT_SERIF, "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(140, 140, 145);
+  doc.text(formatMadeOnTimestamp(date), doc.internal.pageSize.getWidth() - OUTER, doc.internal.pageSize.getHeight() - 14, { align: "right" });
+  doc.setTextColor(0, 0, 0);
+}
+
+function drawFooterAllPages(doc: jsPDF, branding?: Branding, includeMadeOn = true) {
   const n = doc.getNumberOfPages();
   const w = doc.internal.pageSize.getWidth();
   const h = doc.internal.pageSize.getHeight();
@@ -1012,22 +1015,14 @@ function drawFooterAllPages(doc: jsPDF, branding?: Branding, madeOn?: string) {
     doc.setPage(p);
     doc.setFont(FONT_SERIF, "normal");
     doc.setTextColor(0, 0, 0);
-
     doc.setFontSize(10);
     doc.text(String(p), w / 2, h - 14, { align: "center" });
-
     if (rollNo) {
       doc.setFontSize(9);
-      doc.text(`Roll/Enrollment no. - ${rollNo}`, OUTER, h - 14);
-    }
-
-    if (madeOn && p === n) {
-      doc.setFontSize(8);
-      doc.setTextColor(140, 140, 145); // muted grey — reads as metadata, not content
-      doc.text(madeOn, w - OUTER, h - 14, { align: "right" });
-      doc.setTextColor(0, 0, 0);
+      doc.text("Roll/Enrollment no. - " + rollNo, OUTER, h - 14);
     }
   }
+  if (includeMadeOn) stampPdfDownload(doc, new Date());
 }
 
 export function startPage(doc: jsPDF, pageW: number, pageH: number): LayoutCtx {
@@ -1343,7 +1338,8 @@ export function buildSinglePracticalPdf(
   executionPath?: string,
   environment: PdfEnvironment = "ide",
   screenshots?: ScreenshotMap,
-  terminalOs: TerminalOs = "mac"
+  terminalOs: TerminalOs = "mac",
+  includeMadeOn = true
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1385,7 +1381,7 @@ export function buildSinglePracticalPdf(
   }
 
   drawLogoAllPages(doc, branding, certPage);
-  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
+  drawFooterAllPages(doc, branding, includeMadeOn);
   return doc;
 }
 
@@ -1455,7 +1451,8 @@ export function buildGeneralPracticalPdf(
   result: GeneralPracticalResult,
   branding?: Branding,
   screenshots?: ScreenshotMap,
-  referenceInstitution?: string
+  referenceInstitution?: string,
+  includeMadeOn = true
 ): jsPDF {
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -1486,7 +1483,7 @@ export function buildGeneralPracticalPdf(
   }
 
   drawLogoAllPages(doc, branding, certPage);
-  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
+  drawFooterAllPages(doc, branding, includeMadeOn);
   return doc;
 }
 
@@ -1678,7 +1675,8 @@ function* buildCombinedLabManualPdfSteps(
   executionPath?: string,
   environment: PdfEnvironment = "ide",
   screenshots?: ScreenshotMap,
-  terminalOs: TerminalOs = "mac"
+  terminalOs: TerminalOs = "mac",
+  includeMadeOn = true
 ): Generator<void, jsPDF, void> {
   const manifest = normalizeProgrammingManifest(items, environment);
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
@@ -1793,7 +1791,7 @@ function* buildCombinedLabManualPdfSteps(
   }
 
   drawLogoAllPages(doc, branding, certPage);
-  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
+  drawFooterAllPages(doc, branding, includeMadeOn);
   return doc;
 }
 
@@ -1850,7 +1848,8 @@ export async function buildCombinedLabManualPdfResponsive(
   environment: PdfEnvironment = "ide",
   screenshots?: ScreenshotMap,
   terminalOs: TerminalOs = "mac",
-  yieldControl: () => Promise<void> = yieldToBrowser
+  yieldControl: () => Promise<void> = yieldToBrowser,
+  includeMadeOn = true
 ): Promise<jsPDF> {
   const steps = buildCombinedLabManualPdfSteps(
     subject,
@@ -1860,7 +1859,8 @@ export async function buildCombinedLabManualPdfResponsive(
     executionPath,
     environment,
     screenshots,
-    terminalOs
+    terminalOs,
+    includeMadeOn
   );
   for (;;) {
     const next = steps.next();
@@ -1878,7 +1878,8 @@ export function buildCombinedGeneralManualPdf(
   categoryLabel: string,
   items: readonly GeneralCombinedItem[],
   branding?: Branding,
-  screenshots?: ScreenshotMap
+  screenshots?: ScreenshotMap,
+  includeMadeOn = true
 ): jsPDF {
   const manifest = normalizeGeneralManifest(items);
   const doc = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
@@ -1966,6 +1967,6 @@ export function buildCombinedGeneralManualPdf(
   }
 
   drawLogoAllPages(doc, branding, certPage);
-  drawFooterAllPages(doc, branding, formatMadeOnTimestamp());
+  drawFooterAllPages(doc, branding, includeMadeOn);
   return doc;
 }

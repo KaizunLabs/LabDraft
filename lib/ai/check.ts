@@ -118,7 +118,7 @@ export async function checkProvider(provider: AiProvider): Promise<ProviderCheck
     const result = await provider.generate({
       prompt: STRUCTURED_CHECK_PROMPT,
       temperature: 0,
-      maxTokens: 256,
+      maxTokens: provider.id === "openrouter" ? 1024 : 256,
       timeoutMs: 15_000
     });
     const latencyMs = Date.now() - startedAt;

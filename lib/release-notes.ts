@@ -41,6 +41,18 @@ export const ROADMAP_STATUS_ORDER: readonly RoadmapStatus[] = ["completed", "in-
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.0",
+    title: "Faster Pages & Release Readiness",
+    date: "2026-12-12",
+    highlights: [
+      "The shared backdrop stays still and the desktop cursor stops updating when it settles",
+      "Word export, terminal image capture, and sign-in libraries load when needed",
+      "Shared Redis and durable account counters support the release candidate",
+      "Weekly PDF allowances track new exports while unchanged re-downloads stay free",
+      "A public Plans page and signed-in billing screen make plan details and sandbox billing easier to find"
+    ]
+  },
+  {
     version: "2.0.9",
     title: "Traffic Readiness & Interface Polish",
     date: "2026-10-17",

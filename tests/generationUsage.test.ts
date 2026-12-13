@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/guard", async (original) => ({ ...await original<typeof import("@/lib/auth/guard")>(), guard: vi.fn() }));
-vi.mock("@/lib/auth/usage", async (original) => ({ ...await original<typeof import("@/lib/auth/usage")>(), recordUsage: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/auth/usage", async (original) => ({
+  ...await original<typeof import("@/lib/auth/usage")>(),
+  recordUsage: vi.fn().mockResolvedValue(undefined),
+  getPracticalGenerationsThisMonth: vi.fn()
+}));
+vi.mock("@/lib/paddle-sandbox", () => ({ readAccountPdfPlan: vi.fn() }));
 vi.mock("@/lib/ai/client", () => ({ generateParsed: vi.fn(), providerPoolExhausted: () => ({ exhausted: false, retryAfterMs: null, rateLimitRetryAfterMs: null }) }));
 
 import { guard } from "@/lib/auth/guard";
-import { recordUsage } from "@/lib/auth/usage";
+import { getPracticalGenerationsThisMonth, recordUsage } from "@/lib/auth/usage";
 import { prepareGenerationUsage } from "@/lib/auth/generation";
 import { utcMonthRange, sumGenerations } from "@/lib/auth/usage-period";
 import { generateParsed } from "@/lib/ai/client";
+import { readAccountPdfPlan } from "@/lib/paddle-sandbox";
 import { remainingGenerations, type Viewer } from "@/lib/auth/capabilities";
 
 const viewer: Viewer = { userId: "11111111-1111-4111-8111-111111111111", tier: "student", emailVerified: true };
@@ -23,6 +29,8 @@ const input = { subject: "Linux", language: "Bash", environment: "linux", practi
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(readAccountPdfPlan).mockResolvedValue("free");
+  vi.mocked(getPracticalGenerationsThisMonth).mockResolvedValue(0);
   vi.mocked(guard).mockResolvedValue({ ok: true, viewer, subject, usage: { generations: 7, codeStudioRuns: 2 } });
   vi.mocked(generateParsed).mockImplementation(async (_prompt, _opts, parse) => {
     const result = parse(JSON.stringify({ aim: "Create a directory locally", steps: [{ command: "mkdir notes", observation: "" }] }));
@@ -43,11 +51,18 @@ describe("successful logical generation accounting", () => {
     expect(recordUsage).toHaveBeenCalledExactlyOnceWith(viewer, subject, { codeStudioRuns: 1 });
   });
   it("denies exhausted quota before generation", async () => {
-    vi.mocked(guard).mockResolvedValue({ ok: true, viewer, subject, usage: { generations: 100, codeStudioRuns: 0 } });
+    vi.mocked(getPracticalGenerationsThisMonth).mockResolvedValue(5);
     const usage = await prepareGenerationUsage(request());
     expect(usage.denial?.status).toBe(429);
-    expect(remainingGenerations(viewer, { generations: 7, codeStudioRuns: 2 })).toBe(93);
+    expect(remainingGenerations(viewer, 2)).toBe(3);
     expect(recordUsage).not.toHaveBeenCalled();
+  });
+  it("resolves the account plan on the server and applies its selected limit before AI work", async () => {
+    vi.mocked(readAccountPdfPlan).mockResolvedValue("plus");
+    vi.mocked(getPracticalGenerationsThisMonth).mockResolvedValue(15);
+    expect((await prepareGenerationUsage(request({ plan: "max" }))).denial?.status).toBe(429);
+    expect(vi.mocked(readAccountPdfPlan)).toHaveBeenCalledWith(viewer.userId);
+    expect((await prepareGenerationUsage(request(), true)).denial).toBeNull();
   });
   it("leaves guest generation without cloud accounting", async () => {
     const usage = await prepareGenerationUsage(request({}, false));

@@ -79,10 +79,22 @@ export const WORK_ITEMS: readonly NavItem[] = [
     icon: Favourites,
     group: "work",
     params: { favorites: "true" }
+  },
+  {
+    label: "Plan and billing",
+    href: "/dashboard/billing",
+    icon: Settings,
+    group: "work"
   }
 ] as const;
 
 export const BOTTOM_ITEMS: readonly NavItem[] = [
+  {
+    label: "Plans",
+    href: "/pricing",
+    icon: Library,
+    group: "bottom"
+  },
   {
     label: "Home",
     href: "/",

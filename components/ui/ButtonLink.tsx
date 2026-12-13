@@ -24,6 +24,7 @@ export default function ButtonLink({
 }: {
   variant?: ButtonVariant;
   href: string;
+  prefetch?: boolean;
   children: ReactNode;
 } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
   return (

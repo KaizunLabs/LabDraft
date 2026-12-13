@@ -1,10 +1,12 @@
 import "server-only";
 
 import { getClientIp } from "@/lib/api-security";
-import { getDailyQuotaCount, incrementDailyQuota } from "@/lib/rate-limit-store";
+import { getQuotaCount, incrementQuota } from "@/lib/rate-limit-store";
 import { createAdminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { EMPTY_USAGE, type UsageToday, type Viewer } from "./capabilities";
 import { DEVICE_COOKIE_NAME, readDeviceId } from "./device-id";
+import { monthlyGenerationQuery, sumGenerations } from "./usage-period";
 
 /**
  * Quota accounting and the rate-limit subject chain (requirement 6).
@@ -65,7 +67,7 @@ export function resolveRateLimitSubject(
 }
 
 /** Reads and signature-verifies the device cookie from a raw Request. */
-export function readDeviceIdFromRequest(req: Request): string | null {
+export async function readDeviceIdFromRequest(req: Request): Promise<string | null> {
   const header = req.headers.get("cookie");
   if (!header) return null;
 
@@ -73,7 +75,7 @@ export function readDeviceIdFromRequest(req: Request): string | null {
     const separator = part.indexOf("=");
     if (separator < 0) continue;
     if (part.slice(0, separator).trim() !== DEVICE_COOKIE_NAME) continue;
-    return readDeviceId(decodeURIComponent(part.slice(separator + 1).trim()));
+    return readDeviceId(part.slice(separator + 1).trim());
   }
   return null;
 }
@@ -89,7 +91,7 @@ export function readDeviceIdFromRequest(req: Request): string | null {
 export async function getUsageForSubject(
   viewer: Viewer,
   subject: RateLimitSubject
-): Promise<UsageToday> {
+): Promise<UsageToday | null> {
   if (viewer.userId) {
     // Signed-in usage is read from Postgres by lib/auth/viewer.ts, which the
     // caller already has. Returning empty here would silently reset a
@@ -97,17 +99,51 @@ export async function getUsageForSubject(
     return EMPTY_USAGE;
   }
 
+  const [generations, codeStudioRuns] = await Promise.all([
+    getQuotaCount(`${subject.key}:gen`),
+    getQuotaCount(`${subject.key}:cs`)
+  ]);
+  return generations === null || codeStudioRuns === null ? null : { generations, codeStudioRuns };
+}
+
+export async function getPracticalGenerationsThisMonth(viewer: Viewer, subject: RateLimitSubject): Promise<number | null> {
+  if (!viewer.userId) return getQuotaCount(`${subject.key}:gen`, "month");
   try {
-    const [generations, codeStudioRuns] = await Promise.all([
-      getDailyQuotaCount(`${subject.key}:gen`),
-      getDailyQuotaCount(`${subject.key}:cs`)
-    ]);
-    return { generations, codeStudioRuns };
+    const { data, error } = await monthlyGenerationQuery(await createClient(), viewer.userId)
+      .abortSignal(AbortSignal.timeout(2500));
+    return error ? null : sumGenerations(data ?? []);
   } catch {
-    // Fail open: an unreachable counter store must not block generation. The
-    // global daily AI budget in lib/rate-limit-store.ts still caps total spend.
-    return EMPTY_USAGE;
+    return null;
   }
+}
+
+export function usageUnavailable() {
+  return { ok: false, status: 503, error: "Usage tracking is temporarily unavailable. Please try again shortly.", code: "usage_unavailable" } as const;
+}
+
+export async function consumeGenerationUsage(
+  viewer: Viewer,
+  subject: RateLimitSubject,
+  codeStudio: boolean,
+  limit: number | null
+): Promise<boolean | null> {
+  if (!viewer.userId) {
+    const result = await incrementQuota(`${subject.key}:${codeStudio ? "cs" : "gen"}`, 1, limit ?? undefined, codeStudio ? "day" : "month");
+    return result === null ? null : result > 0;
+  }
+  try {
+    const admin = createAdminClient();
+    const args = { p_user_id: viewer.userId, p_limit: limit };
+    const rpc = codeStudio
+      ? admin.rpc("consume_generation_usage", { ...args, p_code_studio: true })
+      : admin.rpc("consume_monthly_practical_generation", args);
+    const { data, error } = await rpc.abortSignal(AbortSignal.timeout(2500));
+    if (!error && typeof data === "boolean") return data;
+    console.error("[LabDraft Usage] generation counter failed:", error?.code ?? "invalid_response");
+  } catch {
+    console.error("[LabDraft Usage] generation counter failed or timed out");
+  }
+  return null;
 }
 
 export type UsageDelta = {
@@ -156,10 +192,10 @@ export async function recordUsage(
 
     const writes: Promise<unknown>[] = [];
     if (delta.generations) {
-      writes.push(incrementDailyQuota(`${subject.key}:gen`, delta.generations));
+      writes.push(incrementQuota(`${subject.key}:gen`, delta.generations, undefined, "month"));
     }
     if (delta.codeStudioRuns) {
-      writes.push(incrementDailyQuota(`${subject.key}:cs`, delta.codeStudioRuns));
+      writes.push(incrementQuota(`${subject.key}:cs`, delta.codeStudioRuns));
     }
     await Promise.all(writes);
   } catch {

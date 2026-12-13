@@ -10,7 +10,6 @@
  * preview may still offer its upload slot, while PDF/DOCX omit the missing
  * figure entirely so a render problem never breaks or bloats the export.
  */
-import html2canvas from "html2canvas";
 import type { ScreenshotSpec } from "@/lib/ai-types";
 import type { ScreenshotAsset } from "@/lib/screenshots";
 import { buildSkinHtml } from "@/lib/screenshots/skins";
@@ -86,7 +85,6 @@ export async function renderSpecToPng(spec: ScreenshotSpec): Promise<ScreenshotA
 }
 
 async function captureSpec(spec: ScreenshotSpec, key: string): Promise<ScreenshotAsset | null> {
-
   const { html, width } = buildSkinHtml(spec);
   const host = getHost();
   const mount = document.createElement("div");
@@ -96,6 +94,7 @@ async function captureSpec(spec: ScreenshotSpec, key: string): Promise<Screensho
   host.appendChild(mount);
 
   try {
+    const { default: html2canvas } = await import("html2canvas");
     // Let layout settle (and web fonts, if any, swap in) before capture.
     await new Promise((r) => requestAnimationFrame(() => r(null)));
 

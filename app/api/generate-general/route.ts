@@ -20,10 +20,9 @@ import {
   checkRateLimit,
   extractJson,
   getClientIp,
-  isDuplicateRequest,
+  checkDuplicateRequest,
   jsonError,
   readJsonBody,
-  releaseConcurrent,
   safeErrorResponse,
   validateGeneralGenerateInput,
   apiJson
@@ -97,11 +96,11 @@ export async function POST(req: Request) {
     return jsonError(bodyResult.error, bodyResult.status);
   }
 
-  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  const duplicate = await checkDuplicateRequest(ip, bodyResult.text);
   timer.mark("duplicate_check");
-  if (duplicate) {
+  if (!duplicate.ok) {
     timer.done("generate_general:denied");
-    return jsonError("Too many requests. Please wait and try again.", 429);
+    return jsonError(duplicate.error, duplicate.status);
   }
 
   const validated = validateGeneralGenerateInput(bodyResult.data);
@@ -184,13 +183,14 @@ Requirements:
 
     // Count this generation into the signed-in user's server-side usage so the
     // dashboard reflects real activity — see the same call in /api/generate.
-    await usage.complete();
+    const quotaDenial = await usage.complete();
+    if (quotaDenial) return quotaDenial;
     timer.done("generate_general:ok");
     return apiJson(aiResult.data, 200);
   } catch (err) {
     timer.done("generate_general:error");
     return safeErrorResponse(err);
   } finally {
-    await releaseConcurrent(ip);
+    await spend.release();
   }
 }

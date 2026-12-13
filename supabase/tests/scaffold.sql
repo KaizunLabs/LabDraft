@@ -54,6 +54,13 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant all on sequences to service_role;
 alter default privileges in schema public grant execute on functions to service_role;
 
+-- Managed Supabase installs this event trigger helper before app migrations.
+-- The replay only needs the object for LabDraft's execute-grant migration.
+create function public.rls_auto_enable()
+returns event_trigger
+language plpgsql
+as $$ begin null; end; $$;
+
 -- ─────────────────────────────────────────────────────────────────────────
 -- auth schema
 -- ─────────────────────────────────────────────────────────────────────────

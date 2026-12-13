@@ -40,12 +40,12 @@ export default function HomePageContent() {
               Ready to never write a practical manually again?
             </h2>
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
-              <ButtonLink variant="primary" href="/practical">
+              <ButtonLink variant="primary" href="/practical" prefetch={false}>
                 Get started free
               </ButtonLink>
               {/* The way through to everything the landing page no longer
                   carries, for the reader who wants it. */}
-              <ButtonLink variant="secondary" href="/about">
+              <ButtonLink variant="secondary" href="/about" prefetch={false}>
                 How it works
               </ButtonLink>
             </div>

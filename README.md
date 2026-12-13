@@ -3,12 +3,12 @@
 > AI-powered lab manual and practical write-up generator for engineering and science students.
 > Live application: [labdraft.in](https://labdraft.in)
 
-**Current release:** v2.0.9 — Traffic Readiness & Interface Polish
+**Release candidate:** v2.1.0 — Faster Pages & Release Readiness
 
-v2.0.9 adds clearer privacy information, shared AI-limit support,
-and themed scrollbars and controls. High-traffic launch
-still depends on shared-store deployment and a measured staging load test. See the
-[release record](docs/releases/v2.0.9.md) for verification and limitations.
+v2.1.0 reduces idle rendering work across pages and defers Word export, image
+capture, and sign-in code until needed. The candidate includes shared AI limits,
+durable usage, and weekly PDF allowances. See the [v2.1.0 release record](docs/releases/v2.1.0.md).
+The [v2.0.9 production release record](docs/releases/v2.0.9.md) records the prior deployment.
 
 LabDraft drafts laboratory manuals and practical write-ups for university engineering and science courses. It parses course syllabi and aims, generates structured practical sections (aim, theory, algorithm, comment-free code, observation tables, and conclusion), and renders client-side PDF/DOCX exports with institution headers, optional certificates, and terminal output skins. Review generated content and certificate details before submission. AI generation runs through a free-only production gateway (Groq primary, then Gemini, then OpenRouter's explicit free route) supporting both single-voice sequential and multi-provider parallel bulk generation modes. Authenticated user accounts powered by Supabase provide cloud persistence, revision history, and personal practical libraries.
 
@@ -216,7 +216,7 @@ Full documentation is available in the [`docs/`](docs/) directory:
 - [`docs/BUGS.md`](docs/BUGS.md) — Historical bug log and resolutions.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Future product roadmap.
 - [`docs/README.md`](docs/README.md) — Documentation index.
-- [`docs/releases/v2.0.9.md`](docs/releases/v2.0.9.md) — Current release record and traffic-readiness limits.
+- [`docs/releases/v2.1.0.md`](docs/releases/v2.1.0.md) — Staging release candidate, performance results, and release gates.
 
 ---
 

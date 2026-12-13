@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { createDeviceId, DEVICE_COOKIE_NAME, deviceCookieOptions, readDeviceId } from "@/lib/auth/device-id";
 import { updateSession } from "@/lib/supabase/middleware";
 
 // SESSION_ID regenerates per dev restart — evicts chunks cached with immutable headers in dev mode
@@ -36,6 +37,16 @@ const SESSION_ID = Date.now().toString(36);
  */
 export async function middleware(request: NextRequest) {
   const response = await updateSession(request);
+  const path = request.nextUrl.pathname;
+  if (request.method === "GET" && (path === "/practical" || path === "/code-studio") &&
+      !request.cookies.getAll().some(({ name }) => name.startsWith("sb-")) &&
+      !await readDeviceId(request.cookies.get(DEVICE_COOKIE_NAME)?.value)) {
+    const device = await createDeviceId();
+    if (device) {
+      response.cookies.set({ ...deviceCookieOptions(process.env.NODE_ENV === "production"), value: device });
+      response.headers.set("Cache-Control", "private, no-store");
+    }
+  }
 
   if (process.env.NODE_ENV !== "development") return response;
   if (request.cookies.get("__dev_sess")?.value === SESSION_ID) return response;

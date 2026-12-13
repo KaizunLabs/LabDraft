@@ -7,6 +7,8 @@ import { useExportProgress } from "@/hooks/useExportProgress";
 import type { PracticalEnvironment, PracticalResult, TerminalOs } from "@/lib/ai-types";
 import { resolveEffectiveEnvironment } from "@/lib/ai-types";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
+import { pdfAllowancesEnabled } from "@/lib/pdf-download-config";
+import { savePdf } from "@/lib/save-pdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
@@ -94,9 +96,10 @@ export default function DownloadPdfButton({
         executionPath,
         resolvedEnvironment,
         screenshots,
-        terminalOs
+        terminalOs,
+        !pdfAllowancesEnabled
       );
-      doc.save(filename);
+      await savePdf(doc, filename);
       exportProgress.mark("download");
       ok = true;
     } catch (e) {

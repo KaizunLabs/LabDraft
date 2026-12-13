@@ -1,6 +1,5 @@
 "use client";
 
-import html2canvas from "html2canvas";
 import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import AdditionalInstructionsField from "@/components/AdditionalInstructionsField";
@@ -94,6 +93,8 @@ function CodeStudioInner() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exportingImage, setExportingImage] = useState(false);
+  const imageExportInFlight = useRef(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedOutput, setCopiedOutput] = useState(false);
 
@@ -223,18 +224,26 @@ function CodeStudioInner() {
 
   async function downloadOutputAsImage(ref: RefObject<HTMLDivElement | null>) {
     const el = ref.current;
-    if (!el) return;
-    // Capture the selected terminal's actual surface, including in light mode.
-    const terminalBg = getComputedStyle(el).backgroundColor;
-    const canvas = await html2canvas(el, {
-      backgroundColor: terminalBg,
-      scale: 2
-    });
-    const dataUrl = canvas.toDataURL("image/png");
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = "labdraft-output.png";
-    link.click();
+    if (!el || imageExportInFlight.current) return;
+    imageExportInFlight.current = true;
+    setExportingImage(true);
+    setError(null);
+    try {
+      const { default: html2canvas } = await import("html2canvas");
+      const canvas = await html2canvas(el, {
+        backgroundColor: getComputedStyle(el).backgroundColor,
+        scale: 2
+      });
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      link.download = "labdraft-output.png";
+      link.click();
+    } catch {
+      setError("Could not download the output image. Please try again.");
+    } finally {
+      imageExportInFlight.current = false;
+      setExportingImage(false);
+    }
   }
 
 
@@ -437,9 +446,10 @@ function CodeStudioInner() {
                 <button
                   type="button"
                   onClick={() => downloadOutputAsImage(simulateTerminalRef)}
+                  disabled={exportingImage}
                   className="btn-ld-ghost inline-flex w-full items-center justify-center gap-2 sm:w-auto"
                 >
-                  Download Output as Image
+                  {exportingImage ? "Preparing image..." : "Download Output as Image"}
                 </button>
               ) : null}
             </section>
@@ -519,9 +529,10 @@ function CodeStudioInner() {
                   <button
                     type="button"
                     onClick={() => downloadOutputAsImage(generateOutputRef)}
+                    disabled={exportingImage}
                     className="btn-ld-ghost inline-flex w-full items-center justify-center gap-2 sm:w-auto"
                   >
-                    Download Output as Image
+                    {exportingImage ? "Preparing image..." : "Download Output as Image"}
                   </button>
                 ) : null}
               </div>

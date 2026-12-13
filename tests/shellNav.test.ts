@@ -77,6 +77,8 @@ describe("sidebar active state", () => {
       "Dashboard",
       "Library",
       "Favourites",
+      "Plan and billing",
+      "Plans",
       "Home",
       "About",
       "Settings",

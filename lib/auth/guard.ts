@@ -1,6 +1,7 @@
 import "server-only";
 
 import { jsonError } from "@/lib/api-security";
+import { distributedLimitsRequired } from "@/lib/rate-limit-store";
 import {
   type Capability,
   type CapabilityResult,
@@ -14,7 +15,8 @@ import {
   type RateLimitSubject,
   getUsageForSubject,
   readDeviceIdFromRequest,
-  resolveRateLimitSubject
+  resolveRateLimitSubject,
+  usageUnavailable
 } from "./usage";
 
 /**
@@ -88,7 +90,7 @@ function denyFrom(result: CapabilityResult): GuardDenied | null {
  */
 export async function guard(req: Request, options: GuardOptions = {}): Promise<GuardResult> {
   const viewer = await getViewer();
-  const deviceId = readDeviceIdFromRequest(req);
+  const deviceId = viewer.userId ? null : await readDeviceIdFromRequest(req);
   const subject = resolveRateLimitSubject(req, viewer, deviceId);
 
   if (options.requireAuth && !viewer.userId) {
@@ -109,7 +111,12 @@ export async function guard(req: Request, options: GuardOptions = {}): Promise<G
   if (options.withUsage) {
     // Signed-in usage is authoritative in Postgres; guests are counted in the
     // shared KV/memory store against their rate-limit subject.
-    usage = viewer.userId ? await getUsageToday(viewer) : await getUsageForSubject(viewer, subject);
+    let readFailed = false;
+    const counts = viewer.userId
+      ? await getUsageToday(viewer, () => { readFailed = true; })
+      : await getUsageForSubject(viewer, subject);
+    if (!counts || (readFailed && distributedLimitsRequired)) return usageUnavailable();
+    usage = counts;
   }
 
   return { ok: true, viewer, usage, subject };

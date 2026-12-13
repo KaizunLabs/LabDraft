@@ -59,7 +59,8 @@ type Props = {
  */
 const NAV = [
   { label: "Lab Manual", href: buildProgrammingHref({}), match: "/practical" },
-  { label: "Code Studio", href: buildCodeStudioHref({}), match: "/code-studio" }
+  { label: "Code Studio", href: buildCodeStudioHref({}), match: "/code-studio" },
+  { label: "Plans", href: "/pricing", match: "/pricing" }
 ];
 
 /** Hairline separating two groups inside a zone. */
@@ -86,6 +87,7 @@ export default function ShellHeader({ onOpenDrawer }: Props) {
 
         <Link
           href="/"
+          prefetch={false}
           className="flex shrink-0 items-center gap-2.5 rounded-ldXs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent"
         >
           <LabDraftLogo className="h-[22px] w-[22px] shrink-0" />
@@ -107,6 +109,7 @@ export default function ShellHeader({ onOpenDrawer }: Props) {
               <Link
                 key={item.label}
                 href={item.href}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={`whitespace-nowrap rounded-ldXs px-2.5 py-1.5 text-ld13 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ld-accent ${
                   active
@@ -149,7 +152,7 @@ export default function ShellHeader({ onOpenDrawer }: Props) {
 
         <ZoneRule className="mx-1 hidden lg:block" />
 
-        <ButtonLink variant="primary" href="/practical" className="hidden shrink-0 lg:inline-flex">
+        <ButtonLink variant="primary" href="/practical" prefetch={false} className="hidden shrink-0 lg:inline-flex">
           Start drafting
         </ButtonLink>
       </div>

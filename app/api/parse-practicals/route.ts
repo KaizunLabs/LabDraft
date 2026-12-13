@@ -8,11 +8,10 @@ import {
   aiFailureResponse,
   checkRateLimit,
   getClientIp,
-  isDuplicateRequest,
+  checkDuplicateRequest,
   jsonError,
   MAX_BULK_PRACTICALS,
   readJsonBody,
-  releaseConcurrent,
   safeErrorResponse,
   validateParsePracticalsInput,
   apiJson
@@ -34,11 +33,11 @@ export async function POST(req: Request) {
     return jsonError(bodyResult.error, bodyResult.status);
   }
 
-  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  const duplicate = await checkDuplicateRequest(ip, bodyResult.text);
   timer.mark("duplicate_check");
-  if (duplicate) {
+  if (!duplicate.ok) {
     timer.done("parse-practicals:denied");
-    return jsonError("Too many requests. Please wait and try again.", 429);
+    return jsonError(duplicate.error, duplicate.status);
   }
 
   const validated = validateParsePracticalsInput(bodyResult.data);
@@ -104,6 +103,6 @@ export async function POST(req: Request) {
     timer.done("parse-practicals:error");
     return safeErrorResponse(err);
   } finally {
-    await releaseConcurrent(ip);
+    await spend.release();
   }
 }

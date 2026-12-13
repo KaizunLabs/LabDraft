@@ -6,6 +6,8 @@ import GenerationProgress from "@/components/GenerationProgress";
 import { useExportProgress } from "@/hooks/useExportProgress";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { GeneralCombinedItem, ScreenshotMap } from "@/lib/labManualPdf";
+import { pdfAllowancesEnabled } from "@/lib/pdf-download-config";
+import { savePdf } from "@/lib/save-pdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type SingleProps = {
@@ -69,8 +71,8 @@ export default function DownloadGeneralPdfButton(props: Props) {
         exportProgress.mark("render");
         // Second yield so "Rendering PDF" paints before the synchronous build.
         await yieldToEventLoop();
-        const doc = buildCombinedGeneralManualPdf(props.subject, props.categoryLabel, props.items, branding, props.screenshots);
-        doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.pdf`);
+        const doc = buildCombinedGeneralManualPdf(props.subject, props.categoryLabel, props.items, branding, props.screenshots, !pdfAllowancesEnabled);
+        await savePdf(doc, `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.pdf`);
       } else {
         const { buildGeneralPracticalPdf } = await import("@/lib/labManualPdf");
         exportProgress.mark("render");
@@ -82,9 +84,10 @@ export default function DownloadGeneralPdfButton(props: Props) {
           props.result,
           branding,
           props.screenshots,
-          props.referenceInstitution
+          props.referenceInstitution,
+          !pdfAllowancesEnabled
         );
-        doc.save(`LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.pdf`);
+        await savePdf(doc, `LabDraft_${sanitizeFilePart(props.subject)}_Practical_${props.practicalNumber}.pdf`);
       }
       exportProgress.mark("download");
       ok = true;

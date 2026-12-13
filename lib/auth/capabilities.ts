@@ -21,10 +21,12 @@
  *      both, which is what keeps the two from disagreeing — but only the
  *      server-side call is a control.
  *
- * This module is deliberately pure: no imports, no I/O, no framework. It is
+ * This module is deliberately pure, with no I/O or framework. It is
  * cheap to include in a client bundle (requirement 9) and trivially testable
  * across all four roles (requirement 10).
  */
+
+import { PRACTICAL_GENERATIONS_PER_MONTH, type AccountPlan } from "@/lib/pdf-plans";
 
 export type Tier = "guest" | "student" | "premium" | "admin";
 
@@ -67,25 +69,22 @@ export const GUEST: Viewer = { tier: "guest", userId: null, emailVerified: false
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
- * Daily quotas. `null` means unlimited.
+ * Monthly practical and daily Code Studio quotas. `null` means unlimited.
  *
- * Guest limits are deliberately generous rather than punitive: LabDraft works
- * without an account by design, and the guest tier has to remain genuinely
- * usable. 15/day is roughly a full practical set — enough to finish real
- * coursework, low enough that scripted abuse is uneconomical.
+ * Paid practical generation limits are resolved from the account's plan.
  */
 export type TierQuota = {
-  generationsPerDay: number | null;
+  generationsPerMonth: number | null;
   codeStudioRunsPerDay: number | null;
 };
 
 export const TIER_QUOTAS: Record<Tier, TierQuota> = {
-  guest: { generationsPerDay: 15, codeStudioRunsPerDay: 10 },
-  student: { generationsPerDay: 100, codeStudioRunsPerDay: 100 },
-  premium: { generationsPerDay: null, codeStudioRunsPerDay: null },
+  guest: { generationsPerMonth: PRACTICAL_GENERATIONS_PER_MONTH.guest, codeStudioRunsPerDay: 10 },
+  student: { generationsPerMonth: PRACTICAL_GENERATIONS_PER_MONTH.free, codeStudioRunsPerDay: 100 },
+  premium: { generationsPerMonth: null, codeStudioRunsPerDay: null },
   // Admins are staff, not a paid tier. Unlimited so support work is never
   // blocked by a quota.
-  admin: { generationsPerDay: null, codeStudioRunsPerDay: null }
+  admin: { generationsPerMonth: null, codeStudioRunsPerDay: null }
 };
 
 /**
@@ -245,10 +244,16 @@ export type UsageToday = {
 export const EMPTY_USAGE: UsageToday = { generations: 0, codeStudioRuns: 0 };
 
 /** Remaining allowance, or null when the tier is unlimited. */
-export function remainingGenerations(viewer: Viewer, usage: UsageToday): number | null {
-  const limit = TIER_QUOTAS[viewer.tier].generationsPerDay;
+export function generationLimit(viewer: Viewer, plan: AccountPlan = "free"): number | null {
+  return viewer.tier === "student"
+    ? PRACTICAL_GENERATIONS_PER_MONTH[plan]
+    : TIER_QUOTAS[viewer.tier].generationsPerMonth;
+}
+
+export function remainingGenerations(viewer: Viewer, generationsThisMonth: number, plan?: AccountPlan): number | null {
+  const limit = generationLimit(viewer, plan);
   if (limit === null) return null;
-  return Math.max(0, limit - usage.generations);
+  return Math.max(0, limit - generationsThisMonth);
 }
 
 export function remainingCodeStudioRuns(viewer: Viewer, usage: UsageToday): number | null {
@@ -262,19 +267,19 @@ export function remainingCodeStudioRuns(viewer: Viewer, usage: UsageToday): numb
  * than a boolean so the caller gets the status code and the user-facing
  * message without re-deriving them.
  */
-export function canGenerate(viewer: Viewer, usage: UsageToday = EMPTY_USAGE): CapabilityResult {
+export function canGenerate(viewer: Viewer, generationsThisMonth = 0, plan?: AccountPlan): CapabilityResult {
   const base = can(viewer, "generate");
   if (!base.allowed) return base;
 
-  const remaining = remainingGenerations(viewer, usage);
+  const remaining = remainingGenerations(viewer, generationsThisMonth, plan);
   if (remaining !== null && remaining <= 0) {
     return {
       allowed: false,
       reason: "quota_exceeded",
       message:
         viewer.tier === "guest"
-          ? "You've used today's free generations. Sign in for a higher daily limit."
-          : "You've reached today's generation limit. It resets at midnight UTC.",
+          ? "You've used this month's guest generations. Sign in for a higher monthly limit."
+          : "You've reached this month's generation limit. It resets on the first of the month at 00:00 UTC.",
       status: 429
     };
   }

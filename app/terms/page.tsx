@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CONTACT_EMAIL, EMAIL_LINK_PROPS, gmailComposeUrl } from "@/lib/contact";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default function TermsPage() {
       <div className="mx-auto max-w-3xl px-6 py-16">
         <p className="section-kicker">— LEGAL</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ld-text">Terms of Service</h1>
-        <p className="mt-3 text-sm text-ld-text2">Last updated: July 2026</p>
+        <p className="mt-3 text-sm text-ld-text2">Last updated December 2026</p>
         <div className="card-ld card-ld-static mt-8 space-y-6 text-sm leading-relaxed text-ld-text2">
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">1. Acceptance of Terms</h2>
@@ -25,7 +26,7 @@ export default function TermsPage() {
           <section>
             <h2 className="mb-2 text-base font-semibold text-ld-text">2. Description of Service</h2>
             <p>
-              LabDraft is an AI-powered tool that helps students generate lab manual content,
+              LabDraft is a Kaizun Labs product that helps students generate lab manual content,
               practical write-ups, and code output. The Service utilizes third-party AI provider
               platforms (Groq, Google Gemini, and OpenRouter) to process requests
               and generate content, intelligently routing requests between available providers.
@@ -71,15 +72,29 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">7. Limitation of Liability</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">7. Subscriptions</h2>
             <p>
-              LabDraft is provided free of charge and without warranty. We are not liable for any
+              LabDraft offers free access and lists paid subscriptions on the{" "}
+              <Link href="/pricing" className="text-ld-text underline">Plans page</Link>.
+              When you buy a paid subscription through Paddle, the checkout shows the price and
+              billing interval before purchase. Subscriptions renew until canceled. Paddle handles
+              payments under its{" "}
+              <a href="https://www.paddle.com/legal/buyer-terms" className="text-ld-text underline">Buyer Terms</a>.
+              See the <Link href="/refunds" className="text-ld-text underline">Refund Policy</Link>{" "}
+              for cancellation and payment support.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">8. Limitation of Liability</h2>
+            <p>
+              LabDraft is provided without warranty. We are not liable for any
               damages arising from the use of AI-generated content, including academic consequences.
             </p>
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">8. Changes to Terms</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">9. Changes to Terms</h2>
             <p>
               We reserve the right to modify these terms at any time. Continued use of the Service
               after changes constitutes acceptance of the new terms.
@@ -87,7 +102,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-base font-semibold text-ld-text">9. Contact</h2>
+            <h2 className="mb-2 text-base font-semibold text-ld-text">10. Contact</h2>
             <p>
               For questions about these terms, contact us at{" "}
               <a

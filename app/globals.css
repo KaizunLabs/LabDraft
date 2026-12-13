@@ -1893,132 +1893,19 @@
     );
   }
 
-  /* ── Ambient interactive glows ── */
-  .ambient-glow {
-    position: absolute;
-    border-radius: 9999px;
-    filter: blur(90px);
-    will-change: translate;
-  }
-  .ambient-glow-a {
-    background: radial-gradient(circle, rgb(var(--ld-glow-a) / var(--ld-glow-alpha)) 0%, transparent 70%);
-    animation: glow-drift-a 26s ease-in-out infinite;
-  }
-  .ambient-glow-b {
-    background: radial-gradient(circle, rgb(var(--ld-glow-b) / calc(var(--ld-glow-alpha) * 0.8)) 0%, transparent 70%);
-    animation: glow-drift-b 32s ease-in-out infinite;
-  }
-  .ambient-glow-c {
-    background: radial-gradient(circle, rgb(var(--ld-glow-c) / calc(var(--ld-glow-alpha) * 0.9)) 0%, transparent 70%);
-    animation: glow-drift-c 38s ease-in-out infinite;
+  /* One static surface keeps the drafting grid and colored light without
+     running viewport-sized blur and parallax effects behind every route. */
+  .bg-ambient {
+    --ld-glow-right: 42%;
+    background-image:
+      radial-gradient(ellipse at 7% 4%, rgb(var(--ld-glow-a) / var(--ld-glow-alpha)), transparent 58%),
+      radial-gradient(ellipse at 94% var(--ld-glow-right), rgb(var(--ld-glow-b) / calc(var(--ld-glow-alpha) * 0.8)), transparent 54%),
+      radial-gradient(ellipse at 54% 100%, rgb(var(--ld-glow-c) / calc(var(--ld-glow-alpha) * 0.9)), transparent 55%);
   }
 
-  /* ── Subtle Green Volumetric Lighting (P1-F) ── */
-  .volumetric-light-container {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
+  .bg-ambient[data-variant="code-studio"] {
+    --ld-glow-right: 8%;
   }
-  .volumetric-beam {
-    position: absolute;
-    border-radius: 9999px;
-    filter: blur(105px);
-    will-change: transform, opacity;
-    pointer-events: none;
-  }
-  .volumetric-beam-top {
-    top: -10vh;
-    left: 8vw;
-    width: min(68vw, 880px);
-    height: min(46vh, 500px);
-    background: radial-gradient(ellipse 65% 50% at 50% 30%, rgb(var(--ld-accent) / var(--ld-volumetric-alpha)) 0%, transparent 75%);
-    animation: volumetric-beam-drift 32s ease-in-out infinite;
-  }
-  .volumetric-beam-center {
-    top: 22vh;
-    left: 16vw;
-    width: min(62vw, 820px);
-    height: min(52vh, 560px);
-    background: radial-gradient(ellipse 60% 50% at 50% 50%, rgb(var(--ld-warm) / calc(var(--ld-volumetric-alpha) * 0.85)) 0%, transparent 75%);
-    animation: volumetric-haze-drift 40s ease-in-out infinite;
-  }
-  .volumetric-beam-right {
-    top: 42vh;
-    right: -6vw;
-    width: min(48vw, 640px);
-    height: min(44vh, 480px);
-    background: radial-gradient(ellipse 55% 45% at 50% 50%, rgb(var(--ld-accent) / calc(var(--ld-volumetric-alpha) * 0.65)) 0%, transparent 75%);
-    animation: volumetric-beam-drift 36s ease-in-out infinite reverse;
-  }
-
-  @keyframes volumetric-beam-drift {
-    0%, 100% {
-      transform: translate3d(0, 0, 0) scale(1);
-    }
-    50% {
-      transform: translate3d(-2.5vw, 1.8vh, 0) scale(1.02);
-    }
-  }
-
-  @keyframes volumetric-haze-drift {
-    0%, 100% {
-      transform: translate3d(0, 0, 0);
-      opacity: 0.85;
-    }
-    50% {
-      transform: translate3d(2vw, -1.5vh, 0);
-      opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .volumetric-beam-top,
-    .volumetric-beam-center,
-    .volumetric-beam-right {
-      animation: none !important;
-      transform: none !important;
-    }
-  }
-
-  /* Tiny homepage-only floating particles/connection nodes — same "always
-     drifting, gated only by the global reduced-motion rule" treatment as
-     the ambient glows above, just far smaller and slower. */
-  .hero-bg-particle {
-    animation: hero-bg-particle-float 11s ease-in-out infinite;
-  }
-  .hero-bg-particle-d1 {
-    animation-delay: 2.5s;
-    animation-duration: 13s;
-  }
-  .hero-bg-particle-d2 {
-    animation-delay: 5s;
-    animation-duration: 9s;
-  }
-
-  @keyframes glow-drift-a {
-    0%, 100% { translate: 0 0; }
-    50% { translate: 6vw 4vh; }
-  }
-  @keyframes glow-drift-b {
-    0%, 100% { translate: 0 0; }
-    50% { translate: -5vw 6vh; }
-  }
-  @keyframes glow-drift-c {
-    0%, 100% { translate: 0 0; }
-    50% { translate: 4vw -5vh; }
-  }
-  @keyframes hero-bg-particle-float {
-    0%, 100% {
-      transform: translate(0, 0);
-      opacity: 0.35;
-    }
-    50% {
-      transform: translate(2px, -4px);
-      opacity: 0.7;
-    }
-  }
-
   .info-tip-coral {
     border-left: 3px solid rgb(var(--ld-warm));
     border-radius: 0 12px 12px 0;

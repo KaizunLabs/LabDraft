@@ -8,9 +8,8 @@ import {
   aiFailureResponse,
   checkRateLimit,
   getClientIp,
-  isDuplicateRequest,
+  checkDuplicateRequest,
   jsonError,
-  releaseConcurrent,
   safeErrorResponse,
   apiJson,
   MAX_BULK_PRACTICALS
@@ -79,9 +78,10 @@ export async function POST(req: Request) {
 
   // Same double-submit suppression as the JSON routes — the "body" here is
   // the uploaded file, so hash its bytes (plus name for cheap distinction).
-  if (await isDuplicateRequest(ip, `${filename}:${sha256Hex(buffer)}`)) {
+  const duplicate = await checkDuplicateRequest(ip, `${filename}:${sha256Hex(buffer)}`);
+  if (!duplicate.ok) {
     timer.done("parse-file:denied");
-    return jsonError("Too many requests. Please wait and try again.", 429);
+    return jsonError(duplicate.error, duplicate.status);
   }
   timer.mark("duplicate_check");
 
@@ -166,6 +166,6 @@ export async function POST(req: Request) {
     timer.done("parse-file:error");
     return safeErrorResponse(err);
   } finally {
-    await releaseConcurrent(ip);
+    await spend.release();
   }
 }

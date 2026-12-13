@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  EMPTY_USAGE,
   GUEST,
   TIER_QUOTAS,
   TIERS,
@@ -186,9 +185,9 @@ describe("premium tier", () => {
   });
 
   it("has unlimited generations", () => {
-    expect(TIER_QUOTAS.premium.generationsPerDay).toBeNull();
-    expect(remainingGenerations(PREMIUM, { generations: 99999, codeStudioRuns: 0 })).toBeNull();
-    expect(canGenerate(PREMIUM, { generations: 99999, codeStudioRuns: 99999 }).allowed).toBe(true);
+    expect(TIER_QUOTAS.premium.generationsPerMonth).toBeNull();
+    expect(remainingGenerations(PREMIUM, 99999)).toBeNull();
+    expect(canGenerate(PREMIUM, 99999).allowed).toBe(true);
   });
 
   it("does NOT get the admin dashboard", () => {
@@ -203,22 +202,22 @@ describe("admin tier", () => {
   });
 
   it("is unlimited, so support work is never quota-blocked", () => {
-    expect(canGenerate(ADMIN, { generations: 100000, codeStudioRuns: 100000 }).allowed).toBe(true);
+    expect(canGenerate(ADMIN, 100000).allowed).toBe(true);
   });
 });
 
-describe("daily quotas", () => {
+describe("practical and Code Studio quotas", () => {
   it("matches the specified tier limits", () => {
-    expect(TIER_QUOTAS.guest.generationsPerDay).toBe(15);
-    expect(TIER_QUOTAS.student.generationsPerDay).toBe(100);
-    expect(TIER_QUOTAS.premium.generationsPerDay).toBeNull();
-    expect(TIER_QUOTAS.admin.generationsPerDay).toBeNull();
+    expect(TIER_QUOTAS.guest.generationsPerMonth).toBe(2);
+    expect(TIER_QUOTAS.student.generationsPerMonth).toBe(5);
+    expect(TIER_QUOTAS.premium.generationsPerMonth).toBeNull();
+    expect(TIER_QUOTAS.admin.generationsPerMonth).toBeNull();
   });
 
   it("allows a guest right up to the limit and denies at it", () => {
-    expect(canGenerate(GUEST_V, { generations: 14, codeStudioRuns: 0 }).allowed).toBe(true);
+    expect(canGenerate(GUEST_V, 1).allowed).toBe(true);
 
-    const atLimit = canGenerate(GUEST_V, { generations: 15, codeStudioRuns: 0 });
+    const atLimit = canGenerate(GUEST_V, 2);
     expect(atLimit.allowed).toBe(false);
     if (!atLimit.allowed) {
       expect(atLimit.reason).toBe("quota_exceeded");
@@ -229,26 +228,28 @@ describe("daily quotas", () => {
     }
   });
 
-  it("allows a student right up to 100 and denies at it", () => {
-    expect(canGenerate(STUDENT, { generations: 99, codeStudioRuns: 0 }).allowed).toBe(true);
-    expect(canGenerate(STUDENT, { generations: 100, codeStudioRuns: 0 }).allowed).toBe(false);
-  });
+  it.each([["free", 5], ["plus", 15], ["pro", 35], ["max", 60]] as const)(
+    "enforces the %s monthly practical generation limit", (plan, limit) => {
+      expect(canGenerate(STUDENT, limit - 1, plan).allowed).toBe(true);
+      expect(canGenerate(STUDENT, limit, plan).allowed).toBe(false);
+    }
+  );
 
   it("never reports negative remaining allowance", () => {
-    expect(remainingGenerations(GUEST_V, { generations: 999, codeStudioRuns: 0 })).toBe(0);
+    expect(remainingGenerations(GUEST_V, 999)).toBe(0);
     expect(remainingCodeStudioRuns(GUEST_V, { generations: 0, codeStudioRuns: 999 })).toBe(0);
   });
 
   it("counts Code Studio separately from generations", () => {
     // Exhausting one must not exhaust the other.
     const usage = { generations: 15, codeStudioRuns: 0 };
-    expect(canGenerate(GUEST_V, usage).allowed).toBe(false);
+    expect(canGenerate(GUEST_V, usage.generations).allowed).toBe(false);
     expect(canUseCodeStudio(GUEST_V, usage).allowed).toBe(true);
   });
 
   it("defaults to zero usage when none is supplied", () => {
     expect(canGenerate(GUEST_V).allowed).toBe(true);
-    expect(remainingGenerations(GUEST_V, EMPTY_USAGE)).toBe(15);
+    expect(remainingGenerations(GUEST_V, 0)).toBe(2);
   });
 });
 

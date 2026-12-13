@@ -27,7 +27,7 @@ export type ProductionProviderId = (typeof PRODUCTION_PROVIDER_IDS)[number];
 export const PRODUCTION_FREE_MODELS: Record<ProductionProviderId, string> = {
   groq: "openai/gpt-oss-120b",
   gemini: "gemini-3.8-flash",
-  openrouter: "cohere/north-mini-code:free"
+  openrouter: "meta/muse-ember-1.1:free"
 };
 
 /**

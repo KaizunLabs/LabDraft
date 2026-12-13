@@ -2,12 +2,7 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import {
-  buildCombinedLabManualDocx,
-  buildSinglePracticalDocx,
-  type ScreenshotMap
-} from "@/lib/labManualDocx";
-import { downloadDocx } from "@/lib/downloadDocx";
+import type { ScreenshotMap } from "@/lib/labManualDocx";
 import {
   resolveEffectiveEnvironment,
   type PracticalEnvironment,
@@ -70,6 +65,10 @@ export default function DownloadDocxButton(props: Props) {
     setBusy(true);
     setError(null);
     try {
+      const [{ buildCombinedLabManualDocx, buildSinglePracticalDocx }, { downloadDocx }] = await Promise.all([
+        import("@/lib/labManualDocx"),
+        import("@/lib/downloadDocx")
+      ]);
       if (props.variant === "single") {
         const language = props.language ?? "Python";
         const resolvedEnvironment = resolveEffectiveEnvironment(props.environment ?? "auto", language, props.subject);

@@ -32,8 +32,9 @@ function supabaseOrigin() {
   }
 }
 
-function buildContentSecurityPolicy() {
+function buildContentSecurityPolicy(checkout = false) {
   const supabase = supabaseOrigin();
+  const paddleCdn = checkout ? ["https://cdn.paddle.com"] : [];
   const directives = {
     "default-src": ["'self'"],
     "base-uri": ["'self'"],
@@ -47,9 +48,10 @@ function buildContentSecurityPolicy() {
       "'self'",
       "'unsafe-inline'",
       ...(isDev ? ["'unsafe-eval'"] : []),
-      "https://va.vercel-scripts.com"
+      "https://va.vercel-scripts.com",
+      ...paddleCdn
     ],
-    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", ...paddleCdn],
     "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
     // data:/blob: cover the logo-upload preview and client-side PDF/DOCX
     // generation; nothing loads images from external hosts.
@@ -62,8 +64,12 @@ function buildContentSecurityPolicy() {
     // valid exfiltration target for this page.
     //
     // No wss: entry: Realtime is not used. Add one here if it ever is.
-    "connect-src": ["'self'", "https://vitals.vercel-insights.com", ...(supabase ? [supabase] : [])],
-    "frame-src": ["'none'"],
+    "connect-src": [
+      "'self'", "https://vitals.vercel-insights.com", ...(supabase ? [supabase] : []), ...paddleCdn,
+      ...(checkout ? ["https://api.paddle.com", "https://buy.paddle.com", "https://create-checkout.paddle.com",
+        "https://checkout-service.paddle.com", "https://checkout.paddle.com", "https://public.profitwell.com"] : [])
+    ],
+    "frame-src": checkout ? ["https://buy.paddle.com", "https://checkout.paddle.com"] : ["'none'"],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"]
   };
@@ -123,6 +129,14 @@ const nextConfig = {
           { key: "Cache-Control", value: "no-store, max-age=0" },
           { key: "Pragma", value: "no-cache" },
           { key: "Expires", value: "0" }
+        ]
+      },
+      {
+        source: "/checkout",
+        headers: [
+          { key: "Content-Security-Policy", value: buildContentSecurityPolicy(true) },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store, max-age=0" }
         ]
       }
     ];

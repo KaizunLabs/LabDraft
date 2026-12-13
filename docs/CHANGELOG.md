@@ -5,6 +5,13 @@ groupings; the project has shipped continuously from `main`.
 
 v2.0.9 was published to production on 2026-10-17. High-traffic campaign prerequisites remain open.
 
+## v2.1.0 — 2026-12-12 — Faster Pages & Release Readiness
+
+- Replaced the shared animated backdrop with static gradients and stopped custom cursor updates when the pointer settles.
+- Deferred Word export, image capture, and sign-in dependencies until the associated action. Reduced automatic route prefetches in the main navigation.
+- Included shared Redis limits, durable generation and Code Studio counters, and weekly PDF allowances in the staging candidate.
+- Recorded [staging performance measurements and release gates](releases/v2.1.0.md).
+
 ## v2.0.9 — 2026-10-17 — Traffic Readiness & Interface Polish
 
 - Clarified the Privacy Policy's current data handling. No ad provider, script, or cookie was introduced.

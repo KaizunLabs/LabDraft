@@ -2,8 +2,6 @@
 
 import { Fragment, useRef, useState } from "react";
 import { useBranding } from "@/components/BrandingContext";
-import { buildCombinedGeneralManualDocx, buildGeneralPracticalDocx } from "@/lib/labManualDocx";
-import { downloadDocx } from "@/lib/downloadDocx";
 import type { GeneralPracticalResult } from "@/lib/general-practical";
 import type { ScreenshotMap } from "@/lib/labManualPdf";
 import { sanitizeFilePart } from "@/lib/utils";
@@ -58,6 +56,10 @@ export default function DownloadGeneralDocxButton(props: Props) {
     setBusy(true);
     setError(null);
     try {
+      const [{ buildCombinedGeneralManualDocx, buildGeneralPracticalDocx }, { downloadDocx }] = await Promise.all([
+        import("@/lib/labManualDocx"),
+        import("@/lib/downloadDocx")
+      ]);
       if (props.variant === "combined") {
         const doc = buildCombinedGeneralManualDocx(props.subject, props.categoryLabel, props.items, branding, props.screenshots);
         await downloadDocx(doc, `LabDraft_${sanitizeFilePart(props.subject)}_Complete_Manual.docx`);

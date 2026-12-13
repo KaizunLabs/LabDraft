@@ -27,40 +27,40 @@ describe("device id — signing and verification", () => {
 
   it("round-trips a freshly minted id", async () => {
     const { createDeviceId, readDeviceId } = await loadModule();
-    const cookie = createDeviceId();
+    const cookie = (await createDeviceId());
     expect(cookie).toBeTruthy();
-    expect(readDeviceId(cookie)).toBeTruthy();
+    expect(await readDeviceId(cookie)).toBeTruthy();
   });
 
   it("issues a different id each time", async () => {
     const { createDeviceId } = await loadModule();
-    expect(createDeviceId()).not.toBe(createDeviceId());
+    expect(await createDeviceId()).not.toBe(await createDeviceId());
   });
 
   it("rejects a client-chosen id with no signature", async () => {
     const { readDeviceId } = await loadModule();
     // The attack this exists to stop.
-    expect(readDeviceId("attacker-chosen-value")).toBeNull();
+    expect(await readDeviceId("attacker-chosen-value")).toBeNull();
   });
 
   it("rejects a tampered payload", async () => {
     const { createDeviceId, readDeviceId } = await loadModule();
-    const cookie = createDeviceId()!;
+    const cookie = (await createDeviceId())!;
     const [, signature] = cookie.split(".");
-    expect(readDeviceId(`tampered.${signature}`)).toBeNull();
+    expect(await readDeviceId(`tampered.${signature}`)).toBeNull();
   });
 
   it("rejects a tampered signature", async () => {
     const { createDeviceId, readDeviceId } = await loadModule();
-    const cookie = createDeviceId()!;
+    const cookie = (await createDeviceId())!;
     const [id] = cookie.split(".");
-    expect(readDeviceId(`${id}.badsignature`)).toBeNull();
+    expect(await readDeviceId(`${id}.badsignature`)).toBeNull();
   });
 
   it("rejects malformed and empty values", async () => {
     const { readDeviceId } = await loadModule();
     for (const value of ["", ".", "abc.", ".abc", "nodot", null, undefined]) {
-      expect(readDeviceId(value as string)).toBeNull();
+      expect(await readDeviceId(value as string)).toBeNull();
     }
   });
 });
@@ -72,24 +72,24 @@ describe("device id — secret handling", () => {
     expect(isDeviceTrackingConfigured()).toBe(false);
     // Disabled rather than falling back to an unsigned cookie: an unsigned
     // identifier looks like a control while being client-chosen.
-    expect(createDeviceId()).toBeNull();
+    expect(await createDeviceId()).toBeNull();
   });
 
   it("treats a short secret as unset", async () => {
     process.env.DEVICE_ID_SECRET = "tooshort";
     const { isDeviceTrackingConfigured, createDeviceId } = await loadModule();
     expect(isDeviceTrackingConfigured()).toBe(false);
-    expect(createDeviceId()).toBeNull();
+    expect(await createDeviceId()).toBeNull();
   });
 
   it("does not honour a cookie signed with a different secret", async () => {
     process.env.DEVICE_ID_SECRET = VALID_SECRET;
     const first = await loadModule();
-    const cookie = first.createDeviceId()!;
+    const cookie = (await first.createDeviceId())!;
 
     // Rotating the secret must invalidate previously issued cookies.
     process.env.DEVICE_ID_SECRET = "b".repeat(48);
-    expect(first.readDeviceId(cookie)).toBeNull();
+    expect(await first.readDeviceId(cookie)).toBeNull();
   });
 });
 

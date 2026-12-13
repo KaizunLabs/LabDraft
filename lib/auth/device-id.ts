@@ -1,7 +1,5 @@
 import "server-only";
 
-import { createHmac, randomBytes, timingSafeEqual } from "crypto";
-
 /**
  * Signed device identifier — the middle tier of abuse control.
  *
@@ -10,8 +8,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
  * Guests have no account, so the only key available for a per-day quota is
  * the IP address. That breaks badly in LabDraft's actual audience: Indian
  * campus networks and mobile carriers sit behind CGNAT, so hundreds of
- * students share one public IP. A 15/day IP quota would give an entire
- * college fifteen generations between them, while one person with a VPN
+ * students share one public IP. A per-IP quota would give an entire
+ * college one shared daily allowance, while one person with a VPN
  * bypasses it in seconds. The limit would punish exactly the users it is
  * meant to serve and barely inconvenience the ones it is meant to stop.
  *
@@ -43,8 +41,7 @@ const COOKIE_NAME = "__ld_did";
 export const DEVICE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
 
 const ID_BYTES = 16;
-/** Truncated HMAC. 128 bits is far beyond what forging this is worth. */
-const SIGNATURE_LENGTH = 32;
+const encoder = new TextEncoder();
 
 export { COOKIE_NAME as DEVICE_COOKIE_NAME };
 
@@ -66,28 +63,20 @@ export function isDeviceTrackingConfigured(): boolean {
   return deviceSecret() !== null;
 }
 
-function sign(id: string, secret: string): string {
-  return createHmac("sha256", secret).update(id).digest("base64url").slice(0, SIGNATURE_LENGTH);
+function signingKey(secret: string) {
+  return crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-/** Constant-time compare so a signature cannot be recovered byte-by-byte. */
-function signaturesMatch(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  // timingSafeEqual throws on length mismatch, which would itself leak the
-  // length — check it separately and keep the comparison constant-time for
-  // the case that matters.
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
+function encodeBase64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
-/** Mints a fresh signed identifier. Format: `<id>.<signature>`. */
-export function createDeviceId(): string | null {
+export async function createDeviceId(): Promise<string | null> {
   const secret = deviceSecret();
   if (!secret) return null;
-
-  const id = randomBytes(ID_BYTES).toString("base64url");
-  return `${id}.${sign(id, secret)}`;
+  const id = encodeBase64Url(crypto.getRandomValues(new Uint8Array(ID_BYTES)));
+  const tag = await crypto.subtle.sign("HMAC", await signingKey(secret), encoder.encode(id));
+  return id + "." + encodeBase64Url(new Uint8Array(tag));
 }
 
 /**
@@ -97,19 +86,15 @@ export function createDeviceId(): string | null {
  * Fails closed: an invalid value is treated exactly like no value, so a
  * tampered cookie falls through to the IP tier rather than being honoured.
  */
-export function readDeviceId(cookieValue: string | undefined | null): string | null {
+export async function readDeviceId(cookieValue: string | undefined | null): Promise<string | null> {
   const secret = deviceSecret();
   if (!secret || !cookieValue) return null;
-
-  const separator = cookieValue.lastIndexOf(".");
-  if (separator <= 0) return null;
-
-  const id = cookieValue.slice(0, separator);
-  const signature = cookieValue.slice(separator + 1);
-  if (!id || !signature) return null;
-
-  if (!signaturesMatch(signature, sign(id, secret))) return null;
-  return id;
+  const match = /^([\w-]{22})\.([\w-]{43})$/.exec(cookieValue);
+  if (!match) return null;
+  const [, id, tag] = match;
+  const signature = Uint8Array.from(atob(tag.replace(/-/g, "+").replace(/_/g, "/")), (byte) => byte.charCodeAt(0));
+  const valid = await crypto.subtle.verify("HMAC", await signingKey(secret), signature, encoder.encode(id));
+  return valid ? id : null;
 }
 
 /**

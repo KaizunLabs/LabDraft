@@ -1,18 +1,17 @@
 import nextEnv from "@next/env";
-import { assessLaunchReadiness, type LaunchCheck } from "../lib/launch-readiness";
+import { assessLaunchReadiness, redisRestCredentials, type LaunchCheck } from "../lib/launch-readiness";
 
 nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 
 const checks = assessLaunchReadiness(process.env);
-const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+const redis = redisRestCredentials(process.env);
 
-if (url && token) {
+if (redis) {
   let reachable = false;
   try {
-    const response = await fetch(`${url}/pipeline`, {
+    const response = await fetch(`${redis.url}/pipeline`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${redis.token}`, "Content-Type": "application/json" },
       body: JSON.stringify([["PING"]]),
       signal: AbortSignal.timeout(3000)
     });

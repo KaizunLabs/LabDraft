@@ -9,6 +9,8 @@ import {
   type TerminalOs
 } from "@/lib/ai-types";
 import type { ProgrammingCombinedItem, ScreenshotMap } from "@/lib/labManualPdf";
+import { pdfAllowancesEnabled } from "@/lib/pdf-download-config";
+import { savePdf } from "@/lib/save-pdf";
 import { sanitizeFilePart } from "@/lib/utils";
 
 type Props = {
@@ -76,9 +78,11 @@ export default function DownloadCombinedLabManualButton({
         executionPath,
         resolvedEnvironment,
         screenshots,
-        terminalOs
+        terminalOs,
+        undefined,
+        !pdfAllowancesEnabled
       );
-      doc.save(filename);
+      await savePdf(doc, filename);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate the PDF. Please try again.");
     } finally {

@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   TIER_QUOTAS,
+  generationLimit,
   remainingCodeStudioRuns,
   remainingGenerations,
   type UsageToday,
@@ -11,7 +12,9 @@ import { getUsageToday } from "@/lib/auth/viewer";
 import { createClient } from "@/lib/supabase/server";
 import { getOptionalUser } from "@/lib/supabase/session";
 import { isAdminClientConfigured } from "@/lib/supabase/admin";
-import { utcMonthRange, sumGenerations } from "@/lib/auth/usage-period";
+import { monthlyGenerationQuery, sumGenerations } from "@/lib/auth/usage-period";
+import { readAccountPdfPlan } from "@/lib/paddle-sandbox";
+import type { AccountPlan } from "@/lib/pdf-plans";
 
 /**
  * Dashboard data.
@@ -70,8 +73,10 @@ export type DashboardSummary = {
   };
   usage: UsageToday;
   usageAvailable: boolean;
+  accountPlan: AccountPlan | null;
   generationsThisMonth: number | null;
   quota: {
+    generationsAvailable: boolean;
     generationsLimit: number | null;
     generationsRemaining: number | null;
     codeStudioLimit: number | null;
@@ -110,10 +115,8 @@ async function safe<T>(promise: PromiseLike<T>, fallback: T): Promise<[T, boolea
 export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSummary> {
   const supabase = await createClient();
   const userId = viewer.userId!;
-  const month = utcMonthRange();
   let usageFailed = !isAdminClientConfigured();
-  const monthlyQuery = supabase.from("usage_counters").select("generations")
-    .eq("user_id", userId).gte("usage_date", month.start).lt("usage_date", month.end);
+  const monthlyQuery = monthlyGenerationQuery(supabase, userId);
 
   // Queries are issued together. The awaits below resolve an already-running set,
   // so total latency is the slowest query rather than the sum.
@@ -166,7 +169,8 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     [activityRes, activityFailed],
     [monthRes, monthFailed],
     usage,
-    authUser
+    authUser,
+    accountPlan
   ] = await Promise.all([
     safe(profileQuery, { data: null } as { data: Record<string, unknown> | null }),
     safe(savedCountQuery, { count: 0 } as { count: number | null }),
@@ -176,7 +180,8 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     safe(activityQuery, { data: [] } as { data: unknown[] | null }),
     safe<{ data: { generations: number }[] | null }>(monthlyQuery, { data: [] }),
     getUsageToday(viewer, () => { usageFailed = true; }),
-    getOptionalUser()
+    getOptionalUser(),
+    readAccountPdfPlan(userId)
   ]);
 
   const profileRow = (profileRes.data ?? {}) as Record<string, unknown>;
@@ -196,6 +201,7 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     (meta.full_name as string) || (meta.name as string) || (meta.user_name as string) || null;
   const authProvider = (authUser?.app_metadata?.provider as string | undefined) ?? null;
 
+  const monthlyCount = sumGenerations(monthRes.data ?? []);
   return {
     profile: {
       fullName: authFullName ?? (profileRow.full_name as string) ?? null,
@@ -206,10 +212,12 @@ export async function getDashboardSummary(viewer: Viewer): Promise<DashboardSumm
     },
     usage,
     usageAvailable: !usageFailed,
-    generationsThisMonth: usageFailed || monthFailed ? null : sumGenerations(monthRes.data ?? []),
+    accountPlan,
+    generationsThisMonth: usageFailed || monthFailed ? null : monthlyCount,
     quota: {
-      generationsLimit: quotas.generationsPerDay,
-      generationsRemaining: remainingGenerations(viewer, usage),
+      generationsAvailable: !usageFailed && !monthFailed && (viewer.tier !== "student" || accountPlan !== null),
+      generationsLimit: generationLimit(viewer, accountPlan ?? undefined),
+      generationsRemaining: remainingGenerations(viewer, monthlyCount, accountPlan ?? undefined),
       codeStudioLimit: quotas.codeStudioRunsPerDay,
       codeStudioRemaining: remainingCodeStudioRuns(viewer, usage)
     },

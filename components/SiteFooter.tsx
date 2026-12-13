@@ -46,6 +46,7 @@ export default function SiteFooter() {
               <Link href="/about" className="transition-colors hover:text-ld-text">
                 About &amp; How to Use
               </Link>
+              <Link href="/pricing" prefetch={false} className="transition-colors hover:text-ld-text">Plans</Link>
             </nav>
           </div>
 
@@ -91,6 +92,9 @@ export default function SiteFooter() {
               </Link>
               <Link href="/terms" className="transition-colors hover:text-ld-text">
                 Terms of Service
+              </Link>
+              <Link href="/refunds" className="transition-colors hover:text-ld-text">
+                Refund Policy
               </Link>
               <Link href="/changelog" className="transition-colors hover:text-ld-text">
                 Changelog

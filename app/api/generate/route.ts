@@ -39,10 +39,9 @@ import {
   checkRateLimit,
   extractJson,
   getClientIp,
-  isDuplicateRequest,
+  checkDuplicateRequest,
   jsonError,
   readJsonBody,
-  releaseConcurrent,
   safeErrorResponse,
   validateGenerateInput,
   apiJson
@@ -448,11 +447,11 @@ export async function POST(req: Request) {
     return jsonError(bodyResult.error, bodyResult.status);
   }
 
-  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  const duplicate = await checkDuplicateRequest(ip, bodyResult.text);
   timer.mark("duplicate_check");
-  if (duplicate) {
+  if (!duplicate.ok) {
     timer.done("generate:denied");
-    return jsonError("Too many requests. Please wait and try again.", 429);
+    return jsonError(duplicate.error, duplicate.status);
   }
 
   const validated = validateGenerateInput(bodyResult.data);
@@ -873,13 +872,14 @@ ${wantsCode || wantsOutput ? `\nLanguage guidance: ${languageHint}` : ""}
 
     // One successful logical request consumes one account generation unit,
     // including each bulk item; internal provider attempts do not add units.
-    await usage.complete();
+    const quotaDenial = await usage.complete();
+    if (quotaDenial) return quotaDenial;
     timer.done("generate:ok");
     return apiJson(generated, 200);
   } catch (err) {
     timer.done("generate:error");
     return safeErrorResponse(err);
   } finally {
-    await releaseConcurrent(ip);
+    await spend.release();
   }
 }

@@ -8,10 +8,9 @@ import {
   checkRateLimit,
   extractJson,
   getClientIp,
-  isDuplicateRequest,
+  checkDuplicateRequest,
   jsonError,
   readJsonBody,
-  releaseConcurrent,
   safeErrorResponse,
   validateCodeStudioInput,
   apiJson
@@ -88,11 +87,11 @@ export async function POST(req: Request) {
     return jsonError(bodyResult.error, bodyResult.status);
   }
 
-  const duplicate = await isDuplicateRequest(ip, bodyResult.text);
+  const duplicate = await checkDuplicateRequest(ip, bodyResult.text);
   timer.mark("duplicate_check");
-  if (duplicate) {
+  if (!duplicate.ok) {
     timer.done("code-studio:denied");
-    return jsonError("Too many requests. Please wait and try again.", 429);
+    return jsonError(duplicate.error, duplicate.status);
   }
 
   const validated = validateCodeStudioInput(bodyResult.data);
@@ -123,7 +122,8 @@ export async function POST(req: Request) {
         const sandboxResult = await runInSandbox(language, code ?? "", programInputs ?? "");
         timer.mark("sandbox");
         if (sandboxResult.ok) {
-          await usage.complete();
+          const quotaDenial = await usage.complete();
+          if (quotaDenial) return quotaDenial;
           timer.done("code-studio:sandbox_ok");
           return apiJson({ output: sandboxResult.output, engine: "sandbox" }, 200);
         }
@@ -178,8 +178,9 @@ Task:
       }
 
       const output = aiResult.content.trim();
+      const quotaDenial = await usage.complete();
+      if (quotaDenial) return quotaDenial;
       timer.done("code-studio:simulate_ai_ok");
-      await usage.complete();
       return apiJson({ output, engine: "ai" }, 200);
     }
 
@@ -224,13 +225,14 @@ Rules:
       return aiFailureResponse(aiResult.timedOut, aiResult.exhausted, aiResult.rejected, aiResult.invalidOutput);
     }
 
+    const quotaDenial = await usage.complete();
+    if (quotaDenial) return quotaDenial;
     timer.done("code-studio:generate_ok");
-    await usage.complete();
     return apiJson(aiResult.data, 200);
   } catch (err) {
     timer.done("code-studio:error");
     return safeErrorResponse(err);
   } finally {
-    await releaseConcurrent(ip);
+    await spend.release();
   }
 }

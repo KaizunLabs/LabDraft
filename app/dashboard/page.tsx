@@ -97,7 +97,7 @@ export default async function DashboardPage() {
   const summary = await getDashboardSummary(viewer);
 
   const firstName = summary.profile.fullName?.split(" ")[0] ?? null;
-  const { generationsLimit, generationsRemaining, codeStudioLimit, codeStudioRemaining } =
+  const { generationsAvailable, generationsLimit, generationsRemaining, codeStudioLimit, codeStudioRemaining } =
     summary.quota;
 
   return (
@@ -139,17 +139,17 @@ export default async function DashboardPage() {
           <StatRow
             stats={[
               {
-                label: "Generations today",
-                value: summary.usageAvailable ? summary.usage.generations : "—",
+                label: "Practical generations this month",
+                value: summary.generationsThisMonth ?? "—",
                 hint:
-                  generationsLimit === null
+                  !generationsAvailable ? "Monthly limit unavailable" : generationsLimit === null
                     ? "Unlimited on your plan"
-                    : `of ${generationsLimit} per day`
+                    : `of ${generationsLimit} per month`
               },
               {
-                label: "Remaining today",
-                value: !summary.usageAvailable ? "—" : generationsRemaining === null ? "Unlimited" : generationsRemaining,
-                hint: generationsRemaining === null ? undefined : "Resets at midnight UTC",
+                label: "Remaining this month",
+                value: !generationsAvailable ? "—" : generationsRemaining === null ? "Unlimited" : generationsRemaining,
+                hint: generationsAvailable && generationsRemaining !== null ? "Resets on the first at 00:00 UTC" : undefined,
                 accent: true
               },
               {
@@ -161,9 +161,9 @@ export default async function DashboardPage() {
                     : `of ${codeStudioLimit} per day`
               },
               {
-                label: "Generations this month",
-                value: summary.generationsThisMonth ?? "—",
-                hint: summary.usageAvailable ? "Calendar month · UTC" : "Usage tracking unavailable"
+                label: "Generations today",
+                value: summary.usageAvailable ? summary.usage.generations : "—",
+                hint: "Since midnight UTC"
               },
               {
                 label: "Saved practicals",
@@ -203,7 +203,7 @@ export default async function DashboardPage() {
 
           <div className="grid gap-10">
             <Section title="Account">
-              <AccountSummary viewer={viewer} profile={summary.profile} />
+              <AccountSummary viewer={viewer} profile={summary.profile} pdfPlan={summary.accountPlan} />
             </Section>
 
             <Section title="Recent activity">

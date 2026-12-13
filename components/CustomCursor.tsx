@@ -92,15 +92,26 @@ export default function CustomCursor() {
     };
 
     const loop = () => {
+      rafRef.current = null;
       outerPos.current.x += (targetPos.current.x - outerPos.current.x) * LERP;
       outerPos.current.y += (targetPos.current.y - outerPos.current.y) * LERP;
 
-      const vis = visibleRef.current && !overTextFieldRef.current ? "1" : "0";
+      const visible = snappedRef.current && visibleRef.current && !overTextFieldRef.current;
+      const moving = visible && (
+        Math.abs(targetPos.current.x - outerPos.current.x) > 0.5 ||
+        Math.abs(targetPos.current.y - outerPos.current.y) > 0.5
+      );
+      if (!moving) outerPos.current = { ...targetPos.current };
+      const vis = visible ? "1" : "0";
       inner.style.opacity = vis;
       outer.style.opacity = vis;
 
       paint();
-      rafRef.current = requestAnimationFrame(loop);
+      if (moving) schedulePaint();
+    };
+
+    const schedulePaint = () => {
+      if (rafRef.current === null) rafRef.current = requestAnimationFrame(loop);
     };
 
     const move = (e: MouseEvent) => {
@@ -111,24 +122,29 @@ export default function CustomCursor() {
         snappedRef.current = true;
       }
 
-      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      const hit = e.target instanceof Element ? e.target : null;
       interactiveRef.current = isInteractiveHover(hit);
       overTextFieldRef.current = isTextFieldHover(hit);
+      schedulePaint();
     };
 
     const onDown = () => {
       clickRef.current = true;
+      schedulePaint();
     };
 
     const onUp = () => {
       clickRef.current = false;
+      schedulePaint();
     };
 
     const hide = () => {
       visibleRef.current = false;
+      schedulePaint();
     };
     const show = () => {
       visibleRef.current = true;
+      schedulePaint();
     };
 
     window.addEventListener("mousemove", move, { passive: true });
@@ -139,11 +155,10 @@ export default function CustomCursor() {
     window.addEventListener("blur", hide);
     window.addEventListener("focus", show);
 
-    rafRef.current = requestAnimationFrame(loop);
-
     return () => {
       snappedRef.current = false;
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("mouseup", onUp);
@@ -165,6 +180,7 @@ export default function CustomCursor() {
         style={{
           width: DOT,
           height: DOT,
+          opacity: 0,
           zIndex: 99999,
           mixBlendMode: "difference"
         }}
@@ -177,6 +193,7 @@ export default function CustomCursor() {
         aria-hidden
         className="ld-cursor-ring pointer-events-none fixed left-0 top-0 overflow-visible"
         style={{
+          opacity: 0,
           zIndex: 99998,
           mixBlendMode: "difference"
         }}

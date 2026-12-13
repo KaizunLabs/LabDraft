@@ -111,7 +111,7 @@ describe("configuration", () => {
     const { PROVIDERS } = await import("@/lib/ai/config");
     expect(PROVIDERS.groq.model()).toBe("openai/gpt-oss-120b");
     expect(PROVIDERS.gemini.model()).toBe("gemini-3.8-flash");
-    expect(PROVIDERS.openrouter.model()).toBe("cohere/north-mini-code:free");
+    expect(PROVIDERS.openrouter.model()).toBe("meta/muse-ember-1.1:free");
   });
 
   it("rejects a paid model override by default without exposing its value", async () => {

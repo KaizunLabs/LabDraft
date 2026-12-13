@@ -34,7 +34,6 @@ import {
   distributedLimitsRequired,
   kvCheckRateLimit,
   kvIsDuplicate,
-  kvReleaseConcurrent,
   kvTryAcquireConcurrent,
   sha256Hex
 } from "./rate-limit-store";
@@ -70,7 +69,7 @@ function getRecord(ip: string): IpRecord {
   return record;
 }
 
-function pruneRecord(ip: string, record: IpRecord, now: number) {
+function pruneRecord(record: IpRecord, now: number) {
   const minuteCutoff = now - MINUTE_WINDOW_MS;
   const hourCutoff = now - HOUR_WINDOW_MS;
   record.minute = record.minute.filter((t) => t > minuteCutoff);
@@ -80,20 +79,15 @@ function pruneRecord(ip: string, record: IpRecord, now: number) {
       record.payloads.delete(hash);
     }
   }
-  if (
-    record.minute.length === 0 &&
-    record.hour.length === 0 &&
-    record.concurrent === 0 &&
-    record.payloads.size === 0
-  ) {
-    ipStore.delete(ip);
-  }
 }
 
 function cleanupStore() {
   const now = Date.now();
   for (const [ip, record] of ipStore.entries()) {
-    pruneRecord(ip, record, now);
+    pruneRecord(record, now);
+    if (!record.minute.length && !record.hour.length && !record.concurrent && !record.payloads.size) {
+      ipStore.delete(ip);
+    }
   }
 }
 
@@ -166,14 +160,14 @@ const DISTRIBUTED_UNAVAILABLE_DENY: SecurityDeny = {
 
 /** KV-backed when a store is configured (limits hold across serverless
  *  instances); otherwise the in-memory per-instance fallback below. */
-export async function checkRateLimit(ip: string): Promise<{ ok: true } | SecurityDeny> {
+export async function checkRateLimit(ip: string, requireDistributed = distributedLimitsRequired): Promise<{ ok: true } | SecurityDeny> {
   const kv = await kvCheckRateLimit(ip, MINUTE_LIMIT, HOUR_LIMIT);
   if (kv) return kv.limited ? RATE_LIMIT_DENY : { ok: true };
-  if (distributedLimitsRequired) return DISTRIBUTED_UNAVAILABLE_DENY;
+  if (requireDistributed) return DISTRIBUTED_UNAVAILABLE_DENY;
 
   const now = Date.now();
   const record = getRecord(ip);
-  pruneRecord(ip, record, now);
+  pruneRecord(record, now);
 
   if (record.minute.length >= MINUTE_LIMIT || record.hour.length >= HOUR_LIMIT) {
     return RATE_LIMIT_DENY;
@@ -184,79 +178,52 @@ export async function checkRateLimit(ip: string): Promise<{ ok: true } | Securit
   return { ok: true };
 }
 
-export async function tryAcquireConcurrent(ip: string): Promise<{ ok: true } | SecurityDeny> {
-  const deny: SecurityDeny = {
-    ok: false,
-    status: 429,
-    error: "Too many active requests. Please wait."
-  };
+type Admission = { ok: true; release: () => Promise<void> };
 
+async function tryAcquireConcurrent(ip: string): Promise<Admission | SecurityDeny> {
+  const deny: SecurityDeny = { ok: false, status: 429, error: "Too many active requests. Please wait." };
   const kv = await kvTryAcquireConcurrent(ip, MAX_CONCURRENT);
-  if (kv) return kv.acquired ? { ok: true } : deny;
+  if (kv) return "release" in kv ? { ok: true, release: kv.release } : deny;
   if (distributedLimitsRequired) return DISTRIBUTED_UNAVAILABLE_DENY;
-
   const record = getRecord(ip);
-  if (record.concurrent >= MAX_CONCURRENT) {
-    return deny;
-  }
+  if (record.concurrent >= MAX_CONCURRENT) return deny;
   record.concurrent += 1;
-  return { ok: true };
+  return {
+    ok: true,
+    release: async () => {
+      record.concurrent = Math.max(0, record.concurrent - 1);
+    }
+  };
 }
 
-export async function releaseConcurrent(ip: string): Promise<void> {
-  await kvReleaseConcurrent(ip);
-
-  const record = ipStore.get(ip);
-  if (!record) return;
-  record.concurrent = Math.max(0, record.concurrent - 1);
-  if (record.concurrent === 0) {
-    pruneRecord(ip, record, Date.now());
-  }
-}
-
-/**
- * Runs the daily-spend guard and the per-IP concurrency cap together — one
- * round trip each, concurrently, instead of back-to-back — since neither
- * depends on the other's result to execute. Preserves the original
- * sequential behaviour exactly: when the daily budget is exhausted, any
- * concurrency slot speculatively acquired in parallel is released right
- * away instead of being held for a request that will never reach the AI
- * call, and the budget error still takes precedence when both would fail.
- */
-export async function acquireSpendAndConcurrency(ip: string): Promise<{ ok: true } | SecurityDeny> {
-  const [budget, concurrent] = await Promise.all([checkDailyBudget(), tryAcquireConcurrent(ip)]);
-  if (!budget.ok) {
-    if (concurrent.ok) await releaseConcurrent(ip);
-    return {
-      ok: false,
-      status: 503,
-      error: budget.reason === "unavailable"
-        ? DISTRIBUTED_UNAVAILABLE_DENY.error
-        : "Service is at capacity for today. Please try again tomorrow."
-    };
-  }
+export async function acquireSpendAndConcurrency(ip: string): Promise<Admission | SecurityDeny> {
+  const concurrent = await tryAcquireConcurrent(ip);
   if (!concurrent.ok) return concurrent;
-  return { ok: true };
+
+  const budget = await checkDailyBudget();
+  if (budget.ok) return concurrent;
+  await concurrent.release();
+  if (budget.reason === "unavailable") return DISTRIBUTED_UNAVAILABLE_DENY;
+  return { ok: false, status: 503, error: "Service is at capacity for today. Please try again tomorrow." };
 }
 
 function hashPayload(text: string): string {
   return sha256Hex(text);
 }
 
-export async function isDuplicateRequest(ip: string, bodyText: string): Promise<boolean> {
+export async function checkDuplicateRequest(ip: string, bodyText: string, requireDistributed = distributedLimitsRequired): Promise<{ ok: true } | SecurityDeny> {
   const hash = hashPayload(bodyText);
 
   const kv = await kvIsDuplicate(ip, hash, DUPLICATE_WINDOW_MS);
-  if (kv !== null) return kv;
+  if (kv !== null) return kv ? RATE_LIMIT_DENY : { ok: true };
+  if (requireDistributed) return DISTRIBUTED_UNAVAILABLE_DENY;
 
   const now = Date.now();
   const record = getRecord(ip);
   const lastSeen = record.payloads.get(hash);
-  if (lastSeen !== undefined && now - lastSeen < DUPLICATE_WINDOW_MS) {
-    return true;
-  }
+  if (lastSeen !== undefined && now - lastSeen < DUPLICATE_WINDOW_MS) return RATE_LIMIT_DENY;
   record.payloads.set(hash, now);
-  return false;
+  return { ok: true };
 }
 
 export async function readJsonBody(

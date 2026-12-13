@@ -158,6 +158,12 @@ async function main() {
   for (const file of migrations) {
     try {
       await exec(readFileSync(join(MIGRATIONS_DIR, file), "utf8"));
+      // Match a fresh local Supabase database without implicit service-role table grants.
+      if (file === "20260727120300_usage_counters.sql") {
+        await exec("revoke all on public.usage_counters from service_role");
+      } else if (file === "20260727120500_subscriptions.sql") {
+        await exec("revoke all on public.subscriptions from service_role");
+      }
       ok(file);
     } catch (err) {
       bad(file, err.message.split("\n")[0]);
@@ -174,6 +180,8 @@ async function main() {
     "usage_counters",
     "saved_practicals",
     "subscriptions",
+    "pdf_downloads",
+    "pdf_ad_rewards",
     "audit_logs"
   ]) {
     await expectValue(
@@ -186,10 +194,9 @@ async function main() {
   await expectValue(
     "every public table has RLS enabled AND forced",
     `select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
-     where n.nspname='public' and c.relkind='r' and c.relrowsecurity and c.relforcerowsecurity`,
+     where n.nspname='public' and c.relkind='r' and not (c.relrowsecurity and c.relforcerowsecurity)`,
     [],
-    // 6 through migration 013, plus subject_branches and subjects (014).
-    8
+    0
   );
   await expectValue(
     "versioning + AI metadata columns present (migration 009)",
@@ -366,6 +373,17 @@ async function main() {
     "select public.increment_usage($1, 1)",
     [USER_A]
   );
+  await mustFail(
+    "authenticated users cannot consume generation allowance directly",
+    "select public.consume_generation_usage($1, false, 12)",
+    [USER_A]
+  );
+  await asAnon();
+  await mustFail(
+    "anonymous users cannot consume account generation allowance",
+    "select public.consume_generation_usage($1, false, 12)",
+    [USER_A]
+  );
 
   await asServiceRole();
   await mustSucceed(
@@ -373,17 +391,55 @@ async function main() {
     "select public.increment_usage($1, 5)",
     [USER_A]
   );
+  await asUser(USER_A);
   await expectValue(
     "increment is atomic and additive",
     "select generations from public.usage_counters where user_id=$1 and usage_date=(now() at time zone 'utc')::date",
     [USER_A],
     12
   );
+  await asServiceRole();
   await mustFail(
     "increment_usage rejects negative deltas",
     "select public.increment_usage($1, -100)",
     [USER_A]
   );
+  await expectValue(
+    "generation cannot exceed a cap reached by existing usage",
+    "select public.consume_generation_usage($1, false, 12)",
+    [USER_A], false
+  );
+  await expectValue(
+    "generation consumes one remaining unit",
+    "select public.consume_generation_usage($1, false, 13)",
+    [USER_A], true
+  );
+  await expectValue(
+    "a second completion cannot consume the same last unit",
+    "select public.consume_generation_usage($1, false, 13)",
+    [USER_A], false
+  );
+  await expectValue(
+    "Code Studio has a separate allowance",
+    "select public.consume_generation_usage($1, true, 100)",
+    [USER_A], true
+  );
+  await expectValue(
+    "uncapped accounts retain usage history",
+    "select public.consume_generation_usage($1, false, null)",
+    [USER_A], true
+  );
+  await asOwner();
+  await exec(`insert into public.usage_counters (user_id, usage_date, generations)
+    values ('${USER_B}', (date_trunc('month', now() at time zone 'utc') - interval '1 day')::date, 1000)`);
+  await asUser(USER_B);
+  await mustFail("account cannot consume the monthly allowance directly",
+    "select public.consume_monthly_practical_generation($1, 4)", [USER_B]);
+  await asServiceRole();
+  await expectValue("monthly allowance ignores usage from the previous UTC month",
+    "select public.consume_monthly_practical_generation($1, 4)", [USER_B], true);
+  await expectValue("monthly allowance preserves usage already recorded this UTC month",
+    "select public.consume_monthly_practical_generation($1, 4)", [USER_B], false);
 
   // ── 8. Audit log ──────────────────────────────────────────────────────
   section("8. Audit log (append-only)");
@@ -922,8 +978,130 @@ async function main() {
     1
   );
 
-  // ── 16. Rollback ──────────────────────────────────────────────────────
-  section("16. Rollback verification");
+  section("16. PDF allowances and Paddle sandbox entitlements");
+  await asUser(USER_A);
+  await mustFail("accounts cannot issue their own PDF receipts",
+    "select public.issue_pdf_download($1, null, repeat('a', 64))", [USER_A]);
+  await mustFail("accounts cannot read PDF ledger rows", "select * from public.pdf_downloads", []);
+  await mustFail("accounts cannot read ad reward records", "select * from public.pdf_ad_rewards", []);
+  await mustFail("accounts cannot credit themselves with ad rewards",
+    "select public.credit_pdf_ad_reward($1, 'forged', now())", [USER_A]);
+  await mustFail("accounts cannot apply Paddle events",
+    "select public.sync_paddle_sandbox_subscription($1,'plus','active',null,null,null,null,null,null,null)", [USER_A]);
+
+  await asServiceRole();
+  const issueGuest = "select (public.issue_pdf_download(null, repeat('a', 64), $1)->>$2)::boolean";
+  for (const letter of ["a", "b", "c"]) {
+    await expectValue("guest consumes one unique PDF unit", issueGuest, [letter.repeat(64), "charged"], true);
+  }
+  await expectValue("fourth unique guest PDF is denied", issueGuest, ["d".repeat(64), "allowed"], false);
+  await expectValue("guest can re-download after hitting cap", issueGuest, ["a".repeat(64), "allowed"], true);
+  await expectValue("guest re-download consumes no allowance", issueGuest, ["a".repeat(64), "charged"], false);
+  await expectValue("another guest on the same network can have a separate allowance",
+    "select (public.issue_pdf_download(null, repeat('b', 64), repeat('a', 64))->>'charged')::boolean", [], true);
+  await exec(`insert into public.pdf_downloads (subject, fingerprint, issued_at)
+    values ('guest:' || repeat('a', 64), repeat('e', 64), date_trunc('week', now(), 'UTC') - interval '1 microsecond')`);
+  await expectValue("PDFs issued before the Monday UTC boundary can still be re-downloaded", issueGuest,
+    ["e".repeat(64), "allowed"], true);
+  await exec(`insert into public.pdf_downloads (subject, fingerprint, issued_at)
+    values ('guest:' || repeat('b', 64), repeat('b', 64), date_trunc('week', now(), 'UTC') - interval '1 microsecond')`);
+  await expectValue("A prior week's download does not count toward this week's allowance",
+    "select public.issue_pdf_download(null, repeat('b', 64), repeat('c', 64))->>'remaining'", [], "1");
+
+  const accountIssue = "select public.issue_pdf_download($1, null, $2)->>$3";
+  await expectValue("Free starts with three weekly units", accountIssue, [USER_A, "a".repeat(64), "remaining"], "2");
+  await expectValue("account retry uses no extra allowance", accountIssue, [USER_A, "a".repeat(64), "charged"], "false");
+  await asUser(USER_A);
+  await expectValue("PDF issue updates only the PDF counter",
+    "select exports_pdf::text || '/' || exports_docx::text from public.usage_counters where user_id=$1 and usage_date=(now() at time zone 'utc')::date",
+    [USER_A], "1/0");
+  await asServiceRole();
+
+  const subscriptionEvent = `select public.sync_paddle_sandbox_subscription(
+    $1, $2, $3::public.subscription_status, 'sub_' || repeat($4,26), 'ctm_' || repeat($4,26),
+    'evt_' || repeat($5,26), $6::timestamptz, now() - interval '1 day', now() + interval '1 month', null)`;
+  const startPlus = [USER_A, "plus", "active", "a", "a", "2026-12-01T00:00:00.000001Z"];
+  const startPro = [USER_B, "pro", "active", "b", "b", "2026-12-01T00:00:00.000001Z"];
+  await expectValue("Paddle applies Plus entitlement", subscriptionEvent, startPlus, "applied");
+  await expectValue("duplicate Paddle event is ignored", subscriptionEvent, startPlus, "ignored");
+  await expectValue("Paddle applies Pro entitlement", subscriptionEvent, startPro, "applied");
+  await expectValue("Plus cap includes earlier Free usage this week", accountIssue, [USER_A, "b".repeat(64), "remaining"], "13");
+  await expectValue("Pro starts with 50 units", accountIssue, [USER_B, "a".repeat(64), "remaining"], "49");
+  await expectValue("a new Paddle account cannot take over the same subscription", subscriptionEvent,
+    [USER_B, "plus", "active", "a", "c", "2026-12-02T00:00:00.000001Z"], "conflict");
+  await expectValue("past-due renewal falls back to Free", subscriptionEvent,
+    [USER_B, "pro", "past_due", "b", "d", "2026-12-03T00:00:00.000001Z"], "applied");
+  await expectValue("out-of-order paid event cannot re-enable Pro", subscriptionEvent, startPro, "ignored");
+  await expectValue("past-due plan resolved as Free", "select public.get_pdf_plan($1)", [USER_B], "free");
+  await expectValue("renewed Pro plan can be restored", subscriptionEvent,
+    [USER_B, "pro", "active", "b", "e", "2026-12-04T00:00:00.000001Z"], "applied");
+  await expectValue("cancelled subscription rolls back to Free", subscriptionEvent,
+    [USER_B, "pro", "canceled", "b", "f", "2026-12-05T00:00:00.000001Z"], "applied");
+  await expectValue("cancellation preserves the right to re-download old PDFs", accountIssue, [USER_B, "a".repeat(64), "charged"], "false");
+  await expectValue("Paddle applies Max when an existing subscription changes plan", subscriptionEvent,
+    [USER_A, "max", "active", "a", "g", "2026-12-05T00:00:00.000001Z"], "applied");
+  await expectValue("Max has 120 weekly units including prior exports", accountIssue, [USER_A, "c".repeat(64), "remaining"], "117");
+
+  const credit = "select public.credit_pdf_ad_reward($1, $2, now())";
+  await expectValue("Paid plans cannot receive Free rewards", credit, [USER_A, "provider:paid"], false);
+  await expectValue("Expired reward callbacks do not carry to the next week",
+    "select public.credit_pdf_ad_reward($1, 'provider:expired', date_trunc('week', now(), 'UTC') - interval '1 microsecond')",
+    [USER_B], false);
+  for (const letter of ["b", "c"]) {
+    await expectValue("Free PDF fits the base allowance", accountIssue, [USER_B, letter.repeat(64), "charged"], "true");
+  }
+  await expectValue("Fourth Free export requires an earned reward", accountIssue, [USER_B, "d".repeat(64), "allowed"], "false");
+  await expectValue("First verified ad grants one downloadable unit", credit, [USER_B, "provider:first"], true);
+  await expectValue("Repeating the same provider event grants nothing", credit, [USER_B, "provider:first"], false);
+  await expectValue("First reward permits exactly one extra PDF", accountIssue, [USER_B, "d".repeat(64), "remaining"], "0");
+  await expectValue("Fifth Free export requires a second verified ad", accountIssue, [USER_B, "e".repeat(64), "allowed"], "false");
+  await expectValue("Second verified ad grants one downloadable unit", credit, [USER_B, "provider:second"], true);
+  await expectValue("Second reward permits one more PDF", accountIssue, [USER_B, "e".repeat(64), "remaining"], "0");
+  await expectValue("Third ad cannot raise the weekly cap", credit, [USER_B, "provider:third"], false);
+  await expectValue("Sixth Free export is denied", accountIssue, [USER_B, "f".repeat(64), "allowed"], "false");
+
+  await exec(`insert into public.pdf_downloads (subject, user_id, fingerprint, issued_at)
+    values ('user:' || '${USER_B}', '${USER_B}', repeat('f', 64), date_trunc('week', now(), 'UTC') - interval '1 microsecond')`);
+  await expectValue("An unchanged PDF from a previous week remains free", accountIssue, [USER_B, "f".repeat(64), "charged"], "false");
+  await asUser(USER_B);
+  await expectValue("an account cannot read another user's paid entitlement through the plan lookup",
+    "select public.get_pdf_plan($1)", [USER_A], "free");
+
+  const liveEvent = subscriptionEvent.replace("sync_paddle_sandbox_subscription", "sync_paddle_live_subscription");
+  const livePlan = "select public.get_pdf_plan($1, 'paddle_live')";
+  const liveIssue = "select public.issue_pdf_download($1, null, $2, 'paddle_live')->>$3";
+  const startLive = [USER_B, "plus", "active", "b", "h", "2026-12-06T00:00:00.000001Z"];
+  await mustFail("an account cannot apply a live billing event", liveEvent, startLive);
+  await mustFail("an account cannot issue a live PDF directly", liveIssue, [USER_B, "a".repeat(64), "plan"]);
+  await asServiceRole();
+  await expectValue("Sandbox Max does not grant a live paid entitlement", livePlan, [USER_A], "free");
+  await expectValue("Live Plus activates independently of canceled Sandbox history", liveEvent, startLive, "applied");
+  await expectValue("Live price updates the account plan", livePlan, [USER_B], "plus");
+  await expectValue("Live Plus does not grant a Sandbox paid entitlement", "select public.get_pdf_plan($1)", [USER_B], "free");
+  await expectValue("Live Plus PDF issuance counts existing weekly usage", liveIssue, [USER_B, "0".repeat(64), "remaining"], "9");
+  await asUser(USER_A);
+  await expectValue("an account cannot read another user's live paid entitlement", livePlan, [USER_B], "free");
+  await asServiceRole();
+  await expectValue("Live cancellation revokes the paid entitlement", liveEvent,
+    [USER_B, "plus", "canceled", "b", "i", "2026-12-07T00:00:00.000001Z"], "applied");
+  await expectValue("Old live notification cannot restore canceled Plus", liveEvent, startLive, "ignored");
+  await expectValue("Canceled live plan resolves as Free", livePlan, [USER_B], "free");
+  await expectValue("Live cancellation preserves free re-downloads", liveIssue, [USER_B, "0".repeat(64), "charged"], "false");
+
+  const saveCheckout = `insert into public.live_paddle_checkouts (user_id, plan, transaction_id)
+    values ($1, $2, 'txn_' || repeat($3, 26)) on conflict (user_id) do nothing returning plan`;
+  await expectValue("First checkout claims the account's published transaction", saveCheckout, [USER_B, "plus", "a"], "plus");
+  await expectRows("A duplicate publish returns no transaction", saveCheckout, [USER_B, "max", "b"], 0);
+  await expectValue("A duplicate checkout cannot replace the account's selected transaction",
+    "select plan from public.live_paddle_checkouts where user_id=$1", [USER_B], "plus");
+  await expectValue("Another account can publish its own checkout", saveCheckout, [USER_A, "max", "b"], "max");
+  await asUser(USER_B);
+  await mustFail("Accounts cannot read unpublished billing storage",
+    "select transaction_id from public.live_paddle_checkouts where user_id=$1", [USER_B]);
+  await mustFail("Accounts cannot replace their published checkout transaction",
+    "delete from public.live_paddle_checkouts where user_id=$1", [USER_B]);
+
+  section("17. Rollback verification");
   await asOwner();
   const rollbacks = readdirSync(ROLLBACK_DIR)
     .filter((f) => f.endsWith(".sql"))

@@ -1,4 +1,5 @@
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { redisRestCredentials } from "./launch-readiness";
 
 /**
  * Redis-backed counters for rate limiting, duplicate suppression, concurrency
@@ -11,10 +12,9 @@ import { createHash } from "crypto";
  * protection only, fine for dev/single-instance self-hosting.
  */
 
-const KV_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const KV_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+const redis = redisRestCredentials(process.env);
 
-export const kvConfigured = Boolean(KV_URL && KV_TOKEN);
+export const kvConfigured = Boolean(redis);
 /** Opt in after linking Redis for a high-traffic launch. A store outage then
  * rejects AI work instead of silently giving every instance its own quota. */
 export const distributedLimitsRequired = process.env.AI_REQUIRE_DISTRIBUTED_LIMITS === "true";
@@ -34,14 +34,14 @@ if (!kvConfigured && process.env.NODE_ENV === "production" && !globalThis.__labd
 
 type PipelineResult = { result: unknown }[] | null;
 
-/** Runs commands atomically-enough in one round trip. Returns null when the
+/** Batches commands in one round trip. Returns null when the
  *  store is unconfigured or unreachable — callers treat that as "fall back". */
 async function kvPipeline(commands: (string | number)[][]): Promise<PipelineResult> {
-  if (!kvConfigured) return null;
+  if (!redis) return null;
   try {
-    const res = await fetch(`${KV_URL}/pipeline`, {
+    const res = await fetch(`${redis.url}/pipeline`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${KV_TOKEN}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${redis.token}`, "Content-Type": "application/json" },
       body: JSON.stringify(commands),
       // A hung limiter must not stall generation longer than this.
       signal: AbortSignal.timeout(2000)
@@ -76,6 +76,11 @@ export function sha256Hex(input: string | Buffer): string {
   return createHash("sha256").update(input).digest("hex");
 }
 
+function counterValue(raw: unknown): number | null {
+  const count = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+  return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
 /** Fixed-window counters keyed by time bucket; INCR first so hammering while
  *  throttled never resets the window. Returns null on store failure. */
 export async function kvCheckRateLimit(
@@ -95,10 +100,9 @@ export async function kvCheckRateLimit(
     ["PEXPIRE", hKey, 7_200_000]
   ]);
   if (!results) return null;
-  const minuteCount = Number(results[0].result);
-  const hourCount = Number(results[2].result);
-  if (!Number.isFinite(minuteCount) || !Number.isFinite(hourCount) ||
-    minuteCount < 1 || hourCount < 1) return null;
+  const minuteCount = counterValue(results[0].result);
+  const hourCount = counterValue(results[2].result);
+  if (!minuteCount || !hourCount) return null;
   return { limited: minuteCount > minuteLimit || hourCount > hourLimit };
 }
 
@@ -111,46 +115,41 @@ export async function kvIsDuplicate(
   const results = await kvPipeline([["SET", `dup:${ip}:${payloadHash}`, "1", "PX", windowMs, "NX"]]);
   if (!results) return null;
   // SET ... NX returns OK when the key was fresh, null when it already existed.
-  return results[0]?.result === null;
+  const result = results[0].result;
+  return result === null ? true : result === "OK" ? false : null;
 }
 
-/** Slot TTL bounds leakage if a crash skips release (generation caps at ~60s). */
+// Each request releases only its own lease, even after a timeout or expired lease.
 const CONCURRENT_TTL_MS = 120_000;
+const ACQUIRE_LEASE = `
+local now = tonumber(ARGV[1])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then return 0 end
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[4])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`;
 
 export async function kvTryAcquireConcurrent(
   ip: string,
   max: number
-): Promise<{ acquired: boolean } | null> {
-  const key = `cc:${ip}`;
-  const results = await kvPipeline([
-    ["INCR", key],
-    ["PEXPIRE", key, CONCURRENT_TTL_MS]
-  ]);
-  if (!results) return null;
-  const count = Number(results[0].result);
-  if (!Number.isFinite(count) || count < 1) return null;
-  if (count > max) {
-    await kvPipeline([["DECR", key]]);
-    return { acquired: false };
-  }
-  return { acquired: true };
+): Promise<{ release: () => Promise<void> } | { denied: true } | null> {
+  const key = "cc:leases:" + ip;
+  const lease = randomUUID();
+  const results = await kvPipeline([["EVAL", ACQUIRE_LEASE, 1, key, Date.now(), CONCURRENT_TTL_MS, max, lease]]);
+  const result = results?.[0].result;
+  if (result === 0) return { denied: true };
+  if (result !== 1) return null;
+  return {
+    release: async () => { await kvPipeline([["ZREM", key, lease]]); }
+  };
 }
 
-export async function kvReleaseConcurrent(ip: string): Promise<void> {
-  const key = `cc:${ip}`;
-  const results = await kvPipeline([["DECR", key]]);
-  const after = Number(results?.[0]?.result ?? 0);
-  // Repair negative drift (e.g. release after the safety TTL already fired).
-  if (results && after < 0) {
-    await kvPipeline([["DEL", key]]);
-  }
-}
+// This counts admitted requests. Provider retries count against provider quotas separately.
+const configuredBudget = Number(process.env.AI_DAILY_REQUEST_BUDGET ?? 2000);
+const DAILY_BUDGET = Number.isSafeInteger(configuredBudget) && configuredBudget > 0 ? configuredBudget : 0;
 
-/** Global daily cap on LLM calls so a scripted abuser can't run up the AI
- *  bill overnight. Counts requests (not tokens) — coarse but sufficient. */
-const DAILY_BUDGET = Number(process.env.AI_DAILY_REQUEST_BUDGET) || 2000;
-
-// In-memory fallback so self-hosted/dev still gets a per-instance ceiling.
+// In-memory fallback for development and single-instance self-hosting.
 declare global {
   // eslint-disable-next-line no-var
   var __labdraftDailySpend: { day: string; count: number } | undefined;
@@ -161,14 +160,15 @@ function utcDay(): string {
 }
 
 export async function checkDailyBudget(): Promise<{ ok: true } | { ok: false; reason: "exhausted" | "unavailable" }> {
+  if (!DAILY_BUDGET) return { ok: false, reason: "unavailable" };
   const day = utcDay();
   const results = await kvPipeline([
     ["INCR", `spend:${day}`],
     ["PEXPIRE", `spend:${day}`, 172_800_000]
   ]);
   if (results) {
-    const count = Number(results[0].result);
-    if (Number.isFinite(count) && count >= 1) {
+    const count = counterValue(results[0].result);
+    if (count) {
       return count > DAILY_BUDGET
         ? { ok: false, reason: "exhausted" }
         : { ok: true };
@@ -186,7 +186,7 @@ export async function checkDailyBudget(): Promise<{ ok: true } | { ok: false; re
 }
 
 /**
- * Per-subject daily quota counters, used for the guest tier.
+ * Per-subject guest quota counters for daily runs and monthly practicals.
  *
  * Signed-in users are counted in Postgres (`usage_counters`, migration 004),
  * which is durable and readable by the user. Guests have no row there — they
@@ -214,57 +214,61 @@ function localQuotaStore(): Map<string, { day: string; count: number }> {
   return globalThis.__labdraftDailyQuota;
 }
 
-function quotaKey(subject: string): string {
-  return `quota:${subject}:${utcDay()}`;
-}
+type QuotaWindow = "day" | "month";
+const QUOTA_TTL_MS: Record<QuotaWindow, number> = { day: 2 * 86_400_000, month: 32 * 86_400_000 };
 
-/** Current count for today, without consuming any allowance. */
-export async function getDailyQuotaCount(subject: string): Promise<number> {
-  const results = await kvPipeline([["GET", quotaKey(subject)]]);
+/** Reads the current UTC bucket without consuming an allowance. */
+export async function getQuotaCount(subject: string, window: QuotaWindow = "day"): Promise<number | null> {
+  const day = utcDay();
+  const bucket = window === "month" ? day.slice(0, 7) : day;
+  const results = await kvPipeline([["GET", `quota:${subject}:${bucket}`]]);
   if (results) {
-    return Number(results[0]?.result ?? 0) || 0;
+    const raw = results[0].result;
+    const count = raw === null ? 0 : counterValue(raw);
+    if (count !== null) return count;
   }
 
+  if (distributedLimitsRequired) return null;
   const local = localQuotaStore().get(subject);
-  if (!local || local.day !== utcDay()) return 0;
+  if (!local || local.day !== bucket) return 0;
   return local.count;
 }
 
-/**
- * Consumes `amount` of today's allowance and returns the new total.
- *
- * TTL is set to 48h rather than "until midnight" so a key written just before
- * a UTC day boundary cannot expire while still being the current day's
- * counter; the key name already carries the date, so a stale key is simply
- * never read again.
- */
-export async function incrementDailyQuota(subject: string, amount = 1): Promise<number> {
-  const key = quotaKey(subject);
-  const results = await kvPipeline([
-    ["INCRBY", key, amount],
-    ["PEXPIRE", key, 172_800_000]
-  ]);
-  if (results) {
-    return Number(results[0]?.result ?? 0) || 0;
-  }
+// Keep admission and expiry together, including when two instances finish at once.
+const INCREMENT_QUOTA = `
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+local amount = tonumber(ARGV[1])
+if current + amount > tonumber(ARGV[2]) then return 0 end
+local next = redis.call('INCRBY', KEYS[1], amount)
+redis.call('PEXPIRE', KEYS[1], ARGV[3])
+return next
+`;
+
+/** Returns the new total, zero at the cap, or null when a required store is unavailable. */
+export async function incrementQuota(
+  subject: string,
+  amount = 1,
+  max = Number.MAX_SAFE_INTEGER,
+  window: QuotaWindow = "day"
+): Promise<number | null> {
+  const day = utcDay();
+  const bucket = window === "month" ? day.slice(0, 7) : day;
+  const key = `quota:${subject}:${bucket}`;
+  const results = await kvPipeline([["EVAL", INCREMENT_QUOTA, 1, key, amount, max, QUOTA_TTL_MS[window]]]);
+  const count = results?.[0].result;
+  if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0) return count;
+  if (distributedLimitsRequired) return null;
 
   const store = localQuotaStore();
-  const day = utcDay();
   const existing = store.get(subject);
-  const next =
-    existing && existing.day === day
-      ? { day, count: existing.count + amount }
-      : { day, count: amount };
-  store.set(subject, next);
-
-  // Bound the in-memory map so a long-lived instance facing many distinct
-  // subjects cannot grow without limit. The KV path is the real one in
-  // production; this only has to be safe.
-  if (store.size > 10_000) {
-    for (const [key2, value] of store) {
-      if (value.day !== day) store.delete(key2);
+  const next = amount + (existing?.day === bucket ? existing.count : 0);
+  if (next > max) return 0;
+  if (store.size >= 10_000 && !existing) {
+    for (const [oldSubject, value] of store) {
+      if (value.day !== day && value.day !== day.slice(0, 7)) store.delete(oldSubject);
     }
+    if (store.size >= 10_000) return null;
   }
-
-  return next.count;
+  store.set(subject, { day: bucket, count: next });
+  return next;
 }

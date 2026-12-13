@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/client";
+import { getPublicSupabaseConfig } from "@/lib/supabase/env";
 import { safeRedirectPath } from "@/lib/supabase/safe-redirect";
 import Eyebrow from "@/components/ui/Eyebrow";
 import { Button } from "@/components/ui/Button";
@@ -39,16 +39,18 @@ export default function AuthForm({ next }: { next?: string }) {
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
-  // Constructing the client throws when Supabase is unconfigured. Catching it
-  // renders an honest disabled state instead of a crashed page — and the rest
-  // of LabDraft keeps working without an account either way.
-  const supabase = useMemo(() => {
+  const authAvailable = Boolean(getPublicSupabaseConfig());
+
+  async function loadAuthClient() {
     try {
+      const { createClient } = await import("@/lib/supabase/client");
       return createClient();
     } catch {
+      setPending(null);
+      setNotice({ kind: "error", message: GENERIC_AUTH_ERROR });
       return null;
     }
-  }, []);
+  }
 
   const targetPath = next && next !== "/" ? next : "/dashboard";
   const safeNext = safeRedirectPath(targetPath, "/dashboard");
@@ -59,9 +61,11 @@ export default function AuthForm({ next }: { next?: string }) {
   const busy = pending !== null;
 
   async function signInWithProvider(provider: "google" | "github") {
-    if (!supabase) return;
+    if (!authAvailable) return;
     setNotice(null);
     setPending(provider);
+    const supabase = await loadAuthClient();
+    if (!supabase) return;
 
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -77,9 +81,11 @@ export default function AuthForm({ next }: { next?: string }) {
 
   async function handlePasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase) return;
+    if (!authAvailable) return;
     setNotice(null);
     setPending("password");
+    const supabase = await loadAuthClient();
+    if (!supabase) return;
 
     if (mode === "signup") {
       const { error } = await supabase.auth.signUp({
@@ -122,13 +128,15 @@ export default function AuthForm({ next }: { next?: string }) {
   }
 
   async function handleMagicLink() {
-    if (!supabase) return;
+    if (!authAvailable) return;
     if (!email.trim()) {
       setNotice({ kind: "error", message: "Enter your email address first." });
       return;
     }
     setNotice(null);
     setPending("magiclink");
+    const supabase = await loadAuthClient();
+    if (!supabase) return;
 
     const { error } = await supabase.auth.signInWithOtp({
       email,
@@ -146,7 +154,7 @@ export default function AuthForm({ next }: { next?: string }) {
     });
   }
 
-  if (!supabase) {
+  if (!authAvailable) {
     return (
       <div className="w-full max-w-md rounded-ldLg border border-ld-border bg-ld-surface p-7 text-center shadow-ldSoft">
         <Eyebrow>Unavailable</Eyebrow>
