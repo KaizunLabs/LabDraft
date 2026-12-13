@@ -43,6 +43,7 @@ export default function SiteFooter() {
               >
                 Bulk Generation
               </Link>
+              <Link href="/pricing" className="transition-colors hover:text-ld-text">Plans</Link>
               <Link href="/about" className="transition-colors hover:text-ld-text">
                 About &amp; How to Use
               </Link>
@@ -89,6 +90,7 @@ export default function SiteFooter() {
               <Link href="/privacy" className="transition-colors hover:text-ld-text">
                 Privacy Policy
               </Link>
+              <Link href="/refunds" className="transition-colors hover:text-ld-text">Refund Policy</Link>
               <Link href="/terms" className="transition-colors hover:text-ld-text">
                 Terms of Service
               </Link>
