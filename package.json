@@ -16,6 +16,7 @@
     "dev:clean": "npm run clean && next dev"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.8",
     "@vercel/analytics": "^2.0.1",

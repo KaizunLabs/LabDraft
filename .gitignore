@@ -26,3 +26,6 @@ tsconfig.tsbuildinfo
 .claude/
 
 supabase/.temp/
+
+# Netlify build output
+/.netlify/
