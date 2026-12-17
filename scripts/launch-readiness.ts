@@ -1,10 +1,12 @@
 import nextEnv from "@next/env";
-import { assessLaunchReadiness, redisRestCredentials, type LaunchCheck } from "../lib/launch-readiness";
+import { assessLaunchReadiness, nativeRedisUrl, redisRestCredentials, type LaunchCheck } from "../lib/launch-readiness";
+import { createNativeRedis } from "../lib/native-redis";
 
 nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 
 const checks = assessLaunchReadiness(process.env);
 const redis = redisRestCredentials(process.env);
+const redisUrl = redis ? null : nativeRedisUrl(process.env);
 
 if (redis) {
   let reachable = false;
@@ -21,6 +23,23 @@ if (redis) {
     }
   } catch {
     // Never print errors: a network exception may contain a credential-bearing URL.
+  }
+  checks.push({
+    name: "Shared store probe",
+    status: reachable ? "pass" : "blocker",
+    detail: reachable ? "Read-only PING succeeded" : "Read-only PING failed; inspect Redis configuration"
+  });
+}
+if (redisUrl) {
+  const client = createNativeRedis(redisUrl);
+  let reachable = false;
+  try {
+    await client.connect();
+    reachable = await client.ping() === "PONG";
+  } catch {
+    // Keep connection credentials out of diagnostics.
+  } finally {
+    client.disconnect();
   }
   checks.push({
     name: "Shared store probe",

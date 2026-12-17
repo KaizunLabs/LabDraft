@@ -1,20 +1,24 @@
 import { createHash, randomUUID } from "crypto";
-import { redisRestCredentials } from "./launch-readiness";
+import { nativeRedisUrl, redisRestCredentials } from "./launch-readiness";
+import { createNativeRedis } from "./native-redis";
 
 /**
  * Redis-backed counters for rate limiting, duplicate suppression, concurrency
  * caps, and the daily AI spend guard — so limits hold across serverless
  * instances instead of resetting per warm lambda.
  *
- * Speaks the Upstash REST protocol over fetch (Vercel KV uses the same
- * protocol), so no SDK is needed. When no store is configured, callers fall
+ * Supports the Upstash REST protocol and private Redis connections. When no
+ * store is configured, callers fall
  * back to the in-memory implementation in api-security.ts — per-instance
  * protection only, fine for dev/single-instance self-hosting.
  */
 
 const redis = redisRestCredentials(process.env);
+const redisUrl = redis ? null : nativeRedisUrl(process.env);
+let native: ReturnType<typeof createNativeRedis> | undefined;
+let connecting: Promise<void> | undefined;
 
-export const kvConfigured = Boolean(redis);
+export const kvConfigured = Boolean(redis || redisUrl);
 /** Opt in after linking Redis for a high-traffic launch. A store outage then
  * rejects AI work instead of silently giving every instance its own quota. */
 export const distributedLimitsRequired = process.env.AI_REQUIRE_DISTRIBUTED_LIMITS === "true";
@@ -27,7 +31,7 @@ declare global {
 if (!kvConfigured && process.env.NODE_ENV === "production" && !globalThis.__labdraftKvWarned) {
   globalThis.__labdraftKvWarned = true;
   console.warn(
-    "[LabDraft] No Redis/KV store configured (UPSTASH_REDIS_REST_URL / KV_REST_API_URL). " +
+    "[LabDraft] No Redis/KV store configured (REST credentials or REDIS_URL). " +
       "Rate limits are per-instance only and will not hold across serverless instances."
   );
 }
@@ -37,6 +41,24 @@ type PipelineResult = { result: unknown }[] | null;
 /** Batches commands in one round trip. Returns null when the
  *  store is unconfigured or unreachable — callers treat that as "fall back". */
 async function kvPipeline(commands: (string | number)[][]): Promise<PipelineResult> {
+  if (redisUrl) {
+    try {
+      if (!native || native.status === "end") {
+        native = createNativeRedis(redisUrl);
+        connecting = native.connect();
+      }
+      const client = native;
+      await connecting;
+      const results = await client.pipeline(commands).exec();
+      if (results?.length === commands.length && results.every(([error]) => !error)) {
+        return results.map(([, result]) => ({ result }));
+      }
+    } catch {
+      // Connection details may include credentials.
+    }
+    console.error("[LabDraft] Native Redis pipeline failed");
+    return null;
+  }
   if (!redis) return null;
   try {
     const res = await fetch(`${redis.url}/pipeline`, {

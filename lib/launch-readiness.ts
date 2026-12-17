@@ -4,6 +4,11 @@ export type LaunchCheck = {
   detail: string;
 };
 
+export function nativeRedisUrl(env: Record<string, string | undefined>) {
+  const url = URL.parse(env.REDIS_URL?.trim() ?? "");
+  return url?.hostname && (url.protocol === "redis:" || url.protocol === "rediss:") ? url.href : null;
+}
+
 export function redisRestCredentials(env: Record<string, string | undefined>) {
   const upstashUrl = env.UPSTASH_REDIS_REST_URL?.trim();
   const upstashToken = env.UPSTASH_REDIS_REST_TOKEN?.trim();
@@ -15,7 +20,7 @@ export function redisRestCredentials(env: Record<string, string | undefined>) {
 
 /** Configuration checks only. Network reachability is checked by the CLI. */
 export function assessLaunchReadiness(env: Record<string, string | undefined>): LaunchCheck[] {
-  const redis = redisRestCredentials(env);
+  const redis = redisRestCredentials(env) ?? nativeRedisUrl(env);
   const providerCount = [env.GROQ_API_KEY, env.GEMINI_API_KEY, env.OPENROUTER_API_KEY]
     .filter(Boolean).length;
   const dailyBudget = Number(env.AI_DAILY_REQUEST_BUDGET ?? 2000);
@@ -24,7 +29,7 @@ export function assessLaunchReadiness(env: Record<string, string | undefined>): 
     {
       name: "Shared AI limits",
       status: redis ? "pass" : "blocker",
-      detail: redis ? "Redis credentials configured" : "Connect Upstash Redis or Vercel KV"
+      detail: redis ? "Redis connection configured" : "Configure a Redis REST endpoint or REDIS_URL"
     },
     {
       name: "Outage behavior",
