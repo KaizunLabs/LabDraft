@@ -49,7 +49,9 @@ async function kvPipeline(commands: (string | number)[][]): Promise<PipelineResu
       }
       const client = native;
       await connecting;
-      const results = await client.pipeline(commands).exec();
+      // ioredis resolves batch commands to lowercase client method names.
+      const batch = commands.map(([command, ...args]) => [String(command).toLowerCase(), ...args]);
+      const results = await client.pipeline(batch).exec();
       if (results?.length === commands.length && results.every(([error]) => !error)) {
         return results.map(([, result]) => ({ result }));
       }
