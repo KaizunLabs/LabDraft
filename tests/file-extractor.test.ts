@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import AdmZip from "adm-zip";
 import { Document, Packer, Paragraph } from "docx";
+import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import { extractTextFromFile } from "@/lib/file-extractor";
 
@@ -58,6 +59,17 @@ describe("extractTextFromFile", () => {
     });
     const buffer = await Packer.toBuffer(document);
     expect(await extractTextFromFile(buffer, "aims.docx")).toContain("Practical 1: implement a queue.");
+  });
+
+  it("extracts cell values from a valid XLSX after the archive preflight", async () => {
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet("First").addRow(["Implement a queue", 42]);
+    workbook.addWorksheet("Second").addRow(["Implement a stack"]);
+
+    const text = await extractTextFromFile(Buffer.from(await workbook.xlsx.writeBuffer()), "aims.xlsx");
+    expect(text).toContain("Implement a queue");
+    expect(text).toContain("42");
+    expect(text).toContain("Implement a stack");
   });
 
   it("rejects unsupported extensions", async () => {

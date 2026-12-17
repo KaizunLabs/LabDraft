@@ -117,6 +117,8 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  // ExcelJS reads uploads in Node. Keep unzipper's optional S3 integration out of the bundle.
+  serverExternalPackages: ["exceljs"],
   async headers() {
     const headers = [
       {
